@@ -9,12 +9,14 @@ on:
       - '**/*.md'
       - '.claude/**'
       - '**/.claude/**'
+      - 'docs/maintenance/**'
   push:
     branches: [ staging ]
     paths-ignore:
       - '**/*.md'
       - '.claude/**'
       - '**/.claude/**'
+      - 'docs/maintenance/**'
   workflow_dispatch:
   # ci-scoped.yml calls this workflow to run the same ten jobs over a subset of the acceptance suite.
   # Every other trigger passes no inputs, so push, pull_request and a plain dispatch run everything.

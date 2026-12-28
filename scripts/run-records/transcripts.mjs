@@ -1,13 +1,14 @@
 // A feature's figures from Claude Code's transcripts (design: docs/superpowers/specs/2026-12-27-run-records-design.md).
 // Only timestamps, models, agent types, branch names and token counts leave this module: no conversation text.
+// The maintenance report's sessions.mjs reuses the parts that read the files.
 // The transcript format is internal to Claude Code, so whatever can't be read becomes 'unknown'.
 import { open, readdir, readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
-const LONGEST_WAIT = 10 * 60_000;
+export const LONGEST_WAIT = 10 * 60_000;
 
 /** Token field of a record → the field of `message.usage` it comes from. */
-const TOKENS = {
+export const TOKENS = {
   input_tokens: 'input_tokens',
   output_tokens: 'output_tokens',
   cache_read_tokens: 'cache_read_input_tokens',
@@ -15,7 +16,7 @@ const TOKENS = {
 };
 
 /** The project's own folder and its worktrees', never a sibling project's whose name begins the same. */
-async function projectFolders(transcriptsDir, projectPrefix) {
+export async function projectFolders(transcriptsDir, projectPrefix) {
   const entries = await readdir(transcriptsDir, { withFileTypes: true });
   return entries
     .filter((e) => e.isDirectory())
@@ -24,7 +25,7 @@ async function projectFolders(transcriptsDir, projectPrefix) {
 }
 
 /** A folder's transcripts: `<session>.jsonl` is a main session, those under `<session>/subagents/` sub-agents. */
-async function transcriptFiles(folder) {
+export async function transcriptFiles(folder) {
   const files = [];
   for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
@@ -38,7 +39,7 @@ async function transcriptFiles(folder) {
 }
 
 /** The file's rows, one line at a time; a line that isn't JSON (the last one of a file in use) is skipped. */
-async function* rows(path) {
+export async function* rows(path) {
   const file = await open(path);
   try {
     for await (const line of file.readLines()) {
@@ -63,10 +64,10 @@ async function metaType(path) {
   }
 }
 
-const readableUsage = (usage) => Object.values(TOKENS).every((field) => Number.isFinite(usage?.[field]));
+export const readableUsage = (usage) => Object.values(TOKENS).every((field) => Number.isFinite(usage?.[field]));
 
 /** Of two usages of one message, either of which may be missing, the one with the most output tokens. */
-const mostOutput = (a, b) => (b && !(a?.output_tokens >= b.output_tokens) ? b : a);
+export const mostOutput = (a, b) => (b && !(a?.output_tokens >= b.output_tokens) ? b : a);
 
 /**
  * One transcript's rows on `branches`: its agent type, their times in order and their models.

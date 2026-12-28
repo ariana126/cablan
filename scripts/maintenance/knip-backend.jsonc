@@ -1,0 +1,14 @@
+{
+  // The integration tests have their own Jest config, which Knip doesn't read. It finds main.ts and the
+  // scripts of package.json itself.
+  "entry": ["test/integration/**/*.int-spec.ts"],
+  "project": ["src/**/*.ts", "test/**/*.ts"],
+  // An export also used in its own file isn't dead code: at most one word too many.
+  "ignoreExportsUsedInFile": true,
+  "ignoreDependencies": [
+    // Named in a string, as the logger's transport.
+    "pino-pretty",
+    // Only its types are used, from @types/express. Nest brings the package itself.
+    "express"
+  ]
+}

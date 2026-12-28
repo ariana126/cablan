@@ -1,0 +1,11 @@
+{
+  // Run by the Makefile, and by Node's own test runner.
+  "entry": ["scripts/*.mjs"],
+  "project": ["screenplay/**/*.ts", "step-definitions/**/*.ts", "support/**/*.ts", "scripts/*.mjs"],
+  // An export also used in its own file isn't dead code: at most one word too many.
+  "ignoreExportsUsedInFile": true,
+  // One question under two names is deliberate here: each sentence reads as the business says it.
+  "exclude": ["duplicates"],
+  // Named in a string, in the list of reporters.
+  "ignoreDependencies": ["@serenity-js/console-reporter"]
+}

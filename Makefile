@@ -9,7 +9,7 @@ PROJECTS := backend frontend acceptance-tests
 # refusal names a target that exists here and nothing starts before it.
 REFUSE_HEAVY = @if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
 
-.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-record run-index test-run-records run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
+.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-record run-index test-run-records maintenance-facts maintenance-check test-maintenance run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -94,6 +94,7 @@ run-unit-tests: ## Run the backend and frontend unit tests (no running stack nee
 	docker compose -f acceptance-tests/docker-compose.yml run --rm check node --test scripts/check-steps.test.mjs
 	@$(MAKE) test-board-advance
 	@$(MAKE) test-run-records
+	@$(MAKE) test-maintenance
 
 # Scoped acceptance runs (design: docs/superpowers/specs/2026-12-09-scoped-acceptance-ci-design.md).
 # The selector lives at the root because its map names all three projects. It runs on Node's
@@ -161,6 +162,54 @@ run-index: ## Rebuild the table that compares the run records
 
 test-run-records: ## Run the run-records scripts' tests
 	@$(SCOPE_NODE) --test 'scripts/run-records/*.test.mjs'
+
+# The scripts' part of a weekly maintenance round (design:
+# docs/superpowers/specs/2026-12-28-maintenance-report-design.md); the maintenance-report skill runs both. The
+# Node image has no git, gh or docker, so run-host.sh and run-tools.sh call those here and leave files in
+# .tmp/maintenance/. They run at the same time: only run-tools.sh starts heavy containers, two at most. The first
+# call of collect.mjs also stops the round before those minutes when its result couldn't be used. Both scripts run
+# in the background, where only TERM reaches them, so the trap passes a Ctrl-C on.
+MAINTENANCE_NODE = docker run --rm -i --user "$$(id -u):$$(id -g)" -v "$(CURDIR)":/repo -w /repo
+
+maintenance-facts: ## Write a maintenance round's facts and compare them with the last round (about 5 minutes)
+	@since=$$($(MAINTENANCE_NODE) node:24-bookworm-slim node scripts/maintenance/collect.mjs --start) || exit 1; \
+	common=$$(git rev-parse --path-format=absolute --git-common-dir) || exit 1; \
+	prefix=$$(printf '%s' "$${common%/*}" | sed 's/[^A-Za-z0-9]/-/g'); \
+	transcripts="$${CLAUDE_CONFIG_DIR:-$$HOME/.claude}/projects"; \
+	set --; if [ -d "$$transcripts" ]; then set -- -v "$$transcripts":/transcripts:ro; fi; \
+	host=; tools=; trap 'trap "" INT TERM; kill $$host $$tools 2>/dev/null; wait; exit 130' INT TERM; \
+	scripts/maintenance/run-host.sh "$$since" >/dev/null & host=$$!; \
+	scripts/maintenance/run-tools.sh >/dev/null & tools=$$!; \
+	wait $$host; host_code=$$?; wait $$tools && [ $$host_code = 0 ] || { echo 'maintenance-facts: stopped, no facts were written' >&2; exit 1; }; \
+	trap - INT TERM; \
+	$(MAINTENANCE_NODE) "$$@" node:24-bookworm-slim node scripts/maintenance/collect.mjs \
+	  --transcripts /transcripts --project-prefix "$$prefix"
+
+# Changed files = everything that differs from the merge base with BASE, staged or not, and untracked files. They
+# go through files, so that a git command that fails stops the check instead of hiding a change. The check reads
+# the disk, so it also gets what is staged and what isn't: a file in both lists would be committed unread. A push
+# publishes every commit, so it gets the patches of those since the merge base too, their messages, and every path
+# they touch. findings.md at the merge base shows whether a row was lost or a dismissed one changed.
+maintenance-check: ## Check that a maintenance round may land: its files, its report and no secrets (BASE=origin/main)
+	@mkdir -p .tmp/maintenance; \
+	base=$$(git merge-base $(BASE) HEAD) || exit 1; \
+	{ git diff --name-only --no-renames -z "$$base" && git diff --cached --name-only --no-renames -z "$$base" \
+	  && git ls-files --others --exclude-standard -z; } >.tmp/maintenance/changed-files || exit 1; \
+	git diff --cached --name-only --no-renames -z >.tmp/maintenance/staged-files || exit 1; \
+	{ git diff --name-only --no-renames -z && git ls-files --others --exclude-standard -z; } \
+	  >.tmp/maintenance/unstaged-files || exit 1; \
+	git diff --name-only --no-renames -z "$$base" HEAD >.tmp/maintenance/committed-files || exit 1; \
+	git -c core.quotePath=false log -p -m --full-history --unified=0 --text --no-renames --no-color --no-ext-diff \
+	  --no-textconv --no-show-signature --src-prefix=a/ --dst-prefix=b/ --format=%x00%H "$$base..HEAD" \
+	  -- docs/maintenance >.tmp/maintenance/committed-patches || exit 1; \
+	git -c core.quotePath=false log -m --name-only --no-renames --no-color --no-show-signature \
+	  --format='%x00%H%n%B%n%x01' "$$base..HEAD" >.tmp/maintenance/commits || exit 1; \
+	before=$$(git ls-tree --name-only "$$base" -- docs/maintenance/findings.md) || exit 1; \
+	{ [ -z "$$before" ] || git show "$$base:$$before"; } >.tmp/maintenance/findings-before || exit 1; \
+	$(MAINTENANCE_NODE) node:24-bookworm-slim node scripts/maintenance/run-check.mjs
+
+test-maintenance: ## Run the maintenance report scripts' tests
+	@$(SCOPE_NODE) --test 'scripts/maintenance/*.test.mjs'
 
 # Backend-only, like lint-architecture. Unlike the other backend checks it needs a database, so it
 # starts the backend test stack — the same one run-acceptance-tests drives — and migrates it.

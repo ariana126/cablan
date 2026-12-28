@@ -1,0 +1,9 @@
+{
+  // The dev server's proxy, named in angular.json. Knip finds the other entry files itself.
+  "entry": ["proxy.conf.mjs"],
+  "project": ["src/**/*.ts", "a11y/**/*.ts", "*.{js,mjs,ts}"],
+  // An export also used in its own file isn't dead code: at most one word too many.
+  "ignoreExportsUsedInFile": true,
+  // Named in angular.json, and brought by the angular-eslint package.
+  "ignoreDependencies": ["@angular-eslint/builder"]
+}
