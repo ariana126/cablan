@@ -15,8 +15,8 @@ plain push refuses anything else: every commit on `production` is one `staging` 
 Three consequences worth knowing:
 
 - **A docs-only promotion deploys nothing.** CI's `paths-ignore` applies on `staging` too, so a
-  promotion whose net diff is only `*.md`/`.claude/**` triggers no CI, hence no staging deploy, hence
-  no `deploy/staging` status — and the production gate refuses that commit. Shipping it to
+  promotion whose net diff is only `*.md`/`.claude/**`/`docs/maintenance/**` triggers no CI, hence no
+  staging deploy, hence no `deploy/staging` status — and the production gate refuses that commit. Shipping it to
   production would change nothing anyway; if it's ever needed, dispatch CI on `staging`
   (`gh workflow run ci.yml --ref staging`) to produce the run the chain needs.
 - **Re-creating `staging` (or `production`) triggers nothing.** A push that creates a branch at

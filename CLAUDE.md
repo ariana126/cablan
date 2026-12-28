@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this is
 
 A monorepo of independent projects, each with its own Makefile, Docker Compose stacks and `CLAUDE.md`:
@@ -15,13 +13,14 @@ A monorepo of independent projects, each with its own Makefile, Docker Compose s
 The acceptance and integration suites run only against the test stacks, never a developer's data.
 
 **Read the subproject's own CLAUDE.md before working inside it.** This file covers only what is cross-cutting.
-Nested files cover one module, feature or area each; [Keeping these files small](#keeping-these-files-small)
-says where. Read those of what you touch too.
+Nested files cover one module, feature or area each ([where](#keeping-these-files-small)): read those of what
+you touch too.
 
 Cross-cutting documents live in `docs/`: `adrs/` (architecture decisions — "ADR 0007" means
 `docs/adrs/0007-*.md`), `superpowers/specs/` and `superpowers/plans/` (each feature's design and
-plan), `superpowers/runs/` (how each feature's build went; its README compares them), and `retros/` (the
-same for earlier features; no longer written).
+plan), `superpowers/runs/` (how each feature's build went; its README compares them), `retros/` (the
+same for earlier features; no longer written) and `maintenance/` (weekly reports on the whole project). **To
+run a maintenance report or dismiss one of its findings, use the `maintenance-report` skill.**
 
 ## Orchestration and delegation
 
@@ -79,8 +78,9 @@ and their pending steps (the design checklist below).
   `docs(<feature>): design and plan` (unless already there), `feat(…)` or its like, and
   `docs(<feature>): …` for the run record, its index and any changed `CLAUDE.md` files. In the finishing
   skill's menu, "merge" means this. The tree that lands is the one the green run checked, so it isn't tested
-  again, nor for the record and index finished after it; if `main` moved, rebase and re-run first. With a
-  person present, show the messages before committing.
+  again, nor for the record and index finished after it; if `main` moved, rebase and re-run first. A move
+  of `main` only in `docs/maintenance/` needs a rebase, not a re-run. With a person present, show the messages
+  before committing.
 - **When nobody is watching** (Cablan Director's build sessions, say) and the spec and plan are agreed,
   don't stop for approval, the finishing menu or the commit messages: decide, note it in the report,
   and land on `main` as the session's own instructions say.
@@ -241,7 +241,7 @@ exception: a migration draft may be amended before it is applied anywhere (`back
 target. `make run-guardrails` is their local mirror. Details, scoped runs, artifacts and how to diagnose a
 failed run: [docs/ci.md](docs/ci.md).
 
-- **Nothing runs on a push to `main`**, nor for a change of only `*.md` or `.claude/**`.
+- **Nothing runs on a push to `main`**, nor for a change of only `*.md`, `.claude/**` or `docs/maintenance/**`.
 - **The accessibility job is off for now**, so a green CI run says nothing about accessibility.
   `make lint-accessibility` still works. docs/ci.md says how to bring the job back.
 - **A new gate** means a root target, a job that calls it, and a line in `run-guardrails`. Never inline a

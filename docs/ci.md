@@ -28,7 +28,8 @@ the accessibility job (24–27 min) once that is back.
 
 ## What doesn't trigger CI
 
-`paths-ignore` skips `**/*.md`, `.claude/**` and `**/.claude/**`. That is wider than "docs": it includes
+`paths-ignore` skips `**/*.md`, `.claude/**`, `**/.claude/**` and `docs/maintenance/**` (a report's facts are
+JSON). That is wider than "docs": it includes
 `.claude/settings.json`, the executable hooks and `frontend/.claude/skills/**`, so **nothing verifies a change
 to a hook**. Run a hook's own test by hand. A manual dispatch has no filter.
 

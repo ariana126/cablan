@@ -6,6 +6,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-28 | [maintenance-report](2026-12-28-maintenance-report.md) | [spec](../specs/2026-12-28-maintenance-report-design.md) | landed | 4h 33m | 4h 42m | 618k | 62.7M | 0 | 0 | 6 |
 | 2026-12-28 | [finance-proforma-list-invoice-count](2026-12-28-finance-proforma-list-invoice-count.md) | [spec](../specs/2026-12-28-finance-proforma-list-invoice-count-design.md) | landed | 2h 23m | 2h 19m | 84k | 17.2M | 1 | 0 | 1 |
 | 2026-12-28 | [customer-account-receipt-actions-pinned](2026-12-28-customer-account-receipt-actions-pinned.md) | [spec](../specs/2026-12-28-customer-account-receipt-actions-pinned-design.md) | landed | 43m | 34m | 37k | 5.9M | 1 | 0 | 0 |
 | 2026-12-28 | [finance-receipt-triage](2026-12-28-finance-receipt-triage.md) | [spec](../specs/2026-12-28-finance-receipt-triage-design.md) | landed | 3h 50m | 4h 16m | 484k | 68.5M | 3 | 2 | 3 |
