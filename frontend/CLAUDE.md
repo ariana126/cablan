@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The frontend of Cablan: an Angular 21 app. The root `../CLAUDE.md` has the cross-cutting picture.
+The frontend of Cablan: an Angular 22 app. The root `../CLAUDE.md` has the cross-cutting picture.
 
 ## Skills
 
@@ -10,8 +10,8 @@ Invoke the ones that fit before writing code:
   `make lint-styles` rules, the design gotchas. It is ours, so edit it as the design changes. **It wins wherever a
   vendored skill disagrees**: `angular-developer` and `angular-new-app` both recommend Tailwind, for one, and Cablan has
   none and wants none.
-- **`angular-developer`**: vendored and pinned. Read its `references/*.md` page for the topic at hand. Ignore the
-  `@Service()` of `creating-services.md`: the installed `@angular/core` has no such decorator, so use `@Injectable`.
+- **`angular-developer`**: vendored and pinned. Read its `references/*.md` page for the topic at hand. Skip the
+  `@Service()` of `creating-services.md`: Angular has it, but our convention is `@Injectable` in every service.
 - `handbook:oop-guideline`, `handbook:test-guideline`, `superpowers:test-driven-development`, and
   `frontend-design:frontend-design` for new UI. Look at the rendered page in a browser: templates can't be judged by
   reading them.
@@ -83,8 +83,8 @@ the margins of `h1` to `h3`, but not of `h4`.
 orval writes `src/app/api/` from `api/openapi.json`, through npm's `pre…` hooks. Never edit either: only
 `make sync-api-contract` at the root refreshes the contract, and `make lint-api-contract` compares it.
 
-- **`retrievalClient` is `httpClient`, not `httpResource`**, which is experimental and for GET only. A read that wants a
-  signal wraps the Observable in `rxResource()`.
+- **`retrievalClient` is `httpClient`, not `httpResource`**, which is for reads only. A read that wants a signal
+  wraps the Observable in `rxResource()`.
 - **There is no `baseUrl`.** Routes stay relative, and `proxy.conf.mjs` forwards `/api/**` to `API_PROXY_TARGET`: the only
   place with the backend's address. So everything is one origin, without CORS or `environment.ts`.
 - The generated tree belongs to root on the host, so delete it with `docker compose run --rm app`.
@@ -234,7 +234,7 @@ session.
 
 `angular-developer` has the detail. What this project holds to:
 
-- **Zoneless is Angular 21's default.** No `provideZonelessChangeDetection()`, no `zone.js`, no `polyfills`: all three
+- **Zoneless is Angular 22's default.** No `provideZonelessChangeDetection()`, no `zone.js`, no `polyfills`: all three
   absences are right.
 - `ChangeDetectionStrategy.OnPush` on every component, without `standalone: true`. `input()` and `output()`, `inject()`,
   the `host` object: no decorators for these.

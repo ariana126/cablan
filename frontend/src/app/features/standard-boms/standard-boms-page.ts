@@ -6,7 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import {
   MatCell,
@@ -40,6 +40,7 @@ import {
   AppManufacturingInstruction,
   ManufacturingInstructionsGateway,
 } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import {
   AppStandardBom,
   StandardBomsGateway,
@@ -204,6 +205,7 @@ function toFilterOptions<V extends StandardBomFilterValue>(
     MatTable,
     PageHeader,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack">

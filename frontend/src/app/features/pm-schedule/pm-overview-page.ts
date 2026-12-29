@@ -15,7 +15,7 @@ import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import { MatOption, MatSelect } from '@angular/material/select';
 
 import { toIsoCalendarDate } from '../../core/date/calendar-date';
@@ -32,6 +32,7 @@ import {
   AppPmScheduleQuery,
   PmScheduleGateway,
 } from '../../core/maintenance/pm-schedule-gateway';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { ActiveFilterChip } from '../../ui/active-filters/active-filter-chips';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
@@ -161,6 +162,7 @@ const failureOf = (error: unknown): PmCalendarFailure | null => {
     PmCalendar,
     PmScheduleTable,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack">

@@ -48,8 +48,8 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
 
 - **`[formField]` refuses a static `min` or `readonly` (NG8022)**: it claims them. Bounds go in the form's schema.
 - **`app-jalali-datetime-field`**: dates are picked, never typed. `[withTime]="false"` makes a calendar day.
-  `[notBefore]` and `[notAfter]` guide the pick alone, so the schema still says why a day is wrong. A spec provides
-  `provideJalaliDateAdapter()`.
+  `[notBefore]` and `[notAfter]` make a closed day invalid without a word, so the schema needs the same rule, with
+  its message. A spec provides `provideJalaliDateAdapter()`.
 - **Trap: a date picked in the popup isn't touched until focus leaves the field**, so its error stays hidden.
   `pm-overview-page.ts` marks it with an `effect`.
 - **`app-searchable-select` opens its list on focus.** The list is anchored below the field's error, or it would cover

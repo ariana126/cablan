@@ -4,7 +4,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatPaginatorIntl } from '@angular/material/paginator';
 import { MatSnackBar, MatSnackBarRef, TextOnlySnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -13,7 +12,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Role } from '../../api/model';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { SessionStore } from '../../core/identity/session-store';
-import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { FileSaver } from '../../core/files/file-saver';
 import { ConfirmDeleteStandardBomDialog } from './confirm-delete-standard-bom-dialog';
 import { StandardBomFormDialog } from './standard-bom-form-dialog';
@@ -98,12 +96,7 @@ async function setUp(role: Role = Role.management) {
   localStorage.clear();
 
   TestBed.configureTestingModule({
-    providers: [
-      provideHttpClient(),
-      provideHttpClientTesting(),
-      provideRouter([]),
-      { provide: MatPaginatorIntl, useClass: PersianPaginatorIntl },
-    ],
+    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
   });
 
   const httpMock = TestBed.inject(HttpTestingController);

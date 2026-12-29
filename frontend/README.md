@@ -10,7 +10,7 @@ stack, and a test server on 4201 talking to the backend's **test** stack — whi
 `make run-acceptance-tests` brings up. They are the same image with a different env file; see
 `CLAUDE.md`.
 
-Generated with [Angular CLI](https://github.com/angular/angular-cli) version 21.2.19.
+Generated with [Angular CLI](https://github.com/angular/angular-cli) version 22.3.2.
 
 ## Pages
 

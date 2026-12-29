@@ -7,7 +7,6 @@ import {
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatPaginatorIntl } from '@angular/material/paginator';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +15,6 @@ import { Role } from '../../api/model';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
-import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { endAlignedColumns } from '../../ui/testing/end-aligned-columns';
 import { PmOccurrenceDetailsDialog } from './pm-occurrence-details-dialog';
 import { PmOverviewPage } from './pm-overview-page';
@@ -107,7 +105,6 @@ function setUp() {
       provideHttpClientTesting(),
       provideRouter([]),
       provideJalaliDateAdapter(),
-      { provide: MatPaginatorIntl, useClass: PersianPaginatorIntl },
     ],
   });
   return create();
@@ -122,7 +119,6 @@ async function setUpAs(role: Role) {
       provideHttpClientTesting(),
       provideRouter([]),
       provideJalaliDateAdapter(),
-      { provide: MatPaginatorIntl, useClass: PersianPaginatorIntl },
     ],
   });
   await signInAs(role, TestBed.inject(HttpTestingController));

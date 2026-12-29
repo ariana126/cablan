@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
-import { form } from '@angular/forms/signals';
+import { disabled, form, validate } from '@angular/forms/signals';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
@@ -351,5 +351,56 @@ describe('JalaliDatetimeField between two days', () => {
     expect(opens(new Date(2026, 11, 1))).toBe(true);
     expect(opens(new Date(2026, 11, 7))).toBe(true);
     expect(opens(new Date(2026, 11, 8))).toBe(false);
+  });
+});
+
+@Component({
+  imports: [JalaliDatetimeField],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-jalali-datetime-field
+      [field]="testForm.at"
+      dateLabel="تاریخ تحویل"
+      boundName="تاریخ تحویل"
+      [withTime]="false"
+      [notBefore]="earliest"
+    />
+  `,
+})
+class ClosedDayHostComponent {
+  readonly earliest = new Date(2026, 11, 1);
+  readonly unknown = signal(false);
+  readonly model = signal<{ at: Date | null }>({ at: new Date(2026, 10, 30) });
+  readonly testForm = form(this.model, (path) => {
+    disabled(path.at, () => this.unknown());
+    validate(path.at, () => ({ kind: 'min', message: 'تاریخ تحویل زود است.' }));
+  });
+}
+
+describe('JalaliDatetimeField holding a day its calendar closes', () => {
+  async function render() {
+    TestBed.configureTestingModule({ providers: [provideJalaliDateAdapter()] });
+    const fixture = TestBed.createComponent(ClosedDayHostComponent);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('says why in the schema’s words, not with the datepicker’s wordless error', async () => {
+    const fixture = await render();
+
+    fixture.componentInstance.testForm.at().markAsTouched();
+    await fixture.whenStable();
+
+    const errors: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('mat-error'));
+    expect(errors.map((error) => error.textContent?.trim())).toEqual(['تاریخ تحویل زود است.']);
+  });
+
+  it('does not hold the form back once disabled', async () => {
+    const fixture = await render();
+
+    fixture.componentInstance.unknown.set(true);
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.testForm().invalid()).toBe(false);
   });
 });

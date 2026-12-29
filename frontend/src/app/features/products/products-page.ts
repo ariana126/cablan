@@ -17,7 +17,7 @@ import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { NavigationStart, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -26,6 +26,7 @@ import { formatPersianNumber } from '../../core/i18n/persian-numerals';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canManageProducts, canManageProductTree } from '../../core/identity/permissions';
 import { ManufacturingInstructionsGateway } from '../../core/manufacturing-instructions/manufacturing-instructions-gateway';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { ProductFoldersGateway } from '../../core/products/product-folders-gateway';
 import {
   classificationOf,
@@ -98,7 +99,7 @@ const STACKED = '(width < 75rem)';
     ProductTreePane,
     TableSearch,
   ],
-  providers: [ProductActions],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }, ProductActions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack">

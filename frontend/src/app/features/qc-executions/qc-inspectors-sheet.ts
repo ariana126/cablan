@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl } from '@angular/material/paginator';
 import { MatSort, MatSortHeader } from '@angular/material/sort';
 import {
   MatCell,
@@ -17,6 +17,7 @@ import {
   MatTable,
 } from '@angular/material/table';
 
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AppQcDashboard, AppQcDashboardInspector } from '../../core/qc/qc-executions-gateway';
 import { qcTime } from '../../core/qc/qc-time';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
@@ -74,6 +75,7 @@ const sortValue = (row: AppQcDashboardInspector, column: string): SortValue => {
     MatTable,
     PersianNumberPipe,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-data-sheet heading="پایش بازرسین" [count]="dashboard().inspectors.length">

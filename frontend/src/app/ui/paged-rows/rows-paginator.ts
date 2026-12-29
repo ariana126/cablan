@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl } from '@angular/material/paginator';
 
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { PagedRows } from './paged-rows';
 
 /**
@@ -11,6 +12,7 @@ import { PagedRows } from './paged-rows';
 @Component({
   selector: 'app-rows-paginator',
   imports: [MatPaginator],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (rows().paged()) {

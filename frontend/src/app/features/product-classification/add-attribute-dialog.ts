@@ -19,7 +19,7 @@ import {
 } from '@angular/material/dialog';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl } from '@angular/material/paginator';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { MatOption, MatSelect, MatSelectChange } from '@angular/material/select';
 import { firstValueFrom, map } from 'rxjs';
@@ -28,6 +28,7 @@ import { AllowedValueDto } from '../../api/model';
 import { submitOrRetry } from '../../core/forms/submit-or-retry';
 import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { matchesSearch } from '../../core/i18n/search-normalizer';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AppProductAttribute } from '../../core/products/product-attributes-gateway';
 import {
   AppProductFamily,
@@ -94,6 +95,7 @@ interface AdditionModel {
     RevealFormErrors,
     TableSearch,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog-head [heading]="'افزودن ویژگی به ' + data.family.name" />

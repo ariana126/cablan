@@ -12,7 +12,7 @@ import { schema, validate } from '@angular/forms/signals';
  * Neither bound can hold unreadable text: the fields take no typing (issue #52), so a bound is
  * always either a picked instant or `null`. That is why the schema below has only the ordering rule
  * — it once also carried a sibling "unparseable" flag per bound, needed only while text could be
- * typed, because signal forms never reads a control accessor's own `matDatepickerParse` error.
+ * typed.
  */
 export interface DateRangeFormModel {
   readonly from: Date | null;

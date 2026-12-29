@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogContent } from '@angular/material/dialog';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl } from '@angular/material/paginator';
 import { MatSort, MatSortHeader } from '@angular/material/sort';
 import {
   MatCell,
@@ -15,6 +15,7 @@ import {
   MatTable,
 } from '@angular/material/table';
 
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AppQcDashboardInspector, AppQcDashboardVisit } from '../../core/qc/qc-executions-gateway';
 import { qcTime } from '../../core/qc/qc-time';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
@@ -61,6 +62,7 @@ const ACTIVITY_COLUMNS = ['activity', 'count'];
     QcVisitTimeline,
     StackedTable,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-dialog-head

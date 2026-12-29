@@ -9,6 +9,9 @@ import { FieldTree, submit, TreeValidationResult } from '@angular/forms/signals'
  * every error is the server's (`kind: 'server'`, as each `server-errors.ts` makes them) the form's
  * own rules are met, and this sends again; the form-level refusal is cleared first, so one that no
  * longer holds does not stay on screen.
+ *
+ * A field that is disabled, hidden or read-only doesn't count against the form, yet `errorSummary()`
+ * still lists what its control reports, such as a datepicker's closed day. Those are left out here.
  */
 export function submitOrRetry<T extends object>(
   form: FieldTree<T>,
@@ -16,7 +19,10 @@ export function submitOrRetry<T extends object>(
 ): Promise<boolean> {
   return untracked(() => {
     const state = form();
-    const errors = state.errorSummary();
+    const errors = state.errorSummary().filter(({ fieldTree }) => {
+      const field = fieldTree();
+      return !field.disabled() && !field.hidden() && !field.readonly();
+    });
     const retry = errors.length > 0 && errors.every(({ kind }) => kind === 'server');
     if (retry && !state.submitting()) {
       // The same values in a new object: what clears the errors a submission left on the form.

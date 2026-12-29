@@ -3756,9 +3756,13 @@ async function stubProductRegistration(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Waits for the list to be gone, since until it has faded out its backdrop takes the next click.
+ */
 async function chooseOption(page: Page, label: string, option: string): Promise<void> {
   await page.getByRole('dialog').getByRole('combobox', { name: label }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /** The open product form's family and one of its values each (issue #149). */
@@ -7238,13 +7242,18 @@ interface ProductState {
 const productList = (page: Page) =>
   page.getByRole('region', { name: 'فهرست محصولات', exact: true });
 
-/** Chooses «شبکه», which opens it; on a phone the tree is shown first. */
+/**
+ * Chooses «شبکه», which opens it; on a phone the tree is shown first. The page is lazy, so it may not
+ * be there yet: only once the button or the tree shows can it be told which of the two it is.
+ */
 async function chooseNetwork(page: Page): Promise<void> {
   const show = page.getByRole('button', { name: 'نمایش درخت', exact: true });
+  const network = page.getByRole('treeitem', { name: 'شبکه', exact: true });
+  await expect(show.or(network)).toBeVisible();
   if (await show.isVisible()) {
     await show.click();
   }
-  await page.getByRole('treeitem', { name: 'شبکه', exact: true }).click();
+  await network.click();
   await expect(page.getByRole('treeitem', { name: 'UTP', exact: true })).toBeVisible();
 }
 

@@ -6,9 +6,9 @@ import { toPersianDigits } from '../i18n/persian-numerals';
 /**
  * `MatPaginator`'s built-in `MatPaginatorIntl` ships English labels ("Items per page:", "Next
  * page", …) with nothing here to translate them — this is a Persian-language product
- * (`../../../../CLAUDE.md`), and `bom-reports-page.ts` is the first page to reach for a paginator
- * at all. Registered once in `app.config.ts` rather than per-page, so any later paginator inherits
- * the same labels with no per-component wiring.
+ * (`../../../../CLAUDE.md`). Each component that renders a `mat-paginator` provides it, never
+ * `app.config.ts`: naming the token there pulls Material's paginator, and signal forms with it, into
+ * the initial bundle, over its 1 MB budget. An ESLint rule refuses a paginator without it.
  */
 @Injectable()
 export class PersianPaginatorIntl extends MatPaginatorIntl {

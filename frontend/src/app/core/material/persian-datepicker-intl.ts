@@ -10,7 +10,7 @@ import { MatDatepickerIntl } from '@angular/material/datepicker';
  * tool checks".
  *
  * Provided by `ui/jalali-datetime-field` — the one component that renders a datepicker; its popup
- * is created from that view, so it inherits it. Not at the root beside `PersianPaginatorIntl`: the
+ * is created from that view, so it inherits it. As with `PersianPaginatorIntl`, never at the root: the
  * token is `@angular/material/datepicker`'s, and naming it from `app.config.ts` pulled the whole
  * datepicker (~90 kB) into the initial bundle and over its 1 MB budget. A new datepicker outside
  * that component must provide it too.

@@ -13,7 +13,7 @@ import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import { MatOption, MatSelect } from '@angular/material/select';
 import { MatSort, MatSortHeader, Sort } from '@angular/material/sort';
 import {
@@ -35,6 +35,7 @@ import { toLatinDigits } from '../../core/i18n/persian-numerals';
 import { PM_STATUS_LABELS, PmOccurrenceStatus } from '../../core/i18n/pm-status-labels';
 import { AppPmDashboardOccurrence } from '../../core/maintenance/pm-dashboard-gateway';
 import { AppPmOccurrence } from '../../core/maintenance/pm-schedule-gateway';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { ActiveFilterChip } from '../../ui/active-filters/active-filter-chips';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
@@ -129,6 +130,7 @@ const toDetails = (row: AppPmDashboardOccurrence): AppPmOccurrence => ({
     PmStatusBadge,
     TableSearch,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-data-sheet heading="فعالیت های نیازمند پیگیری" [count]="rows().length">

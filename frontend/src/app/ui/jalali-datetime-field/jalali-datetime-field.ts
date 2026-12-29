@@ -116,8 +116,8 @@ import { Icon } from '../icon/icon';
           [aria-label]="openCalendarLabel()"
         />
         <mat-datepicker #datepicker />
-        @if (state().touched() && state().errors().length) {
-          <mat-error>{{ state().errors()[0].message }}</mat-error>
+        @if (state().touched() && errorMessage(); as message) {
+          <mat-error>{{ message }}</mat-error>
         }
       </mat-form-field>
 
@@ -174,7 +174,7 @@ export class JalaliDatetimeField {
   /**
    * The earliest day the calendar offers (a local midnight, as `tehranToday()` gives it); every day
    * before it is shown but closed. A filter rather than `min`, which `[formField]` claims (NG8022) —
-   * so it guides the pick only, and the field's own schema still says why an earlier day is wrong.
+   * and one whose own error has no words: the field's schema carries the same rule, to say why.
    * Set on the datepicker input from code: bound in the template beside `[formField]`, the type
    * checker reads the form's numeric `min`/`max` into the datepicker's own and refuses the template.
    */
@@ -183,7 +183,7 @@ export class JalaliDatetimeField {
   /**
    * The latest day the calendar offers (a local midnight, as `tehranToday()` gives it) — a pro-forma's
    * approval date, never after today. Every later day is shown but closed; like `notBefore`, a filter
-   * that only guides the pick, the schema saying why a later day is wrong.
+   * without words of its own, the schema saying why a later day is wrong.
    */
   readonly notAfter = input<Date | null>(null);
 
@@ -210,6 +210,17 @@ export class JalaliDatetimeField {
   readonly boundName = input.required<string>();
 
   protected readonly state = computed(() => this.field()());
+
+  /**
+   * The first error with words. `[formField]` also reports the datepicker's own validators, before the
+   * schema's: a day `dateFilter` closes comes as a `matDatepickerFilter` without a message.
+   */
+  protected readonly errorMessage = computed(
+    () =>
+      this.state()
+        .errors()
+        .find(({ message }) => message)?.message,
+  );
 
   private readonly inputs = viewChildren(MatInput);
 

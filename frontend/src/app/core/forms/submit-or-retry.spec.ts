@@ -1,6 +1,7 @@
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { form, required } from '@angular/forms/signals';
+import { ControlValueAccessor, NG_VALIDATORS, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { describe, expect, it, vi } from 'vitest';
 
 import { submitOrRetry } from './submit-or-retry';
@@ -12,6 +13,32 @@ const setUp = (name = 'مس') =>
 
 // A new one each time: `submit()` writes the field it belongs to onto the error itself.
 const refusal = () => ({ kind: 'server', message: 'دوباره تلاش کنید.' });
+
+/** A control that always reports an error of its own, as Material's datepicker does for a closed day. */
+@Directive({
+  selector: '[appComplaining]',
+  providers: [
+    { provide: NG_VALUE_ACCESSOR, useExisting: Complaining, multi: true },
+    { provide: NG_VALIDATORS, useValue: () => ({ complaint: true }), multi: true },
+  ],
+})
+class Complaining implements ControlValueAccessor {
+  writeValue = vi.fn();
+  registerOnChange = vi.fn();
+  registerOnTouched = vi.fn();
+}
+
+@Component({
+  imports: [Complaining, FormField],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<input appComplaining [formField]="tree.day" />`,
+})
+class ComplainingHost {
+  readonly dayDisabled = signal(true);
+  readonly tree = form(signal({ day: 'شنبه' }), (path) =>
+    disabled(path.day, () => this.dayDisabled()),
+  );
+}
 
 describe('submitOrRetry', () => {
   it('sends again after a refusal, with nothing edited', async () => {
@@ -54,5 +81,38 @@ describe('submitOrRetry', () => {
 
     expect(action).not.toHaveBeenCalled();
     expect(tree.name().touched()).toBe(true);
+  });
+
+  describe('while a control reports an error of its own', () => {
+    async function refusedOnce() {
+      const fixture = TestBed.createComponent(ComplainingHost);
+      await fixture.whenStable();
+      const { tree, dayDisabled } = fixture.componentInstance;
+      const action = vi.fn(async () => refusal());
+      await submitOrRetry(tree, action);
+      const kinds = tree()
+        .errorSummary()
+        .map(({ kind }) => kind);
+      expect(kinds.sort()).toEqual(['complaint', 'server']);
+      return { fixture, tree, dayDisabled, action };
+    }
+
+    it('sends again when its field is disabled', async () => {
+      const { tree, action } = await refusedOnce();
+
+      await submitOrRetry(tree, action);
+
+      expect(action).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends nothing when its field is enabled', async () => {
+      const { fixture, tree, dayDisabled, action } = await refusedOnce();
+      dayDisabled.set(false);
+      await fixture.whenStable();
+
+      await submitOrRetry(tree, action);
+
+      expect(action).toHaveBeenCalledTimes(1);
+    });
   });
 });

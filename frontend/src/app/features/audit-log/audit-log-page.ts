@@ -12,7 +12,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { form, submit } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import {
   MatCell,
   MatCellDef,
@@ -64,6 +64,7 @@ import {
 import { ACTION_LABELS, actionLabel } from './action-labels';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canRevertMaterialImports } from '../../core/identity/permissions';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AuditLogChangesDialog, AuditLogChangesDialogData } from './audit-log-changes-dialog';
 import {
   CheckboxFilterDialog,
@@ -213,6 +214,7 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
     TableSearch,
     TypeTag,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack">

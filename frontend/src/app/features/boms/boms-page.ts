@@ -15,7 +15,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatDivider } from '@angular/material/divider';
 import { MatIcon } from '@angular/material/icon';
 import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
-import { MatPaginator, PageEvent } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -82,6 +82,7 @@ import {
   NO_REVIEWER_FILTER_LABEL,
   NO_REVIEWER_FILTER_VALUE,
 } from '../../core/i18n/approval-labels';
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { BomEditDetailsDialog, BomEditDetailsDialogData } from './bom-edit-details-dialog';
 import { BomFormDialog, BomResampleSource } from './bom-form-dialog';
 import { BomPreviewDialog, BomPreviewDialogResult } from './bom-preview-dialog';
@@ -282,6 +283,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
     ApprovalStatusBadge,
     Icon,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page stack">

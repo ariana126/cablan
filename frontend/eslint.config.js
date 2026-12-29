@@ -50,6 +50,20 @@ module.exports = defineConfig([
         'error',
         { styles: 0, template: Infinity, animations: Infinity },
       ],
+      // Material's paginator speaks English unless a component provides our labels, and nothing else
+      // fails when one doesn't: see core/material/persian-paginator-intl.ts for why that isn't root's.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'Decorator > CallExpression[callee.name="Component"] > ObjectExpression' +
+            ':has(Property[key.name="imports"] Identifier[name=/^MatPaginator(Module)?$/])' +
+            ':not(:has(Property[key.name="providers"] Identifier[name="PersianPaginatorIntl"]))',
+          message:
+            "This component renders Material's paginator, whose labels are English by default. Add " +
+            '{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl } to its `providers`.',
+        },
+      ],
     },
   },
   {

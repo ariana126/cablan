@@ -19,9 +19,9 @@ export default defineConfig({
       override: {
         angular: {
           provideIn: 'root',
-          // Not 'httpResource': it is still experimental in v21 and GET-only, so it cannot
-          // express the two POSTs in this spec. HttpClient covers every verb, and a component
-          // that wants a signal can wrap the Observable in rxResource().
+          // Not 'httpResource': it is for reads only, so it cannot express the two POSTs in this
+          // spec. HttpClient covers every verb, and a component that wants a signal can wrap the
+          // Observable in rxResource().
           retrievalClient: 'httpClient',
         },
       },

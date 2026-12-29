@@ -6,8 +6,9 @@ import {
   MatExpansionPanelHeader,
   MatExpansionPanelTitle,
 } from '@angular/material/expansion';
-import { MatPaginator } from '@angular/material/paginator';
+import { MatPaginator, MatPaginatorIntl } from '@angular/material/paginator';
 
+import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AppQcDashboardVisit } from '../../core/qc/qc-executions-gateway';
 import { formatQcGap } from '../../core/qc/qc-interval';
 import { qcTime } from '../../core/qc/qc-time';
@@ -39,6 +40,7 @@ export interface TimelineVisit {
     PersianNumberPipe,
     QcVisitActivities,
   ],
+  providers: [{ provide: MatPaginatorIntl, useClass: PersianPaginatorIntl }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visits().length === 0) {

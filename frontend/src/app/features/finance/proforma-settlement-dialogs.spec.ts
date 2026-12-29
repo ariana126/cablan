@@ -599,6 +599,31 @@ describe('ProformaDeliveriesDialog', () => {
     expect(dialog.close).toHaveBeenCalledWith(true);
   });
 
+  it('can be sent again after a refusal while a delivery ticked «تاریخ نامشخص» keeps a day before the pro-forma’s', async () => {
+    const dialog = await render(ProformaDeliveriesDialog, {
+      ...APPROVED,
+      deliveries: [{ number: 1, date: '2026-01-01', note: null }],
+    });
+    const unknown = await dialog.loader.getHarness(
+      MatCheckboxHarness.with({ label: 'تاریخ نامشخص' }),
+    );
+    await unknown.check();
+    await dialog.type(dialog.field('دلیل'), 'تاریخ هنوز معلوم نیست');
+    await dialog.submit();
+    dialog.httpMock
+      .expectOne(DELIVERIES_URL)
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    await settle(dialog.fixture);
+
+    await dialog.submit();
+
+    dialog.httpMock
+      .expectOne(DELIVERIES_URL)
+      .flush(null, { status: 204, statusText: 'No Content' });
+    await settle(dialog.fixture);
+    expect(dialog.close).toHaveBeenCalledWith(true);
+  });
+
   it('names the terms using a removed delivery when the API refuses its removal', async () => {
     const dialog = await render(ProformaDeliveriesDialog, APPROVED);
 

@@ -2,7 +2,7 @@
 name: cablan-design-system
 description: >
   Use when creating or editing ANY file under frontend/ — component, template, stylesheet, route or
-  spec — not only when the request mentions design. Cablan's UI is Angular Material 21 (Material
+  spec — not only when the request mentions design. Cablan's UI is Angular Material 22 (Material
   Design 3) and is closed to improvisation: this skill carries the complete --mat-sys-* and
   --cablan-* token lists, the mat-* component to reach for per UI pattern, and the rules
   `make lint-styles` enforces. Trigger on any of: build a page, add a component, styling, CSS, SCSS,
@@ -19,7 +19,7 @@ metadata:
 
 Cablan is a Persian, right-to-left ERP for a cable factory. It is used on the shop floor and in the
 office, often on shared screens and in long sessions, so it favours calm surfaces, high contrast
-and numbers that line up. The frontend is **Angular Material 21, themed with Material Design 3**.
+and numbers that line up. The frontend is **Angular Material 22, themed with Material Design 3**.
 Colour, typography, shape and elevation are already decided and exposed as CSS custom properties.
 Your job is to _reference_ them, never to invent a value.
 

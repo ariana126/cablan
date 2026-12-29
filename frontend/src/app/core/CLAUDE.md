@@ -102,8 +102,9 @@ Only the System Admin may (`canCorrectRecordsInUse`). The dialogs save through `
 - **There is one calendar implementation, the date adapter's.** `jalali-datetime.ts` only formats.
 - **`monthYearLabel: 'LLL uuuu'` is load-bearing** (`material/jalali-date-adapter.ts`): the adapter widens the month's name
   for that exact string only.
-- **Never name `MatDatepickerIntl` in `app.config.ts`.** It pulls the whole datepicker into the first bundle, over its
-  budget. A datepicker outside `app-jalali-datetime-field` provides `PersianDatepickerIntl` itself.
+- **Never name `MatDatepickerIntl` or `MatPaginatorIntl` in `app.config.ts`.** Either pulls its whole component into the
+  first bundle, over its budget. A datepicker outside `app-jalali-datetime-field` provides `PersianDatepickerIntl` itself,
+  and every component with a `mat-paginator` provides `PersianPaginatorIntl` (ESLint checks the paginator's alone).
 
 ## Files
 

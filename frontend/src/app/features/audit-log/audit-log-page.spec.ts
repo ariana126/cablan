@@ -3,7 +3,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatPaginatorIntl } from '@angular/material/paginator';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +12,6 @@ import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { SessionStore } from '../../core/identity/session-store';
 import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
-import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AuditLogChangesDialog } from './audit-log-changes-dialog';
 import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { AuditLogPage } from './audit-log-page';
@@ -42,7 +40,6 @@ function setUp() {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
-      { provide: MatPaginatorIntl, useClass: PersianPaginatorIntl },
       provideJalaliDateAdapter(),
     ],
   });
@@ -605,7 +602,6 @@ describe('AuditLogPage', () => {
           provideHttpClient(),
           provideHttpClientTesting(),
           provideRouter([]),
-          { provide: MatPaginatorIntl, useClass: PersianPaginatorIntl },
           provideJalaliDateAdapter(),
         ],
       });
