@@ -20,8 +20,8 @@ report. The owner reads it on Saturday and decides what to do.
 
 ## Non-goals
 
-- **Starting rounds.** Cablan Director will do that, on Fridays and on request. That is a separate task in
-  its repository. This one only gives it something to start.
+- **Starting rounds.** Cablan Director does that, on Saturday morning at 06:00 Tehran time and on request. That
+  is a separate task in its repository. This one only gives it something to start.
 - **Acting on findings.** A round changes no code, opens no issue and moves no card.
 - A new CI gate, live monitoring, performance measurements, scanning container images, and checking the
   servers beyond this machine's disk.
@@ -136,8 +136,8 @@ Everything is under `docs/maintenance/`:
   first report and status: `open`, `gone` or `dismissed`. Each round re-checks the open ones.
 
 **The owner dismisses an item** by telling Claude to, in any session. A dismissed item stays out of the
-reports. The skill says how: change its status on `origin/main`, and commit and push that file alone, as
-`docs(maintenance): dismiss <ID>`. The request is the approval. A hand edit counts once it is pushed.
+reports. `make maintenance-dismiss ID=<ID>` changes its status on `origin/main`, and commits and pushes that file
+alone, as `docs(maintenance): dismiss <ID>`. The request is the approval. A hand edit counts once it is pushed.
 
 The report, in English:
 
@@ -182,6 +182,8 @@ any of these files.
   the checks that need them are "not checked".
 - The round's last message ends with one line: `maintenance-report: landed <path> <commit>` or
   `maintenance-report: failed <reason>`.
+- `make maintenance-findings` prints the findings as JSON, and `make maintenance-dismiss ID=<ID>` dismisses one
+  ([design](2026-12-29-maintenance-findings-commands-design.md)).
 - One round at a time is the client's job. Two at once can't damage anything, but waste tokens.
 
 ## Changes to the rules
