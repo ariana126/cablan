@@ -6,6 +6,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-29 | [dev-server-loopback-only](2026-12-29-dev-server-loopback-only.md) | [spec](../specs/2026-12-29-dev-server-loopback-only-design.md) | landed | 1h 10m | 20m | 20k | 2.5M | 1 | 0 | 0 |
 | 2026-12-29 | [maintenance-findings-commands](2026-12-29-maintenance-findings-commands.md) | [spec](../specs/2026-12-29-maintenance-findings-commands-design.md) | landed | 39m | 35m | 97k | 6.1M | 1 | 0 | 1 |
 | 2026-12-28 | [finance-opening-obligations](2026-12-28-finance-opening-obligations.md) | [spec](../specs/2026-12-28-finance-opening-obligations-design.md) | landed | 5h 6m | 4h 19m | 325k | 62.2M | 3 | 1 | 4 |
 | 2026-12-28 | [maintenance-report](2026-12-28-maintenance-report.md) | [spec](../specs/2026-12-28-maintenance-report-design.md) | landed | 4h 33m | 4h 42m | 618k | 62.7M | 0 | 0 | 6 |
