@@ -9,7 +9,8 @@
     "home",
     "maintenance-management",
     "planning",
-    "quality-control"
+    "quality-control",
+    "shift-scheduling"
   ],
   "rules": [
     {
