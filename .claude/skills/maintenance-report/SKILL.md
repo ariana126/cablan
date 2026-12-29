@@ -134,6 +134,7 @@ A fixed check for a finding that could come back, or "None."
 ```
 
 - **Needs you** has at most five numbered items and nothing else, the most serious first, or only "Nothing."
+  Start each with its title in bold, and write its IDs whole, in backticks: Cablan Director reads them.
   One that an earlier report had there says "still open since <date of the first such report>".
 - Everything above "Details" fits in 60 lines, blank ones included.
 - **Since last** counts each ID once. For the scripts, take the script's lists without the lessons. For
@@ -176,13 +177,16 @@ The owner's request is the approval. Only the owner dismisses, never a round or 
 1. Find the ID in the newest report or `findings.md`. If the request fits several items, ask which.
 2. `git fetch origin`, then `git worktree add --detach .claude/worktrees/dismiss-<ID> origin/main` from the main
    checkout's folder, and work there. The owner's checkout stays as it is.
-3. In `docs/maintenance/findings.md`, set the row's status to `dismissed`. A script's item has no row yet: add
-   one, with the title and place from the newest facts and the first report that has it. The format is in reading.md.
-4. Check that the next round can read it. This must print a date; an error names the line to fix:
+3. `make maintenance-dismiss ID=<ID>`. It sets or adds the row in `findings.md`, checks that the next round can read
+   it, commits that file alone and pushes it, also when `main` moved. It ends well only if the finding is dismissed on
+   `origin/main`. If it fails, it has undone its change: tell the owner what it says, and never dismiss by hand around it.
+4. Remove the worktree, also after a failure, and tell the owner whether it landed.
+
+**To reopen one**, do steps 1, 2 and 4, and instead of step 3:
+
+1. Set the row's status to `open`. For a script's item, remove its row.
+2. Check that the next round can read it. This must print a date; an error names the line to fix:
    `docker run --rm -v "$PWD":/repo -w /repo node:24-bookworm-slim node scripts/maintenance/collect.mjs --start`
    `make maintenance-check` isn't for this commit: it checks a round, which may not change a dismissed row.
-5. Commit that file alone, `docs(maintenance): dismiss <ID>`, and `git push origin HEAD:main`. If `main` moved,
+3. Commit that file alone, `docs(maintenance): reopen <ID>`, and `git push origin HEAD:main`. If `main` moved,
    fetch, rebase and push again. Never force.
-6. Remove the worktree, and tell the owner that it landed.
-
-To reopen one, do the same with `open` and `docs(maintenance): reopen <ID>`. For a script's item, remove its row.

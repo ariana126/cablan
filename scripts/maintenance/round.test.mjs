@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Unusable } from './check-result.mjs';
 import { compareRounds } from './facts.mjs';
-import { docsCheckedBy, gatherChecks, newestRound, parseFacts, periodStart, summary } from './round.mjs';
+import { docsCheckedBy, gatherChecks, newestRound, parseFacts, periodStart, roundsInOrder, summary } from './round.mjs';
 
 const item = (id, check, title = `title ${id}`) => ({ id, check, title, place: `${id}.ts` });
 const ok = (items = [], figures = {}) => ({ status: 'ok', items, figures });
@@ -28,6 +28,15 @@ test('the newest round is by date, then by number', () => {
   assert.equal(newestRound(['2027-01-02-9', '2027-01-02-10', '2027-01-02', '2026-12-26-11']), '2027-01-02-10');
   assert.equal(newestRound(['2027-01-02-2', '2027-01-09']), '2027-01-09');
   assert.equal(newestRound(['README', '2027-01-02-old']), undefined);
+});
+
+test('rounds are in order, the oldest first, without what is no round', () => {
+  assert.deepEqual(roundsInOrder(['2027-01-02-10', 'README', '2027-01-02-2', '2027-01-02', '2026-12-26']), [
+    '2026-12-26',
+    '2027-01-02',
+    '2027-01-02-2',
+    '2027-01-02-10',
+  ]);
 });
 
 test('the period starts at the previous round, or 30 days ago', () => {

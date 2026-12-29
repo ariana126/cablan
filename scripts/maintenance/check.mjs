@@ -3,6 +3,7 @@
 import { basename } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parseFindings } from './findings.mjs';
+import { linesOf, NEEDS_YOU, needsYou, unknownIds } from './report.mjs';
 import { parseFacts } from './round.mjs';
 import { FACTS, FINDINGS, FOLDER, REPORTS } from './round-files.mjs';
 
@@ -60,34 +61,6 @@ const TOKEN_COUNT = new RegExp(
   'g',
 );
 
-const linesOf = (text) => text.split(/\r?\n/).map((line) => line.trimEnd());
-
-/**
- * The numbered items at the start of `lines`, up to the next heading, and the index of the first line that belongs
- * to none, or -1. As in Markdown, an item holds what is indented as far as its text, and plain lines right after it.
- */
-function needsYou(lines) {
-  const end = lines.findIndex((line) => /^##? /.test(line));
-  const section = lines.slice(0, end < 0 ? undefined : end).map((line) => line.replaceAll('\t', '    '));
-  if (/^Nothing\.?$/.test(section.join('\n').trim())) return { items: 0, stray: -1 };
-  let items = 0;
-  let stray = -1;
-  let textAt = Infinity;
-  section.forEach((line, index) => {
-    if (!line || line.search(/\S/) >= textAt) return;
-    const marker = /^ {0,3}\d+[.)] +/.exec(line)?.[0];
-    const wrapped = textAt < Infinity && section[index - 1] && !/^ *([-*+>|#]|```)/.test(line);
-    if (marker) {
-      items++;
-      textAt = marker.length;
-    } else if (!wrapped) {
-      textAt = Infinity;
-      if (stray < 0) stray = index;
-    }
-  });
-  return { items, stray };
-}
-
 function layoutProblems(path, text) {
   const lines = linesOf(text);
   const problems = [];
@@ -105,14 +78,11 @@ function layoutProblems(path, text) {
   if (firstPage > FIRST_PAGE_LINES) {
     problems.push(`${path}: the first page has ${firstPage} lines above "${DETAILS}", more than ${FIRST_PAGE_LINES}`);
   }
-  const start = lines.indexOf(PARTS[0]) + 1;
-  if (start) {
-    const { items, stray } = needsYou(lines.slice(start));
-    if (items > NEEDS_YOU_ITEMS) {
-      problems.push(`${path}: "${PARTS[0]}" has ${items} items, more than ${NEEDS_YOU_ITEMS}`);
-    }
-    if (stray >= 0) problems.push(`${path} line ${start + stray + 1} is not part of a numbered item of "${PARTS[0]}"`);
+  const { items, strayLine } = needsYou(text) ?? { items: [], strayLine: 0 };
+  if (items.length > NEEDS_YOU_ITEMS) {
+    problems.push(`${path}: "${NEEDS_YOU}" has ${items.length} items, more than ${NEEDS_YOU_ITEMS}`);
   }
+  if (strayLine) problems.push(`${path} line ${strayLine} is not part of a numbered item of "${NEEDS_YOU}"`);
   return problems;
 }
 
@@ -206,6 +176,24 @@ function problemOf(read, prefix = '') {
   }
 }
 
+/** The IDs under "Needs you" that nothing knows, which `make maintenance-findings` would refuse. */
+function idProblems(path, text, facts, findings) {
+  let known;
+  try {
+    known = [parseFacts(facts), parseFindings(findings)];
+  } catch {
+    // Facts or a findings.md that can't be read are problems of their own.
+    return [];
+  }
+  const unknown = unknownIds(needsYou(text)?.items ?? [], ...known);
+  if (!unknown.length) return [];
+  const names = unknown.join(', ');
+  return [
+    `${path}: "${NEEDS_YOU}" names ${names}, which neither ${FINDINGS} nor the facts know; ` +
+      'correct it, or take away the backticks if it is no ID',
+  ];
+}
+
 /** The findings that `after` lost since `before`, the text at the merge base, and the dismissed ones it changed. */
 function findingsProblems(before, after) {
   let old;
@@ -263,7 +251,7 @@ export function checkRound(input) {
     const path = `${REPORTS}/${report.round}.md`;
     const factsPath = `${FACTS}/${report.round}.json`;
     if (!changedFiles.includes(path)) problems.push(`${path}, the newest report, is not from this round`);
-    problems.push(...layoutProblems(path, report.text));
+    problems.push(...layoutProblems(path, report.text), ...idProblems(path, report.text, facts, findings ?? ''));
     if (facts !== undefined) problems.push(...problemOf(() => parseFacts(facts), `${factsPath}: `));
     else if (!changedFiles.includes(factsPath)) {
       problems.push(`${factsPath}, the facts of the newest report, is missing`);

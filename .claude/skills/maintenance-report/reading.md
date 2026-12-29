@@ -124,7 +124,7 @@ that the owner dismissed. A script's other items don't: the facts hold them. Wha
 in the report only.
 
 - **ID:** a lesson or a script's item keeps the script's ID. An agent's finding gets `<check>-<a few words>`, unique
-  and never changed, without a line number.
+  and never changed, without a line number, in ASCII letters, digits, dots, `_` and `-`.
 - **Check:** the script's name for its items, else `sessions`, `security`, `performance`, `code-quality`, `docs`,
   `disk` or `explored`.
 - **Status:** each round sets the rows that were re-checked to `open` or `gone`. A lesson that was done is `gone`,

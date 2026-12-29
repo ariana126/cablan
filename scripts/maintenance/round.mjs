@@ -7,12 +7,14 @@ const ROUND = /^(\d{4}-\d{2}-\d{2})(?:-(\d+))?$/;
 // These two have no items, so a total of 0 would read as "nothing found".
 const FIGURES_ONLY = ['sessions', 'docs-due'];
 
-/** The newest of the rounds `names`: by date, then by number, so -10 comes after -9. */
-export function newestRound(names) {
+/** The rounds among `names`, the oldest first: by date, then by number, so -10 comes after -9. */
+export function roundsInOrder(names) {
   const rounds = names.map((name) => ROUND.exec(name)).filter(Boolean);
   rounds.sort((a, b) => a[1].localeCompare(b[1]) || Number(a[2] ?? 1) - Number(b[2] ?? 1));
-  return rounds.at(-1)?.[0];
+  return rounds.map(([name]) => name);
 }
+
+export const newestRound = (names) => roundsInOrder(names).at(-1);
 
 /** The facts of a round's file. Throws, in words that are safe to publish, when a round can't be compared with it. */
 export function parseFacts(text) {

@@ -133,6 +133,27 @@ test('"Needs you" holds only numbered items and what continues them', () => {
   }
 });
 
+test('an ID under "Needs you" that nothing knows is refused by name', () => {
+  const known = JSON.stringify({
+    schema: 1,
+    date: '2027-01-02',
+    checks: { disk: { status: 'ok', items: [{ id: 'disk-1' }] }, ci: { status: 'not-checked', lastItems: [{ id: 'ci-1' }] } },
+  });
+  const naming = (ids, extra) =>
+    round({
+      text: good.replace('One thing.', `One thing (${ids}).`),
+      facts: known,
+      findings: renderFindings([row('docs-a', 'gone')]),
+      ...extra,
+    });
+  assert.deepEqual(checkRound(naming('`disk-1`, `ci-1`, `docs-a`')), []);
+  refuses(naming('`disk-1`, `disk-2`, `docs-b`'), /"## Needs you" names disk-2, docs-b,/);
+  refuses(naming('`docs-a`', { findings: undefined }), /names docs-a,/);
+  // Without them nobody can tell which IDs are known.
+  refuses(naming('`disk-2`', { facts: '{' }), /facts\/2027-01-02\.json/);
+  refuses(naming('`disk-2`', { findings: 'A note.' }), /findings\.md/);
+});
+
 test('a round without its own report or facts is refused', () => {
   refuses(round({ report: null }), /no report/);
   refuses({ ...round(), changedFiles: [FACTS] }, /2027-01-02\.md.*not.* this round/);

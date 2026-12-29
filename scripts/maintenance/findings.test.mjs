@@ -54,6 +54,9 @@ test('a file that would lose a row is refused', () => {
     'no table at all': '# Findings\n',
     'an unknown status': text.replace('| open |', '| later |'),
     'an empty ID': text.replace('| security-a.ts-0a1b2c3d |', '|  |'),
+    'an ID with a space': text.replace('| security-a.ts-0a1b2c3d |', '| a b |'),
+    'an ID that starts with a dash': text.replace('| security-a.ts-0a1b2c3d |', '| -a |'),
+    'an ID with a letter outside ASCII': text.replace('| security-a.ts-0a1b2c3d |', '| é |'),
     'the same ID twice': `${text}${row}\n`,
   };
   for (const [name, content] of Object.entries(broken)) {

@@ -7,13 +7,13 @@ import { posix } from 'node:path';
 
 /**
  * An item's ID, the same every round: its check, its file or package, and a hash that also covers the
- * rule. Never pass a line number in `place` or `rule`, or moved code reads as a new item.
+ * rule. It matches ID in findings.mjs. Never pass a line number in `place` or `rule`, or moved code reads as a new item.
  */
 export function itemId(check, place, rule) {
   const name = posix
     .basename(place)
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}.]+/gu, '-')
+    .replace(/[^a-z0-9.]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 24);
   const hash = createHash('sha256').update(JSON.stringify([check, place, rule])).digest('hex');
@@ -22,6 +22,9 @@ export function itemId(check, place, rule) {
 
 /** The items of a check's last 'ok' round, or undefined when it never had one. */
 const lastGoodItems = (result) => (result?.status === 'ok' ? result.items : result?.lastItems);
+
+/** All items of the facts, with the last good ones of a check that wasn't checked. */
+export const itemsIn = (facts) => Object.values(facts.checks).flatMap((result) => lastGoodItems(result) ?? []);
 
 /** `current`, with each check it couldn't run keeping the items of its last good round. */
 export function carryForward(previous, current) {

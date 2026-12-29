@@ -4,6 +4,8 @@
 const COLUMNS = ['ID', 'Check', 'Title', 'Place', 'First report', 'Status'];
 const FIELDS = ['id', 'check', 'title', 'place', 'firstReport', 'status'];
 const STATUSES = ['open', 'gone', 'dismissed'];
+// An ID is also typed in a command and stands in a commit message, so nothing in it may need quoting.
+const ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PREAMBLE = [
   '# Maintenance findings',
   "To dismiss a finding, set its status to `dismissed`. Keep every line in the table; write `\\|` for a bar.",
@@ -54,7 +56,8 @@ export function parseFindings(text) {
     const finding = Object.fromEntries(FIELDS.map((field, i) => [field, cells[i]]));
     finding.status = finding.status.toLowerCase();
     if (!STATUSES.includes(finding.status)) refuse(`the status must be one of ${STATUSES.join(', ')}`, line);
-    if (!finding.id || seen.has(finding.id)) refuse('the ID is empty or used twice', line);
+    if (!ID.test(finding.id)) refuse('the ID is empty, or has more than ASCII letters, digits, dots, _ and -', line);
+    if (seen.has(finding.id)) refuse('the ID is used twice', line);
     seen.add(finding.id);
     return finding;
   });

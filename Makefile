@@ -4,12 +4,18 @@ MAKEFLAGS += --no-print-directory
 # Subprojects, in start-up order: the frontend and the acceptance suite both talk to a live backend.
 PROJECTS := backend frontend acceptance-tests
 
+# The ID of `make maintenance-dismiss`, taken literally. Make expands a variable of its command line on its way to the
+# environment, so ID='$(shell …)' would run. No recipe may contain $(ID): the script reads the environment.
+ifeq ($(origin ID),command line)
+export override ID := $(value ID)
+endif
+
 # On a machine that sets CABLAN_HEAVY_CHECKS_IN_CI the heavy checks run only in GitHub Actions. Each
 # subproject refuses its own heavy targets; the root refuses its composite ones up front too, so the
 # refusal names a target that exists here and nothing starts before it.
 REFUSE_HEAVY = @if [ -n "$(CABLAN_HEAVY_CHECKS_IN_CI)" ]; then echo "make $@ runs in GitHub Actions on this machine (CABLAN_HEAVY_CHECKS_IN_CI is set). Dispatch CI on your wip branch: gh workflow run ci.yml --ref wip/<slug>. To run it here anyway: CABLAN_HEAVY_CHECKS_IN_CI= make $@" >&2; exit 1; fi
 
-.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-record run-index test-run-records maintenance-facts maintenance-check test-maintenance run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
+.PHONY: help setup up down restart build ps lint fix-lint lint-styles fix-lint-styles format fix-format lint-architecture lint-swagger generate-swagger lint-api-contract sync-api-contract lint-accessibility run-unit-tests test-acceptance-scope acceptance-scope test-board-advance board-advance run-record run-index test-run-records maintenance-facts maintenance-check maintenance-findings maintenance-dismiss test-maintenance run-integration-tests run-acceptance-tests run-guardrails fix-violations render-living-documentation open-living-documentation migrate reset promote-staging promote-production FORCE
 
 help: ## Show available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-28s\033[0m %s\n", $$1, $$2}'
@@ -208,8 +214,18 @@ maintenance-check: ## Check that a maintenance round may land: its files, its re
 	{ [ -z "$$before" ] || git show "$$base:$$before"; } >.tmp/maintenance/findings-before || exit 1; \
 	$(MAINTENANCE_NODE) node:24-bookworm-slim node scripts/maintenance/run-check.mjs
 
+# For Cablan Director, which reads the JSON and calls the dismissal (design:
+# docs/superpowers/specs/2026-12-29-maintenance-findings-commands-design.md). Nothing else may go to standard output.
+maintenance-findings: ## Print the open maintenance findings and what needs the owner, as JSON
+	@$(MAINTENANCE_NODE) node:24-bookworm-slim node scripts/maintenance/run-findings.mjs
+
+maintenance-dismiss: ## Dismiss a maintenance finding and push that to main (ID=<id>; needs a clean, detached worktree)
+	@scripts/maintenance/dismiss.sh
+
+# The Node image has no git, so the shell test runs here, in temporary repositories.
 test-maintenance: ## Run the maintenance report scripts' tests
 	@$(SCOPE_NODE) --test 'scripts/maintenance/*.test.mjs'
+	@scripts/maintenance/dismiss.test.sh
 
 # Backend-only, like lint-architecture. Unlike the other backend checks it needs a database, so it
 # starts the backend test stack — the same one run-acceptance-tests drives — and migrates it.

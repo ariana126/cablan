@@ -25,6 +25,8 @@ test('an ID names its check and file, and is safe in a table and a commit messag
     itemId('code-quality', 'docs/My File | (copy).md', 'large file'),
     /^code-quality-my-file-copy-\.md-[0-9a-f]{8}$/,
   );
+  assert.match(itemId('docs', 'docs/گزارش café.md', 'x'), /^docs-caf-\.md-[0-9a-f]{8}$/);
+  assert.match(itemId('docs', 'docs/گزارش', 'x'), /^docs-[0-9a-f]{8}$/);
   assert.ok(itemId('security', `${'long'.repeat(30)}.ts`, 'eval').length <= 50);
 });
 
