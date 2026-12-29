@@ -51,7 +51,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make format
 
   lint:
@@ -59,7 +59,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint
 
   lint-styles:
@@ -67,7 +67,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint-styles
 
   lint-architecture:
@@ -75,7 +75,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint-architecture
 
   lint-swagger:
@@ -83,7 +83,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint-swagger
 
   lint-api-contract:
@@ -91,7 +91,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint-api-contract
 
   # Temporarily disabled (2026-12-22). To re-enable, restore the condition the other gates use:
@@ -102,14 +102,14 @@ jobs:
     if: false
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make lint-accessibility
       # A violation is far easier to read in axe's own report, with the offending element
       # highlighted, than scraped out of the job log — so publish it whether the gate passed
       # or failed.
       - name: Upload accessibility report
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accessibility-report
           path: frontend/a11y/report
@@ -120,7 +120,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make run-unit-tests
 
   integration-tests:
@@ -128,7 +128,7 @@ jobs:
     if: ${{ !inputs.acceptance-only }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: make run-integration-tests
 
   # The suite runs as 6 parallel shards, each on its own runner and stacks: it truncates the
@@ -146,7 +146,7 @@ jobs:
         # The list's length is the shard count (strategy.job-total), so changing it is enough.
         shard: [1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       # The paths reach a shell through Make, so refuse anything but plain spec paths, whoever calls.
       - name: Validate acceptance paths
         env:
@@ -169,7 +169,7 @@ jobs:
       # renders it, after a staging deploy or on request, for as long as it is kept.
       - name: Upload acceptance results
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: acceptance-results-${{ matrix.shard }}
           path: acceptance-tests/target/site/serenity

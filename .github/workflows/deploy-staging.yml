@@ -64,6 +64,7 @@ jobs:
     name: Build backend
     needs: ci-passed
     runs-on: ubuntu-latest
+    environment: staging
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -95,6 +96,7 @@ jobs:
     name: Build frontend
     needs: ci-passed
     runs-on: ubuntu-latest
+    environment: staging
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -130,6 +132,7 @@ jobs:
     name: Deploy to staging
     needs: [ci-passed, build-backend, build-frontend]
     runs-on: ubuntu-latest
+    environment: staging
     # A stack that never becomes healthy must fail, not hold the concurrency group for hours
     # (staging/deploy's `up --wait` is bounded too).
     timeout-minutes: 20
@@ -171,6 +174,7 @@ jobs:
     name: Move its cards to Staging
     needs: [ci-passed, deploy]
     runs-on: ubuntu-latest
+    environment: project-board
     continue-on-error: true
     timeout-minutes: 5
     steps:

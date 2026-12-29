@@ -60,3 +60,7 @@ are built once and run on a production-like staging environment on the team serv
 login. `make promote-production` moves `staging` to `production`, which ships those same images to
 Hamravesh — and refuses any commit staging never ran. See
 [docs/deployment.md](docs/deployment.md) and ADR 0010.
+
+## License
+
+All rights reserved: the code is public to read, not open source. See [LICENSE](LICENSE).

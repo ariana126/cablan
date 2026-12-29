@@ -7,6 +7,9 @@ Every gate is a checkout plus one root `make` target: no npm, no Node setup, no 
 builds its own container and creates its own `.env`. A fresh runner has no layer cache, so every job builds
 its image cold.
 
+The repository is public, so anyone can open a pull request: an outside contributor's workflows wait for the
+owner's approval. Every action is pinned to a commit SHA, with its version in a comment.
+
 ## The accessibility job is off
 
 Since 2026-12-22 (`if: false` in `ci.yml`). `make lint-accessibility` still works and is still part of
@@ -33,7 +36,7 @@ JSON). That is wider than "docs": it includes
 `.claude/settings.json`, the executable hooks and `frontend/.claude/skills/**`, so **nothing verifies a change
 to a hook**. Run a hook's own test by hand. A manual dispatch has no filter.
 
-If branch protection is ever configured: GitHub reports the skipped jobs as *not run*, so a docs-only pull
+The branch rules require no status check. If one is ever added: GitHub reports the skipped jobs as *not run*, so a docs-only pull
 request could never satisfy a required check.
 
 A new push to a pull request, or a new promotion to `staging`, cancels the run it supersedes.

@@ -10,7 +10,8 @@ feature/wip ──PR/merge──▶ main ──ff──▶ staging ────�
 ```
 
 **Promotion is always a fast-forward** of the *remote* tips, so a stale local branch can't be promoted, and a
-plain push refuses anything else: every commit on `production` is one `staging` had. Never force-push either.
+plain push refuses anything else: every commit on `production` is one `staging` had. Never force-push either:
+GitHub refuses it, and deleting them or `main`. Only an admin can push to `production`.
 
 Three consequences worth knowing:
 
@@ -88,10 +89,10 @@ bash deploy/staging/remote-deploy.test.sh
 sudo install -m 755 -o root -g root deploy/staging/remote-deploy.sh /usr/local/bin/cablan-staging-deploy
 ```
 
-The job needs four repository-level values: `STAGING_SSH_KEY` (Secret), `STAGING_HOST`,
+The job needs four values: `STAGING_SSH_KEY` (Secret, in the `staging` environment), `STAGING_HOST`,
 `STAGING_USER` and `STAGING_KNOWN_HOSTS` (Variables; the last is the server's pinned SSH host key).
 `living-documentation.yml` shares the host and its key, and has a Secret of its own,
-`STAGING_DOCS_SSH_KEY`.
+`STAGING_DOCS_SSH_KEY`, in the same environment.
 Design: `docs/superpowers/specs/2026-12-15-staging-over-ssh-design.md`.
 
 The images are environment-agnostic (the backend reads its database and secrets at runtime, the
@@ -163,7 +164,9 @@ finishes rather than being cut off by the next promotion. It never builds. Its j
   `workflow_run`-triggered run is recorded against the default branch, so its own `head_sha` need
   not be the staged commit. A red `verify-staging` with "was never deployed to staging" means:
   promote it through staging first.
-- `deploy-backend` / `deploy-frontend` run inside `hamravesh.hamdocker.ir/public/darkube-cli`
+- `deploy-backend` / `deploy-frontend` use the `production` environment, which must have **no required
+  reviewers**: stakeholders ship from Cablan Director, and an approval would hold their deploy. They run inside
+  `hamravesh.hamdocker.ir/public/darkube-cli`
   (pinned by digest, `# v1.1` alongside as the readable version — see
   [Hamravesh's GitHub Actions doc](https://docs.hamravesh.com/darkube/ci-cd/github-actions/) if that
   tag ever needs bumping, and re-resolve the digest rather than trusting the tag to still point at
@@ -182,8 +185,10 @@ Once both rollouts succeed, `deploy.yml`'s own `update-board` job moves the depl
 **Production Freeze** to **Production**, by the same rule as staging's and just as unable to fail the
 deploy.
 
-This needs ten repository-level configuration values that live outside this repo and are **not**
-committed anywhere — GitHub Settings → Secrets and variables → Actions. The registry three are used
+This needs ten configuration values that live outside this repo and are **not** committed anywhere. The
+variables are repository-level: GitHub Settings → Secrets and variables → Actions. Each secret belongs in an
+environment (Settings → Environments), which only the branches that deploy can use. **Never add one at
+repository level**: a workflow on any branch could read it. The registry three are used
 by `deploy-staging.yml` (push, and the staging pull), the Darkube ones by `deploy.yml`, the board
 token by both:
 
@@ -191,11 +196,11 @@ token by both:
 |---|---|---|
 | `HAMRAVESH_REGISTRY` | Variable | Hamravesh's registry address, from the container registry section of the console |
 | `HAMRAVESH_REGISTRY_USER` | Variable | Registry username, same place |
-| `HAMRAVESH_REGISTRY_PASSWORD` | Secret | Registry password, same place |
+| `HAMRAVESH_REGISTRY_PASSWORD` | Secret (`staging`) | Registry password, same place |
 | `DARKUBE_BACKEND_APP_NAME` / `DARKUBE_BACKEND_APP_ID` | Variables | The backend's existing Darkube app name and ID |
-| `DARKUBE_BACKEND_DEPLOY_TOKEN` | Secret | That app's deploy token, from its profile page in the console |
-| `DARKUBE_FRONTEND_APP_NAME` / `DARKUBE_FRONTEND_APP_ID` / `DARKUBE_FRONTEND_DEPLOY_TOKEN` | Variables / Variable / Secret | The same three, for the frontend app |
-| `PROJECT_BOARD_TOKEN` | Secret | A personal access token of `ariana126` that may read and write project 7 (classic `project` scope, or fine-grained Projects read & write) — GitHub's workflow token can't write to a project owned by a user account |
+| `DARKUBE_BACKEND_DEPLOY_TOKEN` | Secret (`production`) | That app's deploy token, from its profile page in the console |
+| `DARKUBE_FRONTEND_APP_NAME` / `DARKUBE_FRONTEND_APP_ID` / `DARKUBE_FRONTEND_DEPLOY_TOKEN` | Variables / Variable / Secret (`production`) | The same three, for the frontend app |
+| `PROJECT_BOARD_TOKEN` | Secret (`project-board`, which needs no approval) | A personal access token of `ariana126` that may read and write project 7 (classic `project` scope, or fine-grained Projects read & write) — GitHub's workflow token can't write to a project owned by a user account |
 
 (Hamravesh's own sample workflows put the deploy token in a repo Variable rather than a Secret;
 this repo doesn't follow that, since it's a bare credential.)
