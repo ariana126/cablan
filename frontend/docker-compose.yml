@@ -7,7 +7,9 @@ services:
     image: cablan-frontend-dev
     init: true
     ports:
-      - '${APP_PORT:-4200}:4200'
+      # Loopback only: Docker-published ports bypass ufw. On the team server the nginx +
+      # Authelia gateway, which proxies to 127.0.0.1, must be the only way in.
+      - '127.0.0.1:${APP_PORT:-4200}:4200'
     env_file:
       - .env
     # The backend is a separate Compose project on its own network, so there is no service name
