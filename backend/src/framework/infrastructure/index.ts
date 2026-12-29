@@ -30,6 +30,7 @@ export {
 } from './http/swagger/error-schemas';
 export { xlsxDownloadResponse } from './http/swagger/xlsx-download-response';
 export { TestingModule } from './http/testing/testing.module';
+export { UPLOAD_LIMITS } from './http/upload-limits';
 export { PrismaModule } from './persistence/prisma.module';
 export type { ModelDelegate } from './persistence/prisma.repository';
 export { PrismaEntityRepository } from './persistence/prisma.repository';

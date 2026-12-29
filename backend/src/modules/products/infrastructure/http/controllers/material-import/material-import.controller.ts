@@ -5,6 +5,7 @@ import {
   JwtUnauthorizedSchema,
   Roles,
   RolesGuard,
+  UPLOAD_LIMITS,
   ValidationErrorSchema,
 } from '@framework/infrastructure';
 import {
@@ -44,8 +45,6 @@ import { PreviewMaterialImportQuery } from '@products/application/queries/previe
 
 import { ConfirmMaterialImportDto } from './dto/confirm-material-import.dto';
 import { MaterialImportPreview } from './dto/material-import-preview.dto';
-
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 const ROW_ERRORS = [
   'name-required',
@@ -130,9 +129,7 @@ export class MaterialImportController {
   @Post('import-preview')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.SystemAdmin, Role.Management, Role.FactoryManager)
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE_BYTES } }),
-  )
+  @UseInterceptors(FileInterceptor('file', { limits: UPLOAD_LIMITS }))
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:

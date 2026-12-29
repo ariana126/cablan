@@ -5,6 +5,7 @@ import {
   JwtUnauthorizedSchema,
   Roles,
   RolesGuard,
+  UPLOAD_LIMITS,
 } from '@framework/infrastructure';
 import { ImportPmPlansCommand } from '@maintenance/application/commands/import-pm-plans/import-pm-plans.command';
 import { PmPlanImportFileUnreadable } from '@maintenance/application/exceptions';
@@ -37,8 +38,6 @@ import {
 } from '@nestjs/swagger';
 
 import { PmPlanImportPreview } from './dto/pm-plan-import-preview.dto';
-
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 const FileBody = {
   schema: {
@@ -123,9 +122,7 @@ export class PmPlanImportController {
   ) {}
 
   @Post('preview')
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE_BYTES } }),
-  )
+  @UseInterceptors(FileInterceptor('file', { limits: UPLOAD_LIMITS }))
   @HttpCode(HttpStatus.OK)
   @ApiConsumes('multipart/form-data')
   @ApiBody(FileBody)
@@ -148,9 +145,7 @@ export class PmPlanImportController {
   }
 
   @Post()
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: MAX_FILE_SIZE_BYTES } }),
-  )
+  @UseInterceptors(FileInterceptor('file', { limits: UPLOAD_LIMITS }))
   @HttpCode(HttpStatus.CREATED)
   @ApiConsumes('multipart/form-data')
   @ApiBody(FileBody)

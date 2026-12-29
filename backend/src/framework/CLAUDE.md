@@ -76,6 +76,7 @@ events". For a `PrismaEntityRepository` subclass:
 
 ## HTTP
 
+- **Every upload interceptor takes `limits: UPLOAD_LIMITS`**: multer's limits on field names are off unless set.
 - **Problem types.** `ProblemDetail` takes a slug (`user-already-exists`) and adds the base URL. Its
   `extensionMembers` go at the top level of the body, not under a key. **The base URL is written twice here**
   (`problem-detail.ts`, `swagger/error-schemas.ts`) and copied in clients: changing one breaks the others
