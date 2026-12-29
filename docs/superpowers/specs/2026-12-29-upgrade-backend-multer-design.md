@@ -46,7 +46,8 @@ move it. The report says `npm audit fix` solves the finding without a breaking c
 
 ## Anti-goals
 
-- Changing either import controller, its limits or its contract. The OpenAPI spec must come out identical.
+- Changing either import controller's behaviour for real uploads, or its contract. The OpenAPI spec must come out
+  identical. (Amended while building: this said "its limits" too. See "Limits on field names" below.)
 - A lock diff that moves packages outside `@nestjs/platform-express`'s subtree.
 
 ## Constraints
@@ -77,11 +78,15 @@ move it. The report says `npm audit fix` solves the finding without a breaking c
   the advisory left and the version. The task's report says which path was taken.
 - **Pin the upload behaviour we rely on, in a new HTTP spec, `backend/src/file-upload.spec.ts`**, beside
   `configure-app.spec.ts`. No backend spec exercises a multipart upload today; only the acceptance suite does. It
-  builds a tiny controller with the same `FileInterceptor('file', { limits: { fileSize: 5 MB } })` the two import
+  builds a tiny controller with the same `FileInterceptor('file', { limits: UPLOAD_LIMITS })` the two import
   controllers use and pins: a file's bytes arrive whole, a file over 5 MB is a 413, a request without a file
-  reaches the handler with `undefined`, and a field name with a huge array index (`a[999999999]`) gets an answer
-  below 500 and leaves the app answering. The last is a liveness pin, not a reproduction of the advisory; if it
-  already passes on 2.2.0, the report says so.
+  reaches the handler with `undefined`, and field names that carry the attack are a 400 and leave the app answering.
+- **Limits on field names** (added while building). The fixed `multer` closes two of the advisories only when a limit
+  is set, and its defaults are `Infinity`: `fieldArrayIndexLimit` (GHSA-535w-7cp7-47q4) and `fieldNestingDepth`
+  (GHSA-72gw-mp4g-v24j). `npm audit` looks only at the version, so it comes out clean either way. Measured on 2.5.0
+  without them: the fields `a[99999999]` and `a[b]` in one small request block the process for 4.8 seconds. The three
+  upload routes read no form field but the file, so both limits are 0 there, in one constant that they share, and a
+  bracketed field name is a 400. The spec sends that pair of fields, since the index alone costs nothing.
 - **npm in the image as the host user, `--package-lock-only`**, as in the body-parser task.
 - **Full acceptance run**: a lock change is shared code for `make acceptance-scope`.
 - **No maintenance dismissal**: the next report's audit drops the finding by itself.
