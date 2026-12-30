@@ -340,6 +340,29 @@ labels: record type «برنامه شیفت»; actions «ثبت برنامه ش�
 
 None.
 
+## Settled while building
+
+Where these differ from the text above, these are what was built.
+
+- **Days can be cut.** A program may start in the middle of another's day, and a one-time program may end in the middle of one. The
+  interrupted day is then shorter, and what resumes is a shift day of its own, so one date can hold two shift days.
+- **A correction covers exactly the day it corrected**: `shift_day_correction` also stores `day_ends_at`, instead of always
+  counting 24 hours. A program that later starts strictly inside a corrected day takes over at its start (rule 7), against decision 5.
+  A program that starts at or before that day's start does not undo the correction.
+- **Which day of a date.** `PUT /api/shift-calendar/days/:date` takes the Gregorian date and an optional `startsAt` that picks one of
+  two shift days on it; without it, the first. A first correction that changes nothing stores nothing and writes no entry.
+- **A start** may not be in the past, before the current shift's end, or strictly inside a shift or closed span. Before the first
+  program begins there is no current shift, so any other future instant will do. An edit is checked against the calendar
+  without the edited program, and `GET /api/shift-calendar/days` takes `withoutProgramId` so that the dialog lists the same starts.
+  An edit of a started program is refused for that reason first.
+- **Two programs with one start:** the one-time one wins, then the one defined later.
+- **The page** also has «رفتن به تاریخ», since past days have no limit and weeks alone are not enough. It can't offer an
+  ended start, nor an edit of a started program, so the scenarios try those two over the API.
+- **Known and left as is:** cancelling or moving a program that is still ahead can lengthen the running shift, when an earlier
+  cancellation had left that shift cut at the program's start. Rule 8 allows it.
+- **For `audit-log-shifts`:** `ShiftCalendar.daysBetween` throws on a date that doesn't exist (1405/13/01), so its filter must refuse
+  or empty such a date itself. The name `ShiftCalendarReader` is taken, in this module's `application/service/`.
+
 ## Constraints
 
 - The product-wide rule that records in use can't be edited or deleted does not bite: nothing references a program or
