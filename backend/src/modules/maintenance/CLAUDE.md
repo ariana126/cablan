@@ -119,6 +119,8 @@ its order of checks.
 - **Order by `performed_at`, then `sequence`**, since the test clock stands still.
 - An activity unassigned but once recorded is still in use.
 - QC routes answer an unknown equipment with `equipment-not-found`, the PM routes with `entity-not-found`.
+- **Notes stay allowed with the result `ok`, on purpose**: a record as they were made before results (`ok`, with
+  notes) must stay creatable through the API. Only an `issue` requires them.
 
 ## Importing PM plans
 

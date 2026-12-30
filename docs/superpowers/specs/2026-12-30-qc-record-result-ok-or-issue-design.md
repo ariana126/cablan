@@ -57,6 +57,10 @@ notes text: the stakeholder chose this explicitly.
 - The acceptance suite reaches the product only through the API and the browser (root `CLAUDE.md`, "The
   dependency runs one way"). The scenario «سابقه ای که پیش از امکان ثبت نتیجه ثبت شده …» needs a record that
   looks like an old one (result «مشکلی نبود», with notes), so the API must still be able to create one.
+- Who may view the records is unchanged: the inspection manager, the factory manager and the System Admin, not the
+  line inspector (`qc-execution-history.feature`). So in that same scenario the inspection manager, مصطفی, views
+  the records. The business agreed to this wording while the task was being built; it first named نیکروش, against
+  the older rule.
 - Records in use: the result is a plain attribute of `QcExecution`; it references nothing, so the records-in-use
   rule is untouched.
 - The single-record route and the submission route both stay.

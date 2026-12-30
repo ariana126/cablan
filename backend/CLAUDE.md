@@ -210,9 +210,11 @@ none matches is a 500. To add an exception:
 
 Skipping step 2 or 3 fails quietly: the response is a generic **500**.
 
-**An unknown property in a request body is a 400** (`forbidNonWhitelisted`). The `exceptionFactory` in
-`configure-app.ts` shapes validation errors as `{ field, message }[]`, and `FrameworkExceptionMapper` reads
-exactly that shape: change both together.
+**An unknown property in a request body is a 400** (`forbidNonWhitelisted`). `validationProblems()` in
+framework shapes validation errors as `{ field, message }[]`, and `FrameworkExceptionMapper` reads exactly that
+shape: change both together. **Nested failures share one entry under the body's own property** (`activities`; its
+message is that property's own, so often empty). One that fails a validator carrying `{ context:
+REPORTED_BY_PATH }` is listed under its full path (`activities.0.notes`) instead.
 
 ### Architecture linting
 

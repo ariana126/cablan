@@ -10,7 +10,8 @@ each module says its doors and its contract. Equipment, its deletion and its cor
 - **API for nearly everything**, «… مشاهده می کند» of the records, the folder and the monitoring dashboard included:
   what counts, what a filter selects and how an interval is measured are backend rules.
 - **UI only where the sentence is about the screen**: an empty title in the define dialog, the inspection list and
-  its panels, the folder's tabs, the scan, recording several activities together, the button within reach.
+  its panels, the folder's tabs, the scan, recording several activities together and what the recording
+  dialog offers or refuses, the button within reach.
 - **«… QR تجهیز … را اسکن می کند» uses the page's camera, but «… QR چاپ شده قبلی را اسکن می کند» is an API read** of
   the id in the payload. The PDF is neither downloaded nor decoded, so no scenario proves what it holds.
 - **Recording one activity goes through the API although the product records only after a scan.** The rule that a scan

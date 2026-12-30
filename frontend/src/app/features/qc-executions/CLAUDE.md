@@ -18,8 +18,8 @@ stylesheet, so a change to those changes both.
 - **Recording starts only from a scan**: it proves that the person stands at the machine. Offer no list to pick
   from and no way round a broken camera.
 - **An unanswered sending may have recorded.** Its submission id is held in the page's checklist (`QcChecklist`,
-  `PmChecklist`), not in the dialog, and is used again only for exactly the same ticks and notes, and for PM the
-  same operating hours. An id drawn in the dialog would record twice after «انصراف» and a new «ثبت».
+  `PmChecklist`), not in the dialog, and is used again only for exactly the same choices and notes: QC's results,
+  PM's ticks and operating hours. An id drawn in the dialog would record twice after «انصراف» and a new «ثبت».
 - **The recording and sending dialogs open with `disableClose: true`** and handle Escape and the backdrop
   themselves; the sending one ignores both while it sends. Otherwise Material closes them with no result, and the
   page never learns what was recorded.
