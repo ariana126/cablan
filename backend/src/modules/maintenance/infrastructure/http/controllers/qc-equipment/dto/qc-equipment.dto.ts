@@ -93,7 +93,7 @@ export class RecordQcExecutionDto {
   notes?: string;
 }
 
-/** One ticked activity of a submission, with its own result and notes. */
+/** One checked activity of a submission, with its own result and notes. */
 export class QcActivityToRecordDto {
   @IsUUID()
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
@@ -152,7 +152,7 @@ export class RecordQcExecutionsDto {
     isArray: true,
     minItems: 1,
     maxItems: 200,
-    description: 'The ticked activities, in order, each at most once',
+    description: 'The checked activities, in order, each at most once',
   })
   activities: QcActivityToRecordDto[];
 }

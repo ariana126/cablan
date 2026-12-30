@@ -2482,6 +2482,26 @@ async function stubQc(page: Page): Promise<void> {
               ],
             },
           ],
+          issues: [
+            {
+              ...dashboardVisit,
+              executionId: 'x2',
+              activityId: 'q1',
+              activityName: 'بازرسی ابعادی',
+              performedAt: '2026-09-24T08:50:00.000Z',
+              trackingNumber: 'TR-101',
+              notes: `خراش جزئی روی سطح\nکد خطا: ${'E7'.repeat(40)}`,
+            },
+            {
+              ...dashboardVisit,
+              executionId: 'x3',
+              activityId: 'q2',
+              activityName: 'بازرسی ظاهری',
+              performedAt: '2026-09-24T05:30:00.000Z',
+              trackingNumber: 'TR-100',
+              notes: 'چاپ کمرنگ',
+            },
+          ],
         },
       }),
   );
@@ -3160,6 +3180,57 @@ for (const colourScheme of colourSchemes) {
       const dialog = opened.getByRole('dialog', { name: 'جزئیات بازدید' });
       await expect(dialog.getByText('خراش جزئی روی سطح')).toBeVisible();
     });
+  });
+}
+
+/** The dashboard's «ایرادهای گزارش‌شده» tab, with what `text` says on screen. */
+async function openReportedIssues(page: Page, text: string): Promise<void> {
+  await page.getByRole('tab', { name: 'ایرادهای گزارش‌شده', exact: true }).click();
+  await expect(page.getByText(text)).toBeVisible();
+}
+
+/** A range with nothing recorded; registered after `seedAuthenticatedPage`, so it wins. */
+async function stubDashboardWithoutIssues(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/qc-executions/dashboard',
+    (route) =>
+      route.fulfill({
+        json: {
+          from: '2026-09-23T08:50:00.000Z',
+          to: '2026-09-24T08:50:00.000Z',
+          summary: {
+            equipmentWithVisitsCount: 0,
+            visitCount: 0,
+            activityCount: 0,
+            inspectorCount: 0,
+          },
+          equipment: [],
+          inspectors: [],
+          visits: [],
+          issues: [],
+        },
+      }),
+  );
+}
+
+for (const colourScheme of colourSchemes) {
+  test(`/qc-executions' reported issues tab has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await auditRoute(page, '/qc-executions', colourScheme, (opened) =>
+      openReportedIssues(opened, 'چاپ کمرنگ'),
+    );
+  });
+
+  test(`/qc-executions' reported issues tab without any has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await stubDashboardWithoutIssues(page);
+    await auditRoute(page, '/qc-executions', colourScheme, (opened) =>
+      openReportedIssues(opened, 'در این بازه ایرادی گزارش نشده است.'),
+    );
   });
 }
 
@@ -6415,6 +6486,29 @@ test.describe('on a phone, portrait', () => {
     }) => {
       await seedAuthenticatedPage(page);
       await auditRoute(page, '/pm-schedule/overview', colourScheme, showPmScheduleTable);
+      await expectNoSidewaysScroll(page);
+    });
+  }
+
+  for (const colourScheme of colourSchemes) {
+    test(`/qc-executions' reported issues tab has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/qc-executions', colourScheme, (opened) =>
+        openReportedIssues(opened, 'چاپ کمرنگ'),
+      );
+      await expectNoSidewaysScroll(page);
+    });
+
+    test(`/qc-executions' reported issues tab without any has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubDashboardWithoutIssues(page);
+      await auditRoute(page, '/qc-executions', colourScheme, (opened) =>
+        openReportedIssues(opened, 'در این بازه ایرادی گزارش نشده است.'),
+      );
       await expectNoSidewaysScroll(page);
     });
   }

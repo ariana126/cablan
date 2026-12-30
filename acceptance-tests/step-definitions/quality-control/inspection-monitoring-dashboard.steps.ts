@@ -13,12 +13,15 @@ import {
   EnsureTheMonitoringOfEquipmentIs,
   EnsureTheMonitoringOfInspectorsIs,
   EnsureTheMonitoringOfTheActivitiesOf,
+  EnsureNoIssueIsReported,
+  EnsureTheReportedIssuesAre,
   EnsureTheVisitsAndActivitiesOf,
   LookAtTheInspectionDashboardAndEnsure,
   QcDashboardView,
   ViewTheInspectionDashboard,
 } from '../../screenplay/quality-control/qc-dashboard';
 import {
+  individualRecordsAsAPrecondition,
   recordedAsAPrecondition,
   THE_QC_INSPECTOR,
 } from '../../screenplay/quality-control/qc-execution';
@@ -39,13 +42,19 @@ import {
 // minute (./common.steps.ts); «اینکه … در … ساعت … با شماره ردیابی … با هم ثبت کرده باشد»
 // (./recording-qc-execution.steps.ts); «اکنون … ساعت … باشد» and «… وارد سیستم شده باشد»
 // (../common.steps.ts); «یاشار سابقه انجام … را حذف می کند» (./qc-execution-history.steps.ts);
-// «تجهیز … کنار گذاشته شده باشد» (../maintenance-management/technical-management-dashboard.steps.ts).
+// «تجهیز … کنار گذاشته شده باشد» (../maintenance-management/technical-management-dashboard.steps.ts);
+// «اینکه پیش از امکان ثبت نتیجه، انجام … با توضیحات … ثبت شده باشد»
+// (./recording-qc-execution.steps.ts).
 
 // ---------------------------------------------------------------------------------------------
 // Preconditions
 
 Given('اینکه مراجعات زیر ثبت شده باشند', (table: DataTable) =>
   visitsSubmittedAsAPrecondition(table.hashes()),
+);
+
+Given('اینکه سوابق زیر ثبت شده باشند', (table: DataTable) =>
+  individualRecordsAsAPrecondition(table.hashes()),
 );
 
 // recording-qc-execution states this after «و» (./recording-qc-execution.steps.ts); here it opens
@@ -137,6 +146,12 @@ When(
     views(actor, { from, to, activity }),
 );
 
+When(
+  '{actor} داشبورد پایش بازرسی را با بازه {string} تا {string} و تجهیز {string} مشاهده می کند',
+  (actor: Actor, from: string, to: string, equipment: string) =>
+    views(actor, { from, to, equipment }),
+);
+
 // ---------------------------------------------------------------------------------------------
 // What the dashboard the actor looked at shows
 
@@ -195,6 +210,14 @@ Then(
 
 Then('تجهیز {string} در پایش تجهیزات دیده نشود', (equipmentName: string) =>
   ofWhatTheActorSaw(EnsureTheEquipmentIsNotListed(equipmentName)),
+);
+
+Then('ایرادهای گزارش شده به صورت زیر باشد', (table: DataTable) =>
+  ofWhatTheActorSaw(EnsureTheReportedIssuesAre(table.hashes())),
+);
+
+Then('هیچ ایرادی در ایرادهای گزارش شده نباشد', () =>
+  ofWhatTheActorSaw(EnsureNoIssueIsReported()),
 );
 
 // ---------------------------------------------------------------------------------------------

@@ -64,6 +64,19 @@ export interface QcDashboardVisitReadModel {
   readonly executions: QcDashboardVisitExecutionReadModel[];
 }
 
+export interface QcDashboardIssueReadModel {
+  readonly executionId: string;
+  readonly equipmentId: string;
+  readonly equipmentName: string;
+  readonly activityId: string;
+  readonly activityName: string;
+  readonly performedById: string;
+  readonly performedByName: string;
+  readonly performedAt: string;
+  readonly trackingNumber: string;
+  readonly notes: string;
+}
+
 export interface QcDashboardReadModel {
   readonly from: string;
   readonly to: string;
@@ -74,4 +87,6 @@ export interface QcDashboardReadModel {
   readonly inspectors: QcDashboardInspectorReadModel[];
   /** Newest first. */
   readonly visits: QcDashboardVisitReadModel[];
+  /** The records that found an issue, newest first. */
+  readonly issues: QcDashboardIssueReadModel[];
 }

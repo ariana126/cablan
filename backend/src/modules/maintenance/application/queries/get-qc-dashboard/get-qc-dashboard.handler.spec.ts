@@ -49,6 +49,16 @@ function makeSut() {
   return { world, sut, extruder, mixer, dimensional, visual };
 }
 
+async function issuesAsked(
+  sut: GetQcDashboardHandler,
+  criteria: Partial<QcDashboardCriteria> = {},
+) {
+  const dashboard = await sut.execute(
+    new GetQcDashboardQuery({ ...day1, ...criteria }),
+  );
+  return dashboard.issues;
+}
+
 describe('GetQcDashboardHandler', () => {
   describe('the range', () => {
     it('covers the last 24 hours up to now when no range is asked for', async () => {
@@ -375,5 +385,163 @@ describe('GetQcDashboardHandler', () => {
 
     expect(dashboard.equipment[0].equipmentName).toBe('اکسترودر خط یک');
     expect(dashboard.visits[0].equipmentName).toBe('اکسترودر خط یک');
+  });
+
+  describe('the reported issues', () => {
+    const issue = { result: 'issue', notes: 'خراش' } as const;
+
+    it('lists the records in the range that found an issue, newest first', async () => {
+      const { world, sut, extruder, mixer, dimensional } = makeSut();
+      world.qcRecorded(extruder, dimensional, at('01', '09:00'));
+      world.qcRecorded(mixer, dimensional, at('01', '08:00'), issue);
+      world.qcRecorded(extruder, dimensional, at('01', '10:00'), issue);
+      world.qcRecorded(extruder, dimensional, at('02', '20:00'), issue);
+
+      const issues = await issuesAsked(sut);
+
+      expect(
+        issues.map((each) => [each.equipmentName, each.performedAt]),
+      ).toEqual([
+        ['اکسترودر 1', at('01', '10:00').toISOString()],
+        ['میکسر 1', at('01', '08:00').toISOString()],
+      ]);
+    });
+
+    it('carries each issue with its record and the current names', async () => {
+      const { world, sut, extruder, dimensional } = makeSut();
+      const record = world.qcRecorded(
+        extruder,
+        dimensional,
+        at('01', '08:00'),
+        {
+          result: 'issue',
+          notes: 'خراش\nروی روکش',
+          trackingNumber: 'TR-201',
+          performer: KAVEH,
+        },
+      );
+      extruder.correctName(EquipmentName.fromString('اکسترودر خط یک'));
+
+      const issues = await issuesAsked(sut);
+
+      expect(issues).toStrictEqual([
+        {
+          executionId: record.id.asString(),
+          equipmentId: extruder.id.asString(),
+          equipmentName: 'اکسترودر خط یک',
+          activityId: dimensional.id.asString(),
+          activityName: 'بازرسی ابعادی',
+          performedById: KAVEH.id.asString(),
+          performedByName: 'کاوه',
+          performedAt: at('01', '08:00').toISOString(),
+          trackingNumber: 'TR-201',
+          notes: 'خراش\nروی روکش',
+        },
+      ]);
+    });
+
+    it('keeps only the filtered equipment’s', async () => {
+      const { world, sut, extruder, mixer, dimensional } = makeSut();
+      world.qcRecorded(mixer, dimensional, at('01', '08:00'), issue);
+      const kept = world.qcRecorded(
+        extruder,
+        dimensional,
+        at('01', '09:00'),
+        issue,
+      );
+
+      const issues = await issuesAsked(sut, { equipmentId: extruder.id });
+
+      expect(issues.map((each) => each.executionId)).toEqual([
+        kept.id.asString(),
+      ]);
+    });
+
+    it('applies the activity filter to the record’s own activity, not to its visit', async () => {
+      const { world, sut, extruder, dimensional, visual } = makeSut();
+      const submissionId = Identity.new();
+      const found = world.qcRecorded(extruder, visual, at('01', '08:00'), {
+        ...issue,
+        submissionId,
+      });
+      world.qcRecorded(extruder, dimensional, at('01', '08:00'), {
+        submissionId,
+      });
+
+      const ofTheOkActivity = await issuesAsked(sut, {
+        activityId: dimensional.id,
+      });
+      const ofTheIssueActivity = await issuesAsked(sut, {
+        activityId: visual.id,
+      });
+
+      expect(ofTheOkActivity).toEqual([]);
+      expect(ofTheIssueActivity.map((each) => each.executionId)).toEqual([
+        found.id.asString(),
+      ]);
+    });
+
+    it('puts the one made later first among issues of one instant', async () => {
+      const { world, sut, extruder, dimensional, visual } = makeSut();
+      const submissionId = Identity.new();
+      const first = world.qcRecorded(extruder, dimensional, at('01', '08:00'), {
+        ...issue,
+        submissionId,
+      });
+      const second = world.qcRecorded(extruder, visual, at('01', '08:00'), {
+        ...issue,
+        submissionId,
+      });
+
+      const issues = await issuesAsked(sut);
+
+      expect(issues.map((each) => each.executionId)).toEqual([
+        second.id.asString(),
+        first.id.asString(),
+      ]);
+    });
+
+    it('matches the tracking number as the visits do', async () => {
+      const { world, sut, extruder, dimensional } = makeSut();
+      world.qcRecorded(extruder, dimensional, at('01', '08:00'), issue);
+      const kept = world.qcRecorded(extruder, dimensional, at('01', '09:00'), {
+        ...issue,
+        trackingNumber: 'AB-205',
+      });
+
+      const issues = await issuesAsked(sut, { trackingNumber: 'b-20' });
+
+      expect(issues.map((each) => each.executionId)).toEqual([
+        kept.id.asString(),
+      ]);
+    });
+
+    it('leaves the counts and intervals as they are: a visit with an issue counts once', async () => {
+      const { world, sut, extruder, dimensional, visual } = makeSut();
+      const submissionId = Identity.new();
+      world.qcRecorded(extruder, dimensional, at('01', '08:00'), {
+        ...issue,
+        submissionId,
+      });
+      world.qcRecorded(extruder, visual, at('01', '08:00'), {
+        ...issue,
+        submissionId,
+      });
+      world.qcRecorded(extruder, dimensional, at('01', '10:00'));
+
+      const dashboard = await sut.execute(new GetQcDashboardQuery(day1));
+
+      expect(dashboard.summary).toEqual({
+        equipmentWithVisitsCount: 1,
+        visitCount: 2,
+        activityCount: 3,
+        inspectorCount: 1,
+      });
+      expect(dashboard.equipment[0]).toMatchObject({
+        visitCount: 2,
+        averageIntervalMinutes: 120,
+        maxIntervalMinutes: 120,
+      });
+    });
   });
 });

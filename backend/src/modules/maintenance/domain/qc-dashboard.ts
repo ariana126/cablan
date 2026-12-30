@@ -1,10 +1,11 @@
 import { wholeMinutesBetween } from './value/qc-interval';
+import { QcResult } from './value/qc-result';
 
 /**
  * One QC record the inspection monitoring dashboard reads (issue #145): the
  * equipment's and activity's current names, the performer's name as
- * recorded, and the submission it was sent in (issue #132), `null` for a
- * record made on its own.
+ * recorded, what its check found, and the submission it was sent in (issue
+ * #132), `null` for a record made on its own.
  */
 export interface QcDashboardRecord {
   readonly id: string;
@@ -17,6 +18,7 @@ export interface QcDashboardRecord {
   readonly performedByName: string;
   readonly performedAt: Date;
   readonly trackingNumber: string;
+  readonly result: QcResult;
   readonly notes: string | null;
 }
 
@@ -110,6 +112,20 @@ export interface QcVisit {
   readonly executions: readonly QcVisitExecution[];
 }
 
+/** A record whose check found an issue, with the notes describing it. */
+export interface QcReportedIssue {
+  readonly executionId: string;
+  readonly equipmentId: string;
+  readonly equipmentName: string;
+  readonly activityId: string;
+  readonly activityName: string;
+  readonly performedById: string;
+  readonly performedByName: string;
+  readonly performedAt: Date;
+  readonly trackingNumber: string;
+  readonly notes: string;
+}
+
 export interface QcDashboardFigures {
   readonly summary: QcDashboardSummary;
   /** Catalog order — the handler orders them. */
@@ -118,6 +134,8 @@ export interface QcDashboardFigures {
   readonly inspectors: readonly QcInspectorMonitoring[];
   /** Newest first. */
   readonly visits: readonly QcVisit[];
+  /** Newest first; of one instant, the one made later first. */
+  readonly issues: readonly QcReportedIssue[];
 }
 
 /**
@@ -178,6 +196,39 @@ export function qcDashboardOf(
     equipment,
     inspectors: inspectorsOf(chronological, surviving),
     visits: chronological.toReversed(),
+    issues: issuesOf(surviving),
+  };
+}
+
+/**
+ * The issues among `records` (oldest first, those of one instant in the order
+ * made), newest first. Picked record by record, never by visit: with an
+ * activity filter only that activity's issues are among the records.
+ */
+function issuesOf(records: readonly QcDashboardRecord[]): QcReportedIssue[] {
+  return records
+    .filter((record) => record.result === 'issue')
+    .toReversed()
+    .map((record) => reportedIssueOf(record));
+}
+
+function reportedIssueOf(record: QcDashboardRecord): QcReportedIssue {
+  // `QcExecution.record` requires them, though the column is nullable: a row
+  // without is broken, and is not to be shown as an empty description.
+  if (record.notes === null) {
+    throw new Error(`QC record ${record.id} is an issue without notes`);
+  }
+  return {
+    executionId: record.id,
+    equipmentId: record.equipmentId,
+    equipmentName: record.equipmentName,
+    activityId: record.activityId,
+    activityName: record.activityName,
+    performedById: record.performedById,
+    performedByName: record.performedByName,
+    performedAt: record.performedAt,
+    trackingNumber: record.trackingNumber,
+    notes: record.notes,
   };
 }
 

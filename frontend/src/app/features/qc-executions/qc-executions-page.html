@@ -160,6 +160,11 @@
           }
         </div>
       </mat-tab>
+      <mat-tab label="ایرادهای گزارش‌شده">
+        <div class="qc-dashboard__tab">
+          <app-qc-issues-sheet [issues]="current.issues" />
+        </div>
+      </mat-tab>
     </mat-tab-group>
 
     <p class="qc-dashboard__disclaimer">

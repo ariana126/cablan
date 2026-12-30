@@ -1,0 +1,18 @@
+/*
+ * What the inspector wrote: its line breaks kept, and a long unbroken word broken rather than
+ * widening the table or the card. A word that may break anywhere would let the other columns squeeze
+ * this one to a sliver, hence its own width, and the room above and below several lines.
+ */
+.qc-issues__notes {
+  display: block;
+  min-inline-size: 12rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* In the table only: a phone's card already spaces its fields. */
+@container stacked-table (width >= 40rem) {
+  .qc-issues__notes {
+    padding-block: var(--cablan-space-2);
+  }
+}

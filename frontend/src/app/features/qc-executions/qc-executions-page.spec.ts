@@ -165,6 +165,7 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
       ['پایش تجهیزات', 'true'],
       ['پایش بازرسین', 'false'],
       ['آخرین بازدیدها و سوابق', 'false'],
+      ['ایرادهای گزارش‌شده', 'false'],
     ]);
     const [extruder, braider] = tableRows(root, 'تجهیز');
     expect(extruder.slice(0, 7)).toEqual([
@@ -384,6 +385,18 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
     expect(root.querySelector('table[aria-label="آخرین بازدیدها"]')?.classList).toContain(
       'table--labelled-title',
     );
+  });
+
+  it('lists the answer’s reported issues on «ایرادهای گزارش‌شده»', async () => {
+    const { fixture, root } = await loaded();
+
+    tabNamed(root, 'ایرادهای گزارش‌شده')?.click();
+    await settle(fixture);
+
+    expect(tableRows(root, 'توضیحات').map((row) => [row[1], row[4], row[5]])).toEqual([
+      ['کنترل چاپ', 'TR-102', 'چاپ کمرنگ'],
+      ['بازرسی ابعادی', 'TR-101', 'خراش جزئی'],
+    ]);
   });
 
   it.each([

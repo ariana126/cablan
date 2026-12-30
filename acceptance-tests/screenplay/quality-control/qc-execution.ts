@@ -19,11 +19,13 @@ import {
   QC_RESULT_LABELS,
   QcExecutionReadModel,
   QcInstant,
+  qcInstantFrom,
   QcResult,
   readQcExecutionHistory,
 } from './qc-api';
 import { theEquipmentIdNamed, theQcActivityNamed } from './qc-records';
 import { AssignQcActivity } from './qc-assignment';
+import { chosenActivitiesFrom } from './qc-submission';
 
 /**
  * Recording a QC activity as done — recording-qc-execution.feature, and every QC feature's «…
@@ -81,11 +83,13 @@ export const RecordQcExecution = {
     equipmentName: string,
     trackingNumber: string = UNSTATED_TRACKING_NUMBER,
     notes?: string,
+    result?: QcResult,
   ): Task =>
     Task.where(
       d`#actor has recorded ${activityName} on ${equipmentName}`,
       RecordQcExecution.viaApiUsing(activityName, equipmentName, {
         trackingNumber,
+        result,
         notes,
       }),
       Ensure.that(LastResponse.status(), equals(201)),
@@ -96,6 +100,7 @@ export interface PreconditionRecord {
   /** Tehran wall-clock minute to record at; now, when absent. */
   at?: QcInstant;
   trackingNumber?: string;
+  result?: QcResult;
   notes?: string;
 }
 
@@ -123,7 +128,8 @@ export const recordedAsAPrecondition = async (
       AssignQcActivity.unlessAssigned(activityName, equipmentName),
     );
     const persona = actorCalled(personaName);
-    for (const [index, { at, trackingNumber, notes }] of records.entries()) {
+    for (const [index, record] of records.entries()) {
+      const { at, trackingNumber, result, notes } = record;
       const moveTheClock: Activity[] = at
         ? [LetItBeNow(at.date, at.time)]
         : index > 0
@@ -137,10 +143,38 @@ export const recordedAsAPrecondition = async (
           equipmentName,
           trackingNumber,
           notes,
+          result,
         ),
       );
     }
   });
+};
+
+/**
+ * «سوابق زیر ثبت شده باشند» (inspection-monitoring-dashboard) — each row one record of its own, so
+ * its own visit, by the persona in «بازرس», at the Tehran minute in «زمان ثبت», with its tracking
+ * number, activity, «نتیجه» and «توضیحات» («-» means none): made in table order.
+ */
+export const individualRecordsAsAPrecondition = async (
+  rows: RecordRow[],
+): Promise<void> => {
+  for (const row of rows) {
+    for (const { activityName, result, notes } of chosenActivitiesFrom([row])) {
+      await recordedAsAPrecondition(
+        (row['بازرس'] ?? '').trim(),
+        activityName,
+        (row[Column.equipment] ?? '').trim(),
+        [
+          {
+            at: qcInstantFrom(row[Column.recordedAt] ?? ''),
+            trackingNumber: (row[Column.trackingNumber] ?? '').trim(),
+            result,
+            notes,
+          },
+        ],
+      );
+    }
+  }
 };
 
 /** Who records a precondition the Gherkin states in the passive voice: the QC inspector. */

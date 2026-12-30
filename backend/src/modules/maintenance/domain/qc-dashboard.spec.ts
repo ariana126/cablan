@@ -60,6 +60,7 @@ function visit(
     performer?: { id: string; name: string };
     trackingNumber?: string;
     submissionId?: string | null;
+    result?: QcDashboardRecord['result'];
     notes?: string | null;
   } = {},
 ): QcDashboardRecord[] {
@@ -80,6 +81,7 @@ function visit(
     performedByName: performer.name,
     performedAt,
     trackingNumber: options.trackingNumber ?? 'TR-100',
+    result: options.result ?? 'ok',
     notes: options.notes ?? null,
   }));
 }
@@ -599,6 +601,18 @@ describe('qcDashboardOf', () => {
       const sut = qcDashboardOf(ONE_DAY, [equipment(EXTRUDER)], records);
 
       expect(sut.summary.visitCount).toBe(2);
+    });
+  });
+
+  describe('the reported issues', () => {
+    it('refuses an issue without notes, naming the record, rather than list it empty', () => {
+      const records = visit(at('07/01', '08:00'), [DIMENSIONAL], {
+        result: 'issue',
+      });
+
+      expect(() =>
+        qcDashboardOf(ONE_DAY, [equipment(EXTRUDER)], records),
+      ).toThrow(records[0].id);
     });
   });
 });

@@ -2,7 +2,7 @@ import { Identity } from '@framework/domain';
 import { QcResult } from '@maintenance/domain/value/qc-result';
 import { QcTrackingNumber } from '@maintenance/domain/value/qc-tracking-number.vo';
 
-/** One ticked activity of a submission, with its own result and notes. */
+/** One checked activity of a submission, with its own result and notes. */
 export interface QcActivityToRecord {
   readonly activityId: Identity;
   readonly notes: string | undefined;
@@ -13,7 +13,7 @@ export interface QcActivityToRecord {
 // for one tracking number (issue #132): `performedById` is the controller's
 // `@CurrentUser()` and the time the clock's, never the body's.
 // `submissionId` is the client's id for this «ثبت انجام», reused when it is
-// sent again. The activities come in the order ticked, each at most once
+// sent again. The activities come in the order sent, each at most once
 // (the DTO refuses a repeated one).
 export class RecordQcExecutionsCommand {
   constructor(

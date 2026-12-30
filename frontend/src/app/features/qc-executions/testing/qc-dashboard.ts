@@ -1,6 +1,7 @@
 import {
   AppQcDashboard,
   AppQcDashboardEquipment,
+  AppQcDashboardIssue,
   AppQcDashboardVisit,
 } from '../../../core/qc/qc-executions-gateway';
 
@@ -81,6 +82,21 @@ export const LATER_VISIT = visit({
 
 export const EARLIER_VISIT = visit();
 
+/** A record the extruder's inspector marked «ایراد داشت»; every field overridable. */
+export const issue = (overrides: Partial<AppQcDashboardIssue> = {}): AppQcDashboardIssue => ({
+  executionId: 'x1',
+  equipmentId: 'e1',
+  equipmentName: 'اکسترودر 1',
+  activityId: 'q1',
+  activityName: 'بازرسی ابعادی',
+  performedById: 'u1',
+  performedByName: 'نیکروش',
+  performedAt: '2026-09-23T05:00:00.000Z',
+  trackingNumber: 'TR-101',
+  notes: 'خراش جزئی',
+  ...overrides,
+});
+
 /** One day, 1405/07/01 in Tehran: two visits to the extruder, nothing at the braider. */
 export const DASHBOARD: AppQcDashboard = {
   from: '2026-09-22T20:30:00.000Z',
@@ -99,4 +115,15 @@ export const DASHBOARD: AppQcDashboard = {
     },
   ],
   visits: [LATER_VISIT, EARLIER_VISIT],
+  issues: [
+    issue({
+      executionId: 'x3',
+      activityId: 'q3',
+      activityName: 'کنترل چاپ',
+      performedAt: '2026-09-23T07:00:00.000Z',
+      trackingNumber: 'TR-102',
+      notes: 'چاپ کمرنگ',
+    }),
+    issue(),
+  ],
 };

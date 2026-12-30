@@ -398,6 +398,10 @@ describe('production QC against Postgres', () => {
         QcExecutionFilter.of({ ...NO_FILTER, equipmentId: extruder }),
       );
       expect(read.result).toBe('issue');
+      const [onDashboard] = await reader.visitRecords(
+        QcExecutionFilter.of({ ...NO_FILTER, equipmentId: extruder }),
+      );
+      expect(onDashboard).toMatchObject({ result: 'issue', notes: 'خراش' });
     });
   });
 
@@ -783,6 +787,7 @@ describe('production QC against Postgres', () => {
         performedByName: `بازرس ${actorId}`,
         performedAt: AT_10_00,
         trackingNumber: 'TR-132',
+        result: 'ok',
         notes: 'خراش جزئی',
       });
       expect(rows[0]).not.toHaveProperty('previousPerformedAt');

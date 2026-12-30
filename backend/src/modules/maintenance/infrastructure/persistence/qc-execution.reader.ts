@@ -23,6 +23,7 @@ interface QcVisitRecordRecord {
   performed_by_name: string;
   performed_at: Date;
   tracking_number: string;
+  result: QcResult;
   notes: string | null;
 }
 
@@ -161,6 +162,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
         e.performed_by_name,
         e.performed_at,
         e.tracking_number,
+        e.result,
         e.notes
       FROM qc_execution e
       JOIN equipment eq ON eq.id = e.equipment_id
@@ -180,6 +182,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
       performedByName: row.performed_by_name,
       performedAt: row.performed_at,
       trackingNumber: row.tracking_number,
+      result: row.result,
       notes: row.notes,
     }));
   }

@@ -160,6 +160,42 @@ export class QcDashboardVisit {
   executions: QcDashboardVisitExecution[];
 }
 
+export class QcDashboardIssue {
+  @ApiProperty({ example: ID })
+  executionId: string;
+
+  @ApiProperty({ example: ID })
+  equipmentId: string;
+
+  /** Its current name. */
+  @ApiProperty({ example: 'اکسترودر 1' })
+  equipmentName: string;
+
+  @ApiProperty({ example: ID })
+  activityId: string;
+
+  /** Its current name. */
+  @ApiProperty({ example: 'بازرسی ابعادی' })
+  activityName: string;
+
+  @ApiProperty({ example: ID })
+  performedById: string;
+
+  /** As recorded. */
+  @ApiProperty({ example: 'نیکروش' })
+  performedByName: string;
+
+  @ApiProperty({ example: INSTANT })
+  performedAt: string;
+
+  @ApiProperty({ example: 'TR-100' })
+  trackingNumber: string;
+
+  /** What the issue is. */
+  @ApiProperty({ example: 'خراش جزئی روی روکش' })
+  notes: string;
+}
+
 export class QcDashboard {
   /** The applied range's start. */
   @ApiProperty({ example: '2026-09-22T16:30:00.000Z' })
@@ -183,4 +219,8 @@ export class QcDashboard {
   /** Newest first. */
   @ApiProperty({ type: QcDashboardVisit, isArray: true })
   visits: QcDashboardVisit[];
+
+  /** The records that found an issue, newest first. */
+  @ApiProperty({ type: QcDashboardIssue, isArray: true })
+  issues: QcDashboardIssue[];
 }

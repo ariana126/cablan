@@ -7,6 +7,7 @@ import {
   QcDashboardActivity,
   QcDashboardEquipment,
   QcDashboardInspector,
+  QcDashboardIssue,
   QcDashboardVisit,
   QcDashboardVisitExecution,
   QcExecutionControllerDashboardParams,
@@ -156,6 +157,21 @@ export interface AppQcDashboardVisit {
   readonly executions: readonly AppQcDashboardVisitExecution[];
 }
 
+/** A record marked «ایراد داشت», names current but the inspector's. */
+export interface AppQcDashboardIssue {
+  readonly executionId: string;
+  readonly equipmentId: string;
+  readonly equipmentName: string;
+  readonly activityId: string;
+  readonly activityName: string;
+  readonly performedById: string;
+  readonly performedByName: string;
+  /** ISO instant. */
+  readonly performedAt: string;
+  readonly trackingNumber: string;
+  readonly notes: string;
+}
+
 export interface AppQcDashboard {
   /** The applied range, ISO — for a preset, `to` is the server's now. */
   readonly from: string;
@@ -165,6 +181,8 @@ export interface AppQcDashboard {
   readonly inspectors: readonly AppQcDashboardInspector[];
   /** Newest first. */
   readonly visits: readonly AppQcDashboardVisit[];
+  /** Newest first, as the API sends them. */
+  readonly issues: readonly AppQcDashboardIssue[];
 }
 
 const toAppQcExecution = (item: QcExecutionControllerHistory200ExecutionsItem): AppQcExecution => ({
@@ -264,6 +282,19 @@ const toAppVisit = (item: Loose<QcDashboardVisit>): AppQcDashboardVisit => ({
   executions: (item.executions ?? []).map(toAppVisitExecution),
 });
 
+const toAppIssue = (item: Loose<QcDashboardIssue>): AppQcDashboardIssue => ({
+  executionId: item.executionId ?? '',
+  equipmentId: item.equipmentId ?? '',
+  equipmentName: item.equipmentName ?? '',
+  activityId: item.activityId ?? '',
+  activityName: item.activityName ?? '',
+  performedById: item.performedById ?? '',
+  performedByName: item.performedByName ?? '',
+  performedAt: item.performedAt ?? '',
+  trackingNumber: item.trackingNumber ?? '',
+  notes: item.notes ?? '',
+});
+
 const toAppDashboard = (answer: Loose<QcDashboard>): AppQcDashboard => ({
   from: answer.from ?? '',
   to: answer.to ?? '',
@@ -276,6 +307,7 @@ const toAppDashboard = (answer: Loose<QcDashboard>): AppQcDashboard => ({
   equipment: (answer.equipment ?? []).map(toAppEquipment),
   inspectors: (answer.inspectors ?? []).map(toAppInspector),
   visits: (answer.visits ?? []).map(toAppVisit),
+  issues: (answer.issues ?? []).map(toAppIssue),
 });
 
 /** The dashboard's query parameters: the range as `period` or `from`/`to`, blank filters left off. */

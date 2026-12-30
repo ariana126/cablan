@@ -7,6 +7,7 @@ import {
 } from '../common/jalali-datetime';
 import { readAsTheSystemAdmin } from '../common/observer';
 import { realNameFor, usernameFor } from '../common/personas';
+import { theEquipmentNamed } from '../maintenance-management/maintenance-records';
 import { intervalLabel, qcInstantFrom } from './qc-api';
 import { theQcActivityNamed } from './qc-records';
 
@@ -15,7 +16,8 @@ import { theQcActivityNamed } from './qc-records';
  * `docs/superpowers/specs/2026-12-06-inspection-monitoring-dashboard-design.md`, contract pinned in
  * the plan of the same date). `GET qc-executions/dashboard` (System Admin, Management, Factory
  * Manager) answers, for a range and filters, the summary, one row per equipment (with one row per
- * activity), one row per inspector and the visits. A visit is the records of one submission
+ * activity), one row per inspector, the visits and the reported issues (the records whose result is
+ * `issue`, newest first; design `2026-12-30-qc-dashboard-reported-issues-design.md`). A visit is the records of one submission
  * (`submissionId`), or one record made without one.
  *
  * Doors: the API throughout. What counts as a visit, which records a range and filters select and
@@ -61,6 +63,19 @@ export interface QcDashboardInspectorReadModel {
   lastVisitAt: string;
 }
 
+export interface QcDashboardIssueReadModel {
+  executionId: string;
+  equipmentId: string;
+  equipmentName: string;
+  activityId: string;
+  activityName: string;
+  performedById: string;
+  performedByName: string;
+  performedAt: string;
+  trackingNumber: string;
+  notes: string;
+}
+
 export interface QcDashboardReadModel {
   from: string;
   to: string;
@@ -72,6 +87,8 @@ export interface QcDashboardReadModel {
   };
   equipment: QcDashboardEquipmentReadModel[];
   inspectors: QcDashboardInspectorReadModel[];
+  /** Newest first. */
+  issues: QcDashboardIssueReadModel[];
 }
 
 /** The periods the dashboard offers, as the Gherkin names them. */
@@ -86,7 +103,7 @@ const periods: Record<string, string> = {
  * last 24 hours), a named period, or two Tehran wall-clock minutes «1405/07/01 00:00», both
  * inclusive: `from` is sent as the start of its minute (`HH:mm:00.000`) and `to` as the end of its
  * minute (`HH:mm:59.999`, as the page sends it), so «… تا "… 23:59"» holds a record at 23:59:30;
- * and optionally one inspector (a persona) or one activity.
+ * and optionally one inspector (a persona), one activity or one equipment.
  */
 export interface QcDashboardView {
   period?: string;
@@ -94,6 +111,7 @@ export interface QcDashboardView {
   to?: string;
   inspector?: string;
   activity?: string;
+  equipment?: string;
 }
 
 const ONE_MINUTE_MS = 60_000;
@@ -147,6 +165,9 @@ const dashboardResourceFor = async (view: QcDashboardView): Promise<string> => {
   }
   if (view.activity !== undefined) {
     query.set('activityId', theQcActivityNamed(view.activity).id);
+  }
+  if (view.equipment !== undefined) {
+    query.set('equipmentId', theEquipmentNamed(view.equipment).id);
   }
   const search = query.toString();
   return search === ''
@@ -237,6 +258,18 @@ const inspectorColumns: Record<
   'تعداد فعالیت ها': (row) => String(row.activityCount),
   'اولین بازدید': (row) => tehranJalaliDateTimeOf(row.firstVisitAt),
   'آخرین بازدید': (row) => tehranJalaliDateTimeOf(row.lastVisitAt),
+};
+
+const issueColumns: Record<
+  string,
+  (issue: QcDashboardIssueReadModel) => string
+> = {
+  تجهیز: (issue) => issue.equipmentName,
+  فعالیت: (issue) => issue.activityName,
+  بازرس: (issue) => issue.performedByName,
+  'زمان ثبت': (issue) => tehranJalaliDateTimeOf(issue.performedAt),
+  'شماره ردیابی': (issue) => issue.trackingNumber,
+  توضیحات: (issue) => issue.notes,
 };
 
 const summaryColumns: Record<
@@ -461,6 +494,36 @@ export const EnsureTheEquipmentIsNotListed = (
         theRowOf(dashboard, equipmentName) === undefined,
         isTrue(),
       ).performAs(actor);
+    },
+  );
+
+/**
+ * «ایرادهای گزارش شده به صورت زیر باشد» — exactly these issues, in this order; «بازرس» is a
+ * persona, compared by the name the system stores for them.
+ */
+export const EnsureTheReportedIssuesAre = (expected: Row[]): Interaction =>
+  Interaction.where(
+    d`#actor ensures the dashboard lists the issues ${expected}`,
+    async (actor) => {
+      const { issues } = await actor.answer(TheNotedDashboard());
+      const wanted = expected
+        .map(trimmed)
+        .map((row) => withStoredNames(row, 'بازرس'));
+      const template = wanted[0] ?? {};
+      await Ensure.that(
+        issues.map((issue) => inTheColumnsOf(issueColumns, template, issue)),
+        equals(wanted),
+      ).performAs(actor);
+    },
+  );
+
+/** «هیچ ایرادی در ایرادهای گزارش شده نباشد» — an empty list; a missing one fails. */
+export const EnsureNoIssueIsReported = (): Interaction =>
+  Interaction.where(
+    '#actor ensures the dashboard lists no issue',
+    async (actor) => {
+      const { issues } = await actor.answer(TheNotedDashboard());
+      await Ensure.that(issues, equals([])).performAs(actor);
     },
   );
 

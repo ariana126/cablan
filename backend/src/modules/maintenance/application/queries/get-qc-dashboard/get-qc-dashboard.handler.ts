@@ -8,6 +8,7 @@ import {
   qcDashboardOf,
   QcEquipmentMonitoring,
   QcInspectorMonitoring,
+  QcReportedIssue,
   QcVisit,
 } from '@maintenance/domain/qc-dashboard';
 import { QcDashboardRange } from '@maintenance/domain/value/qc-dashboard-range.vo';
@@ -18,6 +19,7 @@ import {
   QcDashboardActivityReadModel,
   QcDashboardEquipmentReadModel,
   QcDashboardInspectorReadModel,
+  QcDashboardIssueReadModel,
   QcDashboardReadModel,
   QcDashboardVisitReadModel,
 } from './qc-dashboard.read-model';
@@ -71,6 +73,7 @@ export class GetQcDashboardHandler implements IQueryHandler<GetQcDashboardQuery>
         )
         .map((each) => inspectorReadModel(each)),
       visits: figures.visits.map((each) => visitReadModel(each)),
+      issues: figures.issues.map((each) => issueReadModel(each)),
     };
   }
 }
@@ -158,4 +161,8 @@ function visitReadModel(visit: QcVisit): QcDashboardVisitReadModel {
       )
       .map((execution) => ({ ...execution })),
   };
+}
+
+function issueReadModel(issue: QcReportedIssue): QcDashboardIssueReadModel {
+  return { ...issue, performedAt: issue.performedAt.toISOString() };
 }

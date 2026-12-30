@@ -38311,7 +38311,7 @@
             "minItems": 1,
             "uniqueItems": true,
             "maxItems": 200,
-            "description": "The ticked activities, in order, each at most once",
+            "description": "The checked activities, in order, each at most once",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QcActivityToRecordDto"
@@ -38602,6 +38602,67 @@
           "executions"
         ]
       },
+      "QcDashboardIssue": {
+        "type": "object",
+        "properties": {
+          "executionId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "equipmentId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "equipmentName": {
+            "type": "string",
+            "description": "Its current name.",
+            "example": "اکسترودر 1"
+          },
+          "activityId": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "activityName": {
+            "type": "string",
+            "description": "Its current name.",
+            "example": "بازرسی ابعادی"
+          },
+          "performedById": {
+            "type": "string",
+            "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "performedByName": {
+            "type": "string",
+            "description": "As recorded.",
+            "example": "نیکروش"
+          },
+          "performedAt": {
+            "type": "string",
+            "example": "2026-09-23T04:30:00.000Z"
+          },
+          "trackingNumber": {
+            "type": "string",
+            "example": "TR-100"
+          },
+          "notes": {
+            "type": "string",
+            "description": "What the issue is.",
+            "example": "خراش جزئی روی روکش"
+          }
+        },
+        "required": [
+          "executionId",
+          "equipmentId",
+          "equipmentName",
+          "activityId",
+          "activityName",
+          "performedById",
+          "performedByName",
+          "performedAt",
+          "trackingNumber",
+          "notes"
+        ]
+      },
       "QcDashboard": {
         "type": "object",
         "properties": {
@@ -38638,6 +38699,13 @@
             "items": {
               "$ref": "#/components/schemas/QcDashboardVisit"
             }
+          },
+          "issues": {
+            "description": "The records that found an issue, newest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QcDashboardIssue"
+            }
           }
         },
         "required": [
@@ -38646,7 +38714,8 @@
           "summary",
           "equipment",
           "inspectors",
-          "visits"
+          "visits",
+          "issues"
         ]
       },
       "ShiftProgramKind": {

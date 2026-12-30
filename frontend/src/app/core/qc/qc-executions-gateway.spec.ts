@@ -251,6 +251,21 @@ describe('QcExecutionsGateway', () => {
             ],
           },
         ],
+        issues: [
+          {
+            executionId: 'x3',
+            equipmentId: 'e1',
+            equipmentName: 'اکسترودر 1',
+            activityId: 'q1',
+            activityName: 'بازرسی ابعادی',
+            performedById: 'u1',
+            performedByName: 'نیکروش',
+            performedAt: '2026-09-23T10:00:00.000Z',
+            trackingNumber: 'TR-2',
+            notes: 'خراش روی روکش',
+          },
+          { executionId: 'x4' },
+        ],
       });
 
     expect(dashboard).toEqual({
@@ -319,6 +334,32 @@ describe('QcExecutionsGateway', () => {
             { executionId: 'x3', activityId: 'q1', activityName: 'بازرسی ابعادی', notes: null },
             { executionId: 'x4', activityId: '', activityName: '', notes: null },
           ],
+        },
+      ],
+      issues: [
+        {
+          executionId: 'x3',
+          equipmentId: 'e1',
+          equipmentName: 'اکسترودر 1',
+          activityId: 'q1',
+          activityName: 'بازرسی ابعادی',
+          performedById: 'u1',
+          performedByName: 'نیکروش',
+          performedAt: '2026-09-23T10:00:00.000Z',
+          trackingNumber: 'TR-2',
+          notes: 'خراش روی روکش',
+        },
+        {
+          executionId: 'x4',
+          equipmentId: '',
+          equipmentName: '',
+          activityId: '',
+          activityName: '',
+          performedById: '',
+          performedByName: '',
+          performedAt: '',
+          trackingNumber: '',
+          notes: '',
         },
       ],
     });

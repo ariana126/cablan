@@ -48,6 +48,7 @@ import {
 import { QcEquipmentSheet } from './qc-equipment-sheet';
 import { QcExecutionHistory } from './qc-execution-history';
 import { QcInspectorsSheet } from './qc-inspectors-sheet';
+import { QcIssuesSheet } from './qc-issues-sheet';
 import { QcVisitDetailsDialog, QcVisitDetailsDialogData } from './qc-visit-details-dialog';
 import { QcVisitDistributionChart } from './qc-visit-distribution-chart';
 import { QcVisitsSheet } from './qc-visits-sheet';
@@ -119,10 +120,10 @@ const tilesOf = ({ summary }: AppQcDashboard): readonly SummaryTile[] => [
  * chart: «بازه زمانی» (a preset, sent as `period` so "now" is the server's, or «بازه دلخواه»'s Jalali
  * dates and Tehran times, applied with «اعمال بازه»), «تجهیز», «بازرس», «فعالیت QC» and «شماره
  * ردیابی» (asked once typing pauses). A line states the range the answer covers. Then four summary
- * figures, and three tabs: «پایش تجهیزات» (default), «پایش بازرسین» with the visit-time
- * distribution, and «آخرین بازدیدها و سوابق» — the visits, and issue #119's per-record history
+ * figures, and four tabs: «پایش تجهیزات» (default), «پایش بازرسین» with the visit-time
+ * distribution, «آخرین بازدیدها و سوابق» — the visits, and issue #119's per-record history
  * (its own filters, details and the System Admin's delete), after a delete in which the dashboard is
- * read again.
+ * read again — and «ایرادهای گزارش‌شده», the records marked «ایراد داشت».
  */
 @Component({
   selector: 'app-qc-executions-page',
@@ -146,6 +147,7 @@ const tilesOf = ({ summary }: AppQcDashboard): readonly SummaryTile[] => [
     QcEquipmentSheet,
     QcExecutionHistory,
     QcInspectorsSheet,
+    QcIssuesSheet,
     QcVisitDistributionChart,
     QcVisitsSheet,
     StatTile,

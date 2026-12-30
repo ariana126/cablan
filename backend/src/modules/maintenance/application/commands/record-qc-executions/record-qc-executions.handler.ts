@@ -31,7 +31,7 @@ interface SharedRecording {
 
 /**
  * Several QC activities of one equipment recorded in one submission (issue
- * #132): one independent record per ticked activity, all at one instant, by
+ * #132): one independent record per checked activity, all at one instant, by
  * one performer, for one tracking number, each with its own result and notes.
  *
  * In this order:
