@@ -143,8 +143,8 @@ How they meet:
 - **Data crosses as a snapshot, not a reference** (ADR 0004): an aggregate copies the names it needs when it
   is written, so a later rename doesn't rewrite history, and there are no cross-module foreign keys. A
   correction that must reach the copies goes through a `CorrectionPropagator`.
-- **An upstream module reaches its consumers, and any module reaches `identity`, through a port in
-  `framework/`**, never by import. `audit-logging` may import other modules' `domain/events/` and nothing else.
+- **An upstream module reaches its consumers, and any module reaches `identity` or the shift calendar, through a
+  port in `framework/`**, never by import. `audit-logging` may import other modules' `domain/events/` and nothing else.
 
 A new module adds its path alias in both `tsconfig.json` (`paths`) and `package.json` (Jest's
 `moduleNameMapper`), its `prisma/schema/<module>.prisma`, its exception mapper

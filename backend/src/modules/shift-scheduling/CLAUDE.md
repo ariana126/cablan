@@ -10,6 +10,8 @@ assigned to one.
   an edit, a cancellation or a correction shows everywhere at once. Don't cache or materialise its answers.
 - **Its rules are in the comments of `domain/service/shift-calendar.ts`**: read them before touching a tie, a cut day or
   a correction. Days always follow one another with no hole and no overlap, and two can start on one date.
+- **Another module reads it only through framework's `ShiftCalendarReader`**, bound in `infrastructure/`; that is
+  why this module is `@Global()`. Inside the module use `ShiftCalendarLoader`.
 - **A program's place in `list()` is a rule, not a display order**: of two alike that start together, the one defined
   later wins. `sequence` holds it, and an edit must not move it.
 - **A correction belongs to no program.** It covers exactly the day it corrected, and stands when that day's program is

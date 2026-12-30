@@ -19,7 +19,7 @@ delete of a record others may reference, or adding a reference to or a copy of a
 ### Ports here, bindings in a module
 
 A port whose binding only a feature module can supply is an abstract class here: `UserRoleProvider` and
-`DisplayNameProvider`, both bound by `identity`.
+`DisplayNameProvider`, bound by `identity`, and `ShiftCalendarReader`, bound by `shift-scheduling`.
 
 - **The binding module must be `@Global()` and export the port**, or its consumers fail to resolve at boot.
 - **Bind with `useExisting` when the concrete class is injected too** (as `ClockModule` and `EmailModule` do),

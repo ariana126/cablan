@@ -361,7 +361,8 @@ Where these differ from the text above, these are what was built.
 - **Known and left as is:** cancelling or moving a program that is still ahead can lengthen the running shift, when an earlier
   cancellation had left that shift cut at the program's start. Rule 8 allows it.
 - **For `audit-log-shifts`:** `ShiftCalendar.daysBetween` throws on a date that doesn't exist (1405/13/01), so its filter must refuse
-  or empty such a date itself. The name `ShiftCalendarReader` is taken, in this module's `application/service/`.
+  or empty such a date itself. That task
+  renamed this module's own `ShiftCalendarReader` to `ShiftCalendarLoader`, as the framework port took the name.
 
 ## Constraints
 

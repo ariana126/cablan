@@ -91,6 +91,8 @@ too.
 
 ## The list
 
+- An entry's shift is never stored: it is read from the calendar on every request, through framework's
+  `ShiftCalendarReader`, so a correction re-labels old entries. A shift filter becomes `occurredAt` windows.
 - It never joins change rows: one entry's lines are a request of their own.
 - Filters follow the reporting rule: absent is unfiltered, `[]` matches nothing. `to` includes the whole calendar
   day it names, in UTC (`endOfCalendarDayExclusive`).

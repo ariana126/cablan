@@ -180,6 +180,18 @@ as its Persian word (صبح, عصر, شب, تعطیل), which is how the scenari
 
 None.
 
+## Settled while building
+
+- **`shift` is null wherever no program covers the instant**, so also after a one-time program ends with no repeating one
+  under it, not only before the first program.
+- **A filter naming a day that doesn't exist** (1405/13/01) gives an empty list, as a missing day does.
+- **One date can hold two shift days**, where a program starts mid-day. The filter covers both, and the dialog offers the
+  names of both.
+- **shift-scheduling's own `ShiftCalendarReader` became `ShiftCalendarLoader`**, since the port has that name.
+- **The dialog's day field is labelled «روز»**: a label may not contain another field's («شیفت»).
+- **«فقط رویدادهای ردیف …»** also checks, for this feature's table, that the other staged rows are absent.
+- **The date and time column stays on the viewer's clock**, as before, while the shift is worked out in Tehran time.
+
 ## Constraints
 
 - #198 (`shift-programs`) must be merged first: the port's binding needs its `ShiftCalendar` and repositories.
