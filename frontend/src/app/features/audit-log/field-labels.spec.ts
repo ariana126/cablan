@@ -174,6 +174,12 @@ describe('fieldLabel', () => {
     expect(fieldLabel('notes')).toBe('توضیحات');
   });
 
+  it("names a QC record's result and its two values as the QC pages do", () => {
+    expect(fieldLabel('result')).toBe('نتیجه');
+    expect(fieldValue('result', 'ok')).toBe('مشکلی نبود');
+    expect(fieldValue('result', 'issue')).toBe('ایراد داشت');
+  });
+
   // A reactivation's line per rescheduled row (issue #110): `firstDueDate:<activity>`.
   it("names a reactivation's rescheduled row by its activity", () => {
     expect(fieldLabel('firstDueDate:تعویض روغن')).toBe('اولین موعد تازه تعویض روغن');

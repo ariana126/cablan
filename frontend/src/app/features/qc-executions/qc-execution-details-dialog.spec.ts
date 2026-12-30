@@ -48,8 +48,16 @@ describe('QcExecutionDetailsDialog', () => {
       'فاصله از انجام قبلی': '۱ روز و ۳ ساعت و ۲۰ دقیقه',
       'انجام قبلی': '۱۴۰۵/۰۷/۰۱ ۰۹:۰۰',
       'شماره ردیابی': 'TR-101',
+      نتیجه: 'ایراد داشت',
       توضیحات: 'خراش جزئی\nروی سطح',
     });
+  });
+
+  it('shows a record found fine as «مشکلی نبود»', async () => {
+    const { fixture, root } = setUp(false, { ...EXECUTION, result: 'ok' });
+    await fixture.whenStable();
+
+    expect(facts(root)['نتیجه']).toBe('مشکلی نبود');
   });
 
   it('says a first record has no earlier one, and empty notes as a dash', async () => {

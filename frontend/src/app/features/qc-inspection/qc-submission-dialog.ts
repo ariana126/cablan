@@ -32,7 +32,12 @@ import { MatIcon } from '@angular/material/icon';
 import { MatInput } from '@angular/material/input';
 import { filter, firstValueFrom } from 'rxjs';
 
-import { AppQcSubmissionResult, QcInspectionsGateway } from '../../core/qc/qc-inspections-gateway';
+import {
+  AppQcSubmissionResult,
+  QcActivityToRecord,
+  QcInspectionsGateway,
+} from '../../core/qc/qc-inspections-gateway';
+import { QC_RESULT_LABELS } from '../../core/qc/qc-result';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { Icon } from '../../ui/icon/icon';
@@ -47,17 +52,15 @@ import {
   TRACKING_NUMBER_TOO_LONG,
 } from './server-errors';
 
-/** One ticked activity, as the checklist hands it over. */
-export interface QcTickedActivity {
-  readonly activityId: string;
+/** One chosen activity, as the checklist hands it over. */
+export interface QcChosenActivity extends QcActivityToRecord {
   readonly activityName: string;
-  readonly notes: string;
 }
 
 export interface QcSubmissionDialogData {
   readonly equipment: { readonly id: string; readonly name: string };
   /** At least one, in the checklist's order. */
-  readonly activities: readonly QcTickedActivity[];
+  readonly activities: readonly QcChosenActivity[];
   /**
    * The submission to send: a new id with no tracking number, or a pending one (sent before, no
    * answer came) with the tracking number it went with — shown locked, since the API refuses
@@ -68,7 +71,7 @@ export interface QcSubmissionDialogData {
 
 /**
  * How the dialog closed: whether anything was sent (so the last executions may have moved), which
- * activities are recorded (so their ticks and notes can go), and whether the submission is
+ * activities are recorded (so their choices and notes can go), and whether the submission is
  * `settled` — every activity answered, or the whole of it refused, so nothing more can be recorded
  * under its id. An unsettled one (no answer came) must be sent again under the same id, with this
  * `trackingNumber`.
@@ -88,14 +91,14 @@ interface ShownResult {
 }
 
 /**
- * «ثبت انجام» for one equipment's ticked activities (issue #132): the tracking number, typed once,
+ * «ثبت انجام» for one equipment's chosen activities: the tracking number, typed once,
  * is sent with every one of them as one submission. Its `submissionId` comes from the checklist:
  * new for a new submission, the same one while an earlier sending of these very activities got no
  * answer (then the tracking number comes too, locked, under a notice). «ارسال دوباره» sends the
  * very same submission — which the API never records twice. The tracking number locks once sent,
  * since the API refuses a resend that changes it.
  *
- * The answer replaces the list of ticked activities: each «ثبت شد», or «ثبت نشد» and why. «ارسال
+ * The answer replaces the list of chosen activities: each «ثبت شد», or «ثبت نشد» and why. «ارسال
  * دوباره» is offered while something was refused or no answer came; a refusal of the whole
  * submission (a retired equipment, a role that may not record…) is the dialog's alert. «انصراف»
  * goes before an answer, «بستن» after one — never both, and the head has no close button, so «بستن»
@@ -199,6 +202,7 @@ interface ShownResult {
               @for (activity of data.activities; track activity.activityId) {
                 <li class="activities__item">
                   <span class="activities__name">{{ activity.activityName }}</span>
+                  <span class="activities__result">{{ resultLabels[activity.result] }}</span>
                   @if (activity.notes.trim() !== '') {
                     <span class="activities__reason">{{ activity.notes }}</span>
                   }
@@ -244,6 +248,8 @@ export class QcSubmissionDialog {
   private readonly gateway = inject(QcInspectionsGateway);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+
+  protected readonly resultLabels = QC_RESULT_LABELS;
 
   /** A pending submission reopened: sent before, its answer never came. */
   protected readonly resumed = this.data.submission.trackingNumber !== '';
@@ -353,7 +359,11 @@ export class QcSubmissionDialog {
         this.gateway.recordTogether(this.data.equipment.id, {
           submissionId: this.data.submission.submissionId,
           trackingNumber,
-          activities: this.data.activities.map(({ activityId, notes }) => ({ activityId, notes })),
+          activities: this.data.activities.map(({ activityId, result, notes }) => ({
+            activityId,
+            result,
+            notes,
+          })),
         }),
       );
       this.failure.set(undefined);

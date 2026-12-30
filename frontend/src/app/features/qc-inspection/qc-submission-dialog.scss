@@ -20,8 +20,9 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-/* The ticked activities, then each one's outcome: name at the start, the outcome pill beside it,
-   a refusal's reason on its own line under both. Wraps on a phone. */
+/* The chosen activities with their results, then each one's outcome: name at the start, the result
+   or outcome pill beside it, notes or a refusal's reason on its own line under both. Wraps on a
+   phone. */
 .activities {
   display: flex;
   flex-direction: column;
@@ -48,6 +49,11 @@
   min-inline-size: 0;
   font-weight: var(--cablan-weight-semibold);
   overflow-wrap: anywhere;
+}
+
+/* What was chosen, in words alone: an issue is not a warning here. */
+.activities__result {
+  font: var(--cablan-data);
 }
 
 .activities__reason {

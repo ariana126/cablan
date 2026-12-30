@@ -51,7 +51,7 @@ export interface QcRecordingDialogData {
   template: `
     <app-dialog-head
       [heading]="equipment().name"
-      subtitle="فعالیت‌های انجام‌شده را علامت بزنید و ثبت کنید."
+      subtitle="نتیجه هر فعالیتی را که بررسی کردید انتخاب کنید و ثبت کنید."
       [showClose]="false"
     />
 

@@ -5,10 +5,12 @@ import { QcEquipmentControllerRecordSeveral200ResultsItemProblemType } from '../
 import { QcEquipmentService } from '../../api/qc-equipment/qc-equipment.service';
 import { QcInspectionsService } from '../../api/qc-inspections/qc-inspections.service';
 import { AppQcEquipment, toAppQcEquipment } from './qc-equipment-gateway';
+import { QcResult } from './qc-result';
 
-/** One ticked activity of a submission, with the notes written beside it. */
+/** One checked activity of a submission: its result, and the notes describing an issue. */
 export interface QcActivityToRecord {
   readonly activityId: string;
+  readonly result: QcResult;
   /** Optional; blank is left out. */
   readonly notes: string;
 }
@@ -44,7 +46,7 @@ export interface AppQcSubmissionResult {
 /**
  * The in-production inspection (issue #119) — the QC inspector, Management and the System Admin: the
  * equipment a QR code names, its assigned activities with their last execution, and recording the
- * ticked ones as done (issue #132).
+ * checked ones.
  */
 @Injectable({ providedIn: 'root' })
 export class QcInspectionsGateway {
@@ -64,7 +66,7 @@ export class QcInspectionsGateway {
   }
 
   /**
-   * Records every ticked activity with one tracking number (issue #132). Each is recorded or refused
+   * Records every checked activity with one tracking number. Each is recorded or refused
    * on its own, and the answer lists them in the order sent. Sending the same `submissionId` again
    * never records an activity twice.
    */
@@ -76,8 +78,8 @@ export class QcInspectionsGateway {
       .qcEquipmentControllerRecordSeveral(equipmentId, {
         submissionId: submission.submissionId,
         trackingNumber: submission.trackingNumber,
-        activities: submission.activities.map(({ activityId, notes }) =>
-          notes.trim() === '' ? { activityId } : { activityId, notes },
+        activities: submission.activities.map(({ activityId, result, notes }) =>
+          notes.trim() === '' ? { activityId, result } : { activityId, result, notes },
         ),
       })
       .pipe(

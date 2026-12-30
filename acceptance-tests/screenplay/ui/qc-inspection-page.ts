@@ -1,5 +1,6 @@
 import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
+import { errorOfFieldLabelled } from './form-field';
 
 /**
  * One equipment's `mat-expansion-panel` — the one whose header's `.qc-equipment__title` reads
@@ -137,13 +138,16 @@ export const QcInspectionPage = {
     ),
 
   /**
-   * Any checkbox — native or ARIA, hidden from assistive technology or not. Scope with
-   * `.of(panel)`; the view-only list draws none. Structural, ungated.
+   * Anything that chooses what to record — a result toggle or its group, or a checkbox, hidden from
+   * assistive technology or not. Scope with `.of(panel)`; the view-only list draws none.
+   * Structural, ungated.
    */
-  checkboxes: () =>
+  recordingChoices: () =>
     PageElements.located(
-      By.css('input[type="checkbox"], [role="checkbox"]'),
-    ).describedAs('checkboxes'),
+      By.css(
+        'mat-button-toggle-group, mat-button-toggle, [role="radio"], input[type="checkbox"], [role="checkbox"]',
+      ),
+    ).describedAs('controls that choose what to record'),
 
   /**
    * Any button reading «ثبت انجام» — scope with `.of(panel)`; the view-only list draws none. By
@@ -166,11 +170,20 @@ export const QcScanDialog = {
     ).describedAs('the QR scan dialog'),
 };
 
+const choiceOf = (activityName: string) =>
+  PageElement.located(
+    By.role('radiogroup', { name: activityName, exact: true }),
+  );
+
+const notesLabelOf = (activityName: string) => `توضیحات ${activityName}`;
+
 /**
  * The recording dialog a scan opens (`QcRecordingDialog`, the scan-only rule): `role="dialog"`
- * named exactly by the scanned equipment, a checkbox per assigned activity named by it, a ticked
- * one's «توضیحات <activity>», «ثبت انجام» and the footer's «پایان». Every locator is an ASSUMPTION
- * until a suite run confirms it against the frontend's markup.
+ * named exactly by the scanned equipment, a three-way result toggle per assigned activity (a
+ * `radiogroup` named by it), «توضیحات <activity>» under «ایراد داشت» only, «ثبت انجام» and the
+ * footer's «پایان». Every locator is an ASSUMPTION until a suite run confirms it against the
+ * frontend's markup. The toggles and notes are not scoped to the dialog: nothing else on the screen
+ * is named by an activity, and a `Then` naming only the activity has no equipment to scope by.
  *
  * The submission dialog «ثبت انجام» opens over it carries the **same** accessible name (its head is
  * the equipment's name too), so this is the *first* dialog of that name — the one opened earlier.
@@ -189,27 +202,48 @@ export const QcRecordingDialog = {
       By.role('dialog', { name: equipmentName, exact: true }),
     ).describedAs(`dialogs named "${equipmentName}"`),
 
-  /** ASSUMPTION: a checkbox per assigned activity, named exactly by the activity. */
-  activityCheckbox: (equipmentName: string, activityName: string) =>
-    PageElement.located(
-      By.role('checkbox', { name: activityName, exact: true }),
-    )
+  /**
+   * ASSUMPTION: a `mat-button-toggle-group` per assigned activity — a `radiogroup` named exactly by
+   * the activity.
+   */
+  activityChoice: (equipmentName: string, activityName: string) =>
+    choiceOf(activityName)
       .of(recordingDialogOf(equipmentName))
-      .describedAs(`the "${activityName}" checkbox of "${equipmentName}"`),
+      .describedAs(`the "${activityName}" choice of "${equipmentName}"`),
 
-  /** Every checkbox in the dialog — their accessible names are the activities it offers. */
-  activityCheckboxes: (equipmentName: string) =>
-    PageElements.located(By.role('checkbox'))
+  /** Every choice in the dialog — their accessible names are the activities it offers. */
+  activityChoices: (equipmentName: string) =>
+    PageElements.located(By.role('radiogroup'))
       .of(recordingDialogOf(equipmentName))
-      .describedAs(`the activity checkboxes of "${equipmentName}"`),
+      .describedAs(`the activity choices of "${equipmentName}"`),
 
-  /** ASSUMPTION: a ticked activity's notes textbox, labelled «توضیحات <activity>». */
-  activityNotesField: (equipmentName: string, activityName: string) =>
+  /** ASSUMPTION: one toggle of an activity's group, a `radio` named exactly by its text. */
+  resultToggle: (activityName: string, label: string) =>
+    PageElement.located(By.role('radio', { name: label, exact: true }))
+      .of(choiceOf(activityName))
+      .describedAs(`the «${label}» toggle of "${activityName}"`),
+
+  /** ASSUMPTION: the notes textbox of an activity on «ایراد داشت», labelled «توضیحات <activity>». */
+  activityNotesField: (activityName: string) =>
     PageElement.located(
-      By.role('textbox', { name: `توضیحات ${activityName}`, exact: true }),
-    )
+      By.role('textbox', { name: notesLabelOf(activityName), exact: true }),
+    ).describedAs(`the notes of "${activityName}"`),
+
+  /** Every textbox of the open dialog, to count: none unless an activity is on «ایراد داشت». */
+  textboxes: () =>
+    PageElements.located(By.role('textbox'))
+      .of(PageElement.located(By.role('dialog')))
+      .describedAs('the textboxes of the QC recording dialog'),
+
+  /** ASSUMPTION: the `mat-error` of an activity's notes field. */
+  activityNotesError: (activityName: string) =>
+    errorOfFieldLabelled(notesLabelOf(activityName)),
+
+  /** Every `mat-error` of the dialog — what a refused «ثبت انجام» shows. Structural, ungated. */
+  fieldErrors: (equipmentName: string) =>
+    PageElements.located(By.css('mat-error'))
       .of(recordingDialogOf(equipmentName))
-      .describedAs(`the notes of "${activityName}" on "${equipmentName}"`),
+      .describedAs(`the field errors of "${equipmentName}"`),
 
   /** ASSUMPTION: «ثبت انجام», which opens the submission dialog. */
   recordButton: (equipmentName: string) =>

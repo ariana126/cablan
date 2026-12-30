@@ -3,6 +3,7 @@ import {
   actorCalled,
   d,
   Interaction,
+  notes,
   Question,
   Task,
 } from '@serenity-js/core';
@@ -15,8 +16,10 @@ import { EnsureValidationErrorFor } from '../common/problem-detail';
 import { keepingTheSpotlight } from '../common/spotlight';
 import { theEquipmentNamed } from '../maintenance-management/maintenance-records';
 import {
+  QC_RESULT_LABELS,
   QcExecutionReadModel,
   QcInstant,
+  QcResult,
   readQcExecutionHistory,
 } from './qc-api';
 import { theEquipmentIdNamed, theQcActivityNamed } from './qc-records';
@@ -25,8 +28,10 @@ import { AssignQcActivity } from './qc-assignment';
 /**
  * Recording a QC activity as done — recording-qc-execution.feature, and every QC feature's «…
  * انجام … را … ثبت کرده باشد / ثبت شده باشد». `POST qc-equipment/:equipmentId/activities/
- * :activityId/executions` `{ trackingNumber, notes? }` → 201 `{ id }`; performer and time come from
- * the token and the system's clock. Refusals: 400 `validation-error` (field `trackingNumber`), 409
+ * :activityId/executions` `{ trackingNumber, result?, notes? }` → 201 `{ id }`; performer and time
+ * come from the token and the system's clock. `result` defaults to `ok`; `issue` needs notes. A record
+ * made before results existed is an `ok` one with notes, which is why the API takes that pair.
+ * Refusals: 400 `validation-error` (field `trackingNumber` or `notes`), 409
  * `equipment-retired`, 409 `qc-activity-not-assigned`, 403 for any role but QC inspector,
  * Management and System Admin.
  *
@@ -41,6 +46,7 @@ const UNSTATED_TRACKING_NUMBER = 'TR-QC';
 
 export interface QcExecutionDetails {
   trackingNumber: string;
+  result?: QcResult;
   notes?: string;
 }
 
@@ -56,14 +62,16 @@ export const RecordQcExecution = {
   viaApiUsing: (
     activityName: string,
     equipmentName: string,
-    { trackingNumber, notes }: QcExecutionDetails,
+    { trackingNumber, result, notes }: QcExecutionDetails,
   ): Task =>
     Task.where(
       d`#actor records ${activityName} on ${equipmentName} with tracking number ${trackingNumber} (via API)`,
       Send.a(
-        PostRequest.to(executionsResourceOf(activityName, equipmentName)).with(
-          notes === undefined ? { trackingNumber } : { trackingNumber, notes },
-        ),
+        PostRequest.to(executionsResourceOf(activityName, equipmentName)).with({
+          trackingNumber,
+          ...(result === undefined ? {} : { result }),
+          ...(notes === undefined ? {} : { notes }),
+        }),
       ),
     ),
 
@@ -72,11 +80,13 @@ export const RecordQcExecution = {
     activityName: string,
     equipmentName: string,
     trackingNumber: string = UNSTATED_TRACKING_NUMBER,
+    notes?: string,
   ): Task =>
     Task.where(
       d`#actor has recorded ${activityName} on ${equipmentName}`,
       RecordQcExecution.viaApiUsing(activityName, equipmentName, {
         trackingNumber,
+        notes,
       }),
       Ensure.that(LastResponse.status(), equals(201)),
     ),
@@ -86,6 +96,7 @@ export interface PreconditionRecord {
   /** Tehran wall-clock minute to record at; now, when absent. */
   at?: QcInstant;
   trackingNumber?: string;
+  notes?: string;
 }
 
 /**
@@ -112,7 +123,7 @@ export const recordedAsAPrecondition = async (
       AssignQcActivity.unlessAssigned(activityName, equipmentName),
     );
     const persona = actorCalled(personaName);
-    for (const [index, { at, trackingNumber }] of records.entries()) {
+    for (const [index, { at, trackingNumber, notes }] of records.entries()) {
       const moveTheClock: Activity[] = at
         ? [LetItBeNow(at.date, at.time)]
         : index > 0
@@ -125,6 +136,7 @@ export const recordedAsAPrecondition = async (
           activityName,
           equipmentName,
           trackingNumber,
+          notes,
         ),
       );
     }
@@ -176,6 +188,7 @@ export const Column = {
   recordedBy: 'ثبت کننده',
   recordedAt: 'زمان ثبت',
   trackingNumber: 'شماره ردیابی',
+  result: 'نتیجه',
   notes: 'توضیحات',
 } as const;
 
@@ -188,6 +201,7 @@ const asRow = (record: QcExecutionReadModel): RecordRow => ({
   [Column.recordedBy]: record.performedByName,
   [Column.recordedAt]: tehranJalaliDateTimeOf(record.performedAt),
   [Column.trackingNumber]: record.trackingNumber,
+  [Column.result]: QC_RESULT_LABELS[record.result] ?? '',
   [Column.notes]: record.notes ?? '-',
 });
 
@@ -308,21 +322,66 @@ export const withTrackingNumber =
   (record: QcExecutionReadModel): boolean =>
     record.trackingNumber === trackingNumber;
 
-/** «توضیحات آخرین سابقه انجام «…» روی «…» «…» باشد» — the newest record's notes. */
-export const EnsureTheNotesOfTheLatestQcRecord = (
+/** «نتیجه آخرین سابقه انجام «…» روی «…» «…» و توضیحات آن «…» باشد» — the newest record's. */
+export const EnsureTheResultOfTheLatestQcRecord = (
   activityName: string,
   equipmentName: string,
+  result: QcResult,
   notes: string,
 ): Interaction =>
   Interaction.where(
-    d`#actor ensures the latest record of ${activityName} on ${equipmentName} has the notes ${notes}`,
+    d`#actor ensures the latest record of ${activityName} on ${equipmentName} is ${result} with the notes ${notes}`,
     async (actor) => {
       const [latest] = await recordsOfActivity(
         actor,
         activityName,
         equipmentName,
       );
+      await Ensure.that(latest?.result, equals(result)).performAs(actor);
       await Ensure.that(latest?.notes, equals(notes)).performAs(actor);
+    },
+  );
+
+interface ViewedQcRecords {
+  viewedQcRecords: QcExecutionReadModel[];
+}
+
+/**
+ * «{actor} سوابق انجام QC تجهیز «…» را مشاهده می کند» — read as the actor, checked for its 200, and
+ * kept on their notepad for «نتیجه آن سابقه …». The equipment's id comes from the scenario's
+ * registry: a QC manager may read the records but not the `equipment` list.
+ */
+export const ViewTheQcRecordsOf = (equipmentName: string): Interaction =>
+  Interaction.where(
+    d`#actor views the QC records of ${equipmentName}`,
+    async (actor) => {
+      const { executions } = await readQcExecutionHistory(actor, {
+        equipmentId: theEquipmentNamed(equipmentName).id,
+      });
+      await notes<ViewedQcRecords>()
+        .set('viewedQcRecords', executions)
+        .performAs(actor);
+    },
+  );
+
+/** «نتیجه آن سابقه «…» و توضیحات آن «…» باشد» — of the one record that was viewed. */
+export const EnsureTheViewedQcRecordIs = (
+  result: QcResult,
+  text: string,
+): Interaction =>
+  Interaction.where(
+    d`#actor ensures the QC record viewed is ${result} with the notes ${text}`,
+    async (actor) => {
+      const records = await actor.answer(
+        notes<ViewedQcRecords>().get('viewedQcRecords'),
+      );
+      await Ensure.that(
+        records.map((record) => ({
+          result: record.result,
+          notes: record.notes,
+        })),
+        equals([{ result, notes: text }]),
+      ).performAs(actor);
     },
   );
 

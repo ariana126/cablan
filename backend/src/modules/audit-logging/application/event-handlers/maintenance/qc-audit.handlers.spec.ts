@@ -137,6 +137,7 @@ describe('QC audit handlers', () => {
         PERFORMED_AT,
         'نیکروش',
         'TR-100',
+        'issue',
         'خراش جزئی',
       ),
     );
@@ -155,6 +156,7 @@ describe('QC audit handlers', () => {
         },
         { field: 'performedBy', previousValue: '', newValue: 'نیکروش' },
         { field: 'trackingNumber', previousValue: '', newValue: 'TR-100' },
+        { field: 'result', previousValue: '', newValue: 'issue' },
         { field: 'notes', previousValue: '', newValue: 'خراش جزئی' },
       ],
     );
@@ -173,6 +175,7 @@ describe('QC audit handlers', () => {
         PERFORMED_AT,
         'نیکروش',
         'TR-100',
+        'ok',
         null,
       ),
     );

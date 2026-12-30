@@ -2349,6 +2349,7 @@ async function stubQc(page: Page): Promise<void> {
               id: 'x2',
               performedAt: '2026-09-24T08:50:00.000Z',
               trackingNumber: 'TR-101',
+              result: 'issue',
               notes: 'خراش جزئی روی سطح',
               previousPerformedAt: '2026-09-23T05:30:00.000Z',
               intervalMinutes: 1640,
@@ -2358,6 +2359,7 @@ async function stubQc(page: Page): Promise<void> {
               id: 'x1',
               performedAt: '2026-09-23T05:30:00.000Z',
               trackingNumber: 'TR-100',
+              result: 'ok',
               notes: null,
               previousPerformedAt: null,
               intervalMinutes: null,
@@ -3282,22 +3284,43 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
-/** The recording dialog with an activity ticked, which brings out its notes field. */
-async function tickInRecordingDialog(opened: Page): Promise<void> {
+/** Chooses an activity's result in the recording dialog. */
+async function chooseQcResult(dialog: Locator, activity: string, result: string): Promise<void> {
+  await dialog
+    .getByRole('radiogroup', { name: activity, exact: true })
+    .getByRole('radio', { name: result, exact: true })
+    .click();
+}
+
+/** The recording dialog with an issue chosen, which brings out its notes field. */
+async function chooseIssueInRecordingDialog(opened: Page): Promise<void> {
   const dialog = await scanIntoRecordingDialog(opened);
-  await dialog.getByRole('checkbox', { name: 'بازرسی ابعادی', exact: true }).check();
+  await chooseQcResult(dialog, 'بازرسی ابعادی', 'ایراد داشت');
   await expect(
     dialog.getByRole('textbox', { name: 'توضیحات بازرسی ابعادی', exact: true }),
   ).toBeVisible();
 }
 
 for (const colourScheme of colourSchemes) {
-  test(`/qc-inspection's recording dialog with an activity ticked has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+  test(`/qc-inspection's recording dialog with an issue chosen has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
     page,
   }) => {
     await seedAuthenticatedPage(page);
     await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
-    await auditRoute(page, '/qc-inspection', colourScheme, tickInRecordingDialog);
+    await auditRoute(page, '/qc-inspection', colourScheme, chooseIssueInRecordingDialog);
+  });
+
+  test(`/qc-inspection's recording dialog refusing an undescribed issue has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+    page,
+  }) => {
+    await seedAuthenticatedPage(page);
+    await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
+    await auditRoute(page, '/qc-inspection', colourScheme, async (opened) => {
+      await chooseIssueInRecordingDialog(opened);
+      const dialog = opened.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'ثبت انجام', exact: true }).click();
+      await expect(dialog.getByText('برای ایراد، توضیحات لازم است.')).toBeVisible();
+    });
   });
 }
 
@@ -3336,8 +3359,8 @@ for (const colourScheme of colourSchemes) {
     );
     await auditRoute(page, '/qc-inspection', colourScheme, async (opened) => {
       const recording = await scanIntoRecordingDialog(opened);
-      await recording.getByRole('checkbox', { name: 'بازرسی ابعادی', exact: true }).check();
-      await recording.getByRole('checkbox', { name: 'بازرسی ظاهری', exact: true }).check();
+      await chooseQcResult(recording, 'بازرسی ابعادی', 'مشکلی نبود');
+      await chooseQcResult(recording, 'بازرسی ظاهری', 'مشکلی نبود');
       await recording.getByRole('button', { name: 'ثبت انجام', exact: true }).click();
       // Stacked over the recording dialog, and named by the same equipment.
       const submission = opened
@@ -6409,12 +6432,12 @@ test.describe('on a phone, portrait', () => {
   }
 
   for (const colourScheme of colourSchemes) {
-    test(`/qc-inspection's recording dialog with an activity ticked has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+    test(`/qc-inspection's recording dialog with an issue chosen has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
       page,
     }) => {
       await seedAuthenticatedPage(page);
       await fakeCameraShowing(page, equipmentQrPayload(SCANNED_EQUIPMENT_ID));
-      await auditRoute(page, '/qc-inspection', colourScheme, tickInRecordingDialog);
+      await auditRoute(page, '/qc-inspection', colourScheme, chooseIssueInRecordingDialog);
       await expectNoSidewaysScroll(page);
     });
   }

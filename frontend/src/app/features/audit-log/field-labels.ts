@@ -8,6 +8,7 @@ import {
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import { toPersianDigits } from '../../core/i18n/persian-numerals';
+import { QC_RESULT_LABELS } from '../../core/qc/qc-result';
 import { ROLE_LABELS } from '../../core/i18n/role-labels';
 import { SPECIALTY_LABELS } from '../../core/i18n/specialty-labels';
 
@@ -124,6 +125,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   // Production QC (issue #119): an equipment's assignment line names the activity; a QC record's
   // own fields (equipment, activity, performedAt, performedBy, trackingNumber, notes) are above.
   qcActivity: 'فعالیت QC',
+  // A QC record's result.
+  result: 'نتیجه',
   // A shift program, and one day's shifts corrected; `day` is that day, an entry's subject. Each
   // value is already written by the API in Persian, its digits Latin.
   kind: 'نوع برنامه',
@@ -195,6 +198,7 @@ const EMPTY_VALUE = '—';
 const VALUE_LABELS: Readonly<Record<string, ReadonlyMap<string, string>>> = {
   role: new Map(Object.entries(ROLE_LABELS) as [Role, string][]),
   specialty: new Map(Object.entries(SPECIALTY_LABELS)),
+  result: new Map(Object.entries(QC_RESULT_LABELS)),
   active: new Map([...ACTIVE_LABELS].map(([flag, label]) => [String(flag), label])),
   approvalStatus: new Map([
     ...(['pending', 'approved', 'rejected'] as const).map(

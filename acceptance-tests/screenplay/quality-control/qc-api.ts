@@ -32,6 +32,25 @@ export interface QcEquipmentReadModel {
   activities: QcActivityStatusReadModel[];
 }
 
+/** What the inspector found of an activity they checked. */
+export type QcResult = 'ok' | 'issue';
+
+/** A result as the Gherkin writes it, and as its toggle in the recording dialog reads. */
+export const QC_RESULT_LABELS: Record<QcResult, string> = {
+  ok: 'مشکلی نبود',
+  issue: 'ایراد داشت',
+};
+
+export const qcResultFrom = (label: string): QcResult => {
+  const result = (Object.keys(QC_RESULT_LABELS) as QcResult[]).find(
+    (candidate) => QC_RESULT_LABELS[candidate] === label,
+  );
+  if (!result) {
+    throw new Error(`"${label}" is not a result of a QC activity.`);
+  }
+  return result;
+};
+
 /** One record of `GET qc-executions`, newest first. Names are the **current** ones. */
 export interface QcExecutionReadModel {
   id: string;
@@ -43,6 +62,7 @@ export interface QcExecutionReadModel {
   performedByName: string;
   performedAt: string;
   trackingNumber: string;
+  result: QcResult;
   notes: string | null;
   /** The previous record of the same equipment and activity over **all** records — never the filtered set. */
   previousPerformedAt: string | null;

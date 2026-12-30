@@ -8,6 +8,7 @@ import {
   QcPerformer,
 } from '@maintenance/application/service/qc-execution-reader';
 import { QcDashboardRecord } from '@maintenance/domain/qc-dashboard';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
@@ -35,6 +36,7 @@ interface QcExecutionRowRecord {
   performed_by_name: string;
   performed_at: Date;
   tracking_number: string;
+  result: QcResult;
   notes: string | null;
   submission_id: string | null;
   previous_performed_at: Date | null;
@@ -98,6 +100,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
         o.performed_by_name,
         o.performed_at,
         o.tracking_number,
+        o.result,
         o.notes,
         o.submission_id,
         o.previous_performed_at
@@ -118,6 +121,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
       performedByName: row.performed_by_name,
       performedAt: row.performed_at,
       trackingNumber: row.tracking_number,
+      result: row.result,
       notes: row.notes,
       submissionId: row.submission_id,
       previousPerformedAt: row.previous_performed_at,

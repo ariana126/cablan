@@ -8,10 +8,17 @@ import {
   Question,
   Task,
 } from '@serenity-js/core';
-import { Ensure, equals, isPresent, isTrue } from '@serenity-js/assertions';
+import {
+  Ensure,
+  equals,
+  isPresent,
+  isTrue,
+  not,
+} from '@serenity-js/assertions';
 import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
-import { Click, Enter, isVisible } from '@serenity-js/web';
+import { Attribute, Click, Enter, isVisible, Text } from '@serenity-js/web';
 import { LetItBeNow } from '../common/clock';
+import { theDialogWasNotAnswered } from '../common/dialog-answer';
 import { isGone } from '../common/is-gone';
 import { NoteTheSubmissionKind } from '../common/last-submission';
 import { LogInAsPersona } from '../common/personas';
@@ -27,10 +34,13 @@ import {
   QcSubmissionDialog,
 } from '../ui/qc-inspection-page';
 import {
+  QC_RESULT_LABELS,
   QcInstant,
+  QcResult,
   QcSubmissionReadModel,
   QcSubmissionResultReadModel,
   qcInstantFrom,
+  qcResultFrom,
 } from './qc-api';
 import { AssignQcActivity, UnassignQcActivity } from './qc-assignment';
 import { ScanTheQr } from './qc-inspection';
@@ -39,25 +49,30 @@ import { theQcActivityNamed } from './qc-records';
 /**
  * Several QC activities of one equipment recorded in one submission, with one tracking number
  * (issue #132) — recording-qc-execution.feature's last four rules. `POST qc-equipment/
- * :equipmentId/executions` `{ submissionId, trackingNumber, activities: [{ activityId, notes? }] }`
- * makes one independent record per activity and answers 200 `{ results }`, each activity
- * `recorded` or `refused` on its own (`qc-api.ts#QcSubmissionReadModel`). The `submissionId` is
- * the client's, drawn once per submission and sent again on a resend, which then never makes a
- * second record of an activity it already recorded. Equipment-wide refusals: 400
+ * :equipmentId/executions` `{ submissionId, trackingNumber, activities: [{ activityId, result?,
+ * notes? }] }` makes one independent record per activity and answers 200 `{ results }`, each
+ * activity `recorded` or `refused` on its own (`qc-api.ts#QcSubmissionReadModel`). The
+ * `submissionId` is the client's, drawn once per submission and sent again on a resend, which then
+ * never makes a second record of an activity it already recorded. Equipment-wide refusals: 400
  * `validation-error` (`trackingNumber`, `activities`, `submissionId`), 403, 404
  * `equipment-not-found`, 409 `equipment-retired`.
  *
  * Doors: the plain «… با هم ثبت می کند» is the inspector scanning the equipment's QR on
  * `/qc-inspection` (recording starts from a scan only — the list itself offers no way to record),
- * ticking the activities in the recording dialog the scan opens and pressing «ثبت انجام»
- * (`ui/qc-inspection-page.ts`, locators `ASSUMPTION`s). Every
- * «تلاش …» attempt, both resends (a lost answer can't be staged in a browser) and every
- * precondition go through the API. Facts are the record steps' own (`qc-execution.ts`).
+ * choosing each activity's result in the recording dialog the scan opens and pressing «ثبت انجام»
+ * (`ui/qc-inspection-page.ts`, locators `ASSUMPTION`s). So is the attempt the dialog itself
+ * refuses, an issue without notes. Every other «تلاش …» attempt, both resends (a lost answer can't
+ * be staged in a browser) and every precondition go through the API. Facts are the record steps'
+ * own (`qc-execution.ts`).
  */
 
-/** One activity ticked in a submission, with the notes written beside it (none when absent). */
+/**
+ * One activity checked in a submission, with its result and notes. No `result` means `ok`: the API
+ * is then sent none, and the browser chooses «مشکلی نبود».
+ */
 export interface QcChosenActivity {
   activityName: string;
+  result?: QcResult;
   notes?: string;
 }
 
@@ -65,7 +80,7 @@ export interface QcChosenActivity {
 interface QcSubmissionBody {
   submissionId: string;
   trackingNumber?: string;
-  activities: Array<{ activityId: string; notes?: string }>;
+  activities: Array<{ activityId: string; result?: QcResult; notes?: string }>;
 }
 
 interface QcSubmission {
@@ -82,7 +97,7 @@ interface QcSubmissionNotes {
 const submissionResourceOf = (equipmentName: string): string =>
   `qc-equipment/${theEquipmentNamed(equipmentName).id}/executions`;
 
-/** A fresh submission: a new `submissionId`, the activities by id in the order they were ticked. */
+/** A fresh submission: a new `submissionId`, the activities by id in the order they were chosen. */
 const aNewSubmission = (
   equipmentName: string,
   trackingNumber: string | undefined,
@@ -92,8 +107,9 @@ const aNewSubmission = (
   body: {
     submissionId: randomUUID(),
     ...(trackingNumber === undefined ? {} : { trackingNumber }),
-    activities: activities.map(({ activityName, notes: text }) => ({
+    activities: activities.map(({ activityName, result, notes: text }) => ({
       activityId: theQcActivityNamed(activityName).id,
+      ...(result === undefined ? {} : { result }),
       ...(text === undefined ? {} : { notes: text }),
     })),
   },
@@ -148,49 +164,129 @@ const WaitForTheSubmissionToBeAnswered = (): Interaction =>
     },
   );
 
+/** What an activity's toggles read until the inspector chooses a result. */
+const NOT_CHECKED = 'بررسی نشد';
+
+/** Chooses a result among the toggles of one activity, in the recording dialog already open. */
+const ChooseTheResult = (
+  activityName: string,
+  result: QcResult,
+): Activity[] => {
+  const toggle = QcRecordingDialog.resultToggle(
+    activityName,
+    QC_RESULT_LABELS[result],
+  );
+  return [
+    WaitUntil(toggle, isPresent()),
+    Click.on(toggle),
+    WaitUntil(Attribute.called('aria-checked').of(toggle), equals('true')),
+  ];
+};
+
 /**
- * Ticks one activity in the equipment's recording dialog and, if it has any, writes its notes. Fields are
- * waited for as *present*: an empty, unfocused Material field never passes `isVisible`'s hit-test
- * (`acceptance-tests/CLAUDE.md`, "Waiting"), and `Enter` / `Click` scroll and check the rest.
+ * Chooses one activity's result and, for an issue, writes its notes — the only result that has a
+ * field. The field is waited for as *present*: an empty, unfocused Material field never passes
+ * `isVisible`'s hit-test (`acceptance-tests/CLAUDE.md`, "Waiting"), and `Enter` scrolls and checks
+ * the rest.
  */
-const TickTheActivity = (
-  equipmentName: string,
-  { activityName, notes: text }: QcChosenActivity,
-): Activity[] => [
-  Click.on(QcRecordingDialog.activityCheckbox(equipmentName, activityName)),
-  ...(text === undefined
+const CheckTheActivity = ({
+  activityName,
+  result = 'ok',
+  notes: text,
+}: QcChosenActivity): Activity[] => [
+  ...ChooseTheResult(activityName, result),
+  ...(result !== 'issue' || text === undefined
     ? []
     : [
         WaitUntil(
-          QcRecordingDialog.activityNotesField(equipmentName, activityName),
+          QcRecordingDialog.activityNotesField(activityName),
           isPresent(),
         ),
         Enter.theValue(text).into(
-          QcRecordingDialog.activityNotesField(equipmentName, activityName),
+          QcRecordingDialog.activityNotesField(activityName),
         ),
       ]),
 ];
 
+/** The equipment's QR scanned, its recording dialog filled in and «ثبت انجام» pressed. */
+const ScanCheckAndPressRecord = (
+  equipmentName: string,
+  activities: QcChosenActivity[],
+  leftUnchecked: string[] = [],
+): Task =>
+  Task.where(
+    d`#actor checks ${activities.map((a) => a.activityName)} on ${equipmentName} and asks to record`,
+    ScanTheQr.using(equipmentName),
+    WaitUntil(QcRecordingDialog.recordButton(equipmentName), isPresent()),
+    ...activities.flatMap(CheckTheActivity),
+    ...leftUnchecked.map((activityName) =>
+      WaitUntil(
+        Attribute.called('aria-checked').of(
+          QcRecordingDialog.resultToggle(activityName, NOT_CHECKED),
+        ),
+        equals('true'),
+      ),
+    ),
+    Click.on(QcRecordingDialog.recordButton(equipmentName)),
+  );
+
+/**
+ * The dialog's answer to «ثبت انجام»: a field error, or the submission dialog over it. Throws when
+ * neither comes within 5 s, so a «nothing was recorded» is never read before the page has answered.
+ */
+const WaitForTheRecordingToBeAnswered = (equipmentName: string): Interaction =>
+  Interaction.where(
+    '#actor waits for «ثبت انجام» to be answered',
+    async (actor) => {
+      const deadline = Date.now() + 5_000;
+      do {
+        const errors = await actor.answer(
+          QcRecordingDialog.fieldErrors(equipmentName),
+        );
+        const trackingNumber = await actor.answer(
+          QcSubmissionDialog.trackingNumberField(),
+        );
+        // By presence: an error further down the dialog's scroll is not `isVisible()`.
+        if (errors.length > 0 || (await trackingNumber.isPresent())) {
+          return;
+        }
+        await new Promise((resolve) =>
+          setTimeout(resolve, POLLING_INTERVAL_MS),
+        );
+      } while (Date.now() < deadline);
+      throw theDialogWasNotAnswered('QC recording dialog');
+    },
+  );
+
+/** «{actor} «…» را برای «…» روی «…» انتخاب می کند» — scan, then the toggle; nothing is sent. */
+export const ScanAndChooseTheQcResult = (
+  result: QcResult,
+  activityName: string,
+  equipmentName: string,
+): Task =>
+  Task.where(
+    d`#actor chooses ${result} for ${activityName} on ${equipmentName}`,
+    ScanTheQr.using(equipmentName),
+    ...ChooseTheResult(activityName, result),
+  );
+
 export const RecordQcExecutionsTogether = {
   /**
    * «… انجام فعالیت های زیر / «…» و «…» روی «…» را با شماره ردیابی «…» با هم ثبت می کند» — on
-   * `/qc-inspection`: scan the equipment's QR, tick each activity in the recording dialog the scan
-   * opens (notes beside it), «ثبت انجام», the tracking number in the submission dialog, «ثبت»,
-   * wait for the answer, and leave the recording dialog with «پایان».
+   * `/qc-inspection`: scan the equipment's QR, choose each activity's result in the recording dialog
+   * the scan opens, «ثبت انجام», the tracking number in the submission dialog, «ثبت», wait for the
+   * answer, and leave the recording dialog with «پایان». `leftUnchecked` are activities the
+   * sentence says stay on «بررسی نشد», checked to be so before sending.
    */
   using: (
     equipmentName: string,
     trackingNumber: string,
     activities: QcChosenActivity[],
+    leftUnchecked: string[] = [],
   ): Task =>
     Task.where(
       d`#actor records ${activities.map((a) => a.activityName)} on ${equipmentName} together with tracking number ${trackingNumber}`,
-      ScanTheQr.using(equipmentName),
-      WaitUntil(QcRecordingDialog.recordButton(equipmentName), isPresent()),
-      ...activities.flatMap((activity) =>
-        TickTheActivity(equipmentName, activity),
-      ),
-      Click.on(QcRecordingDialog.recordButton(equipmentName)),
+      ScanCheckAndPressRecord(equipmentName, activities, leftUnchecked),
       WaitUntil(QcSubmissionDialog.trackingNumberField(), isPresent()),
       Enter.theValue(trackingNumber).into(
         QcSubmissionDialog.trackingNumberField(),
@@ -199,6 +295,20 @@ export const RecordQcExecutionsTogether = {
       WaitForTheSubmissionToBeAnswered(),
       Click.on(QcRecordingDialog.finishButton(equipmentName)),
       WaitUntil(QcRecordingDialog.dialogOf(equipmentName), isGone()),
+    ),
+
+  /**
+   * «… تلاش می کند انجام فعالیت های زیر … با هم ثبت کند» — the same up to «ثبت انجام», which the
+   * dialog is expected to refuse; its answer is left on screen.
+   */
+  attemptingUsing: (
+    equipmentName: string,
+    activities: QcChosenActivity[],
+  ): Task =>
+    Task.where(
+      d`#actor tries to record ${activities.map((a) => a.activityName)} on ${equipmentName} together`,
+      ScanCheckAndPressRecord(equipmentName, activities),
+      WaitForTheRecordingToBeAnswered(equipmentName),
     ),
 
   /**
@@ -346,6 +456,37 @@ const refusedAsNotAssigned = (activityName: string): ReportedOutcome => ({
 });
 
 /**
+ * «امکان نوشتن توضیحات برای «…» به او داده نشود» — «مشکلی نبود» is chosen, so the dialog has
+ * answered, and it has nowhere to write anything.
+ */
+export const EnsureNotOfferedToWriteQcNotesFor = (activityName: string): Task =>
+  Task.where(
+    d`#actor ensures they are not offered to write notes for ${activityName}`,
+    Ensure.that(
+      Attribute.called('aria-checked').of(
+        QcRecordingDialog.resultToggle(activityName, QC_RESULT_LABELS.ok),
+      ),
+      equals('true'),
+    ),
+    Ensure.that(QcRecordingDialog.textboxes().count(), equals(0)),
+  );
+
+/**
+ * «به او گفته شود که برای ایراد «…» توضیحات لازم است» — the error under that activity's notes
+ * field, and no submission dialog over the recording one.
+ */
+export const EnsureToldTheIssueNeedsNotes = (activityName: string): Task =>
+  Task.where(
+    d`#actor ensures they were told an issue of ${activityName} needs notes`,
+    WaitUntil(QcRecordingDialog.activityNotesError(activityName), isPresent()),
+    Ensure.that(
+      Text.of(QcRecordingDialog.activityNotesError(activityName)),
+      equals('برای ایراد، توضیحات لازم است.'),
+    ),
+    Ensure.that(QcSubmissionDialog.trackingNumberField(), not(isPresent())),
+  );
+
+/**
  * «به او گفته شود که «A» ثبت شد و «B» ثبت نشد چون «B» به «E» تخصیص داده نشده است» — a 200 whose
  * results, in the submitted order, report A recorded and B refused as not assigned.
  */
@@ -477,14 +618,19 @@ export const visitsSubmittedAsAPrecondition = async (
   }
 };
 
-/** The Gherkin's activity table: «فعالیت», and «توضیحات» where «-» means none. */
+/**
+ * The Gherkin's activity table: «فعالیت», «نتیجه» (`ok` without the column) and «توضیحات» where
+ * «-» means none.
+ */
 export const chosenActivitiesFrom = (
   rows: Record<string, string>[],
-): QcChosenActivity[] =>
+): Array<QcChosenActivity & { result: QcResult }> =>
   rows.map((row) => {
+    const label = (row['نتیجه'] ?? '').trim();
     const text = (row['توضیحات'] ?? '-').trim();
     return {
       activityName: (row['فعالیت'] ?? '').trim(),
+      result: label === '' ? 'ok' : qcResultFrom(label),
       ...(text === '-' || text === '' ? {} : { notes: text }),
     };
   });

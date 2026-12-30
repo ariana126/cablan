@@ -52,6 +52,7 @@ export class RecordQcExecutionHandler implements ICommandHandler<
       { id: command.performedById, name: performerName },
       {
         trackingNumber: command.trackingNumber,
+        result: command.result,
         notes: command.notes ?? null,
         submissionId: null,
       },

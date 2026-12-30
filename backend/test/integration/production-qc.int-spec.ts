@@ -162,6 +162,7 @@ describe('production QC against Postgres', () => {
       performedByName: 'نیکروش',
       performedAt,
       trackingNumber: QcTrackingNumber.fromString(trackingNumber),
+      result: 'ok',
       notes: null,
       submissionId: null,
     });
@@ -179,7 +180,11 @@ describe('production QC against Postgres', () => {
       Identity.fromString(actorId),
       submissionId,
       QcTrackingNumber.fromString('TR-132'),
-      activities.map((activityId) => ({ activityId, notes: undefined })),
+      activities.map((activityId) => ({
+        activityId,
+        notes: undefined,
+        result: 'ok' as const,
+      })),
     );
   }
 
@@ -288,6 +293,7 @@ describe('production QC against Postgres', () => {
           Identity.fromString(actorId),
           QcTrackingNumber.fromString('TR-100'),
           'خراش جزئی',
+          'issue',
         ),
       );
 
@@ -317,6 +323,7 @@ describe('production QC against Postgres', () => {
         'performedAt',
         'performedBy',
         'trackingNumber',
+        'result',
         'notes',
       ]);
     });
@@ -337,6 +344,60 @@ describe('production QC against Postgres', () => {
       expect(await assignmentsOf(extruder)).toEqual([]);
       const entries = await auditEntriesFor(extruder.asString());
       expect(entries.map((entry) => entry.action)).toEqual(['Registered']);
+    });
+  });
+
+  describe('the result of a record', () => {
+    it('reads a row stored without one as `ok`, with its notes', async () => {
+      const extruder = await equipment();
+      const dimensional = await qcActivity();
+      const id = randomUUID();
+
+      await prisma.$executeRaw`
+        INSERT INTO qc_execution (
+          id, equipment_id, qc_activity_id, performed_at,
+          performed_by_id, performed_by_name, tracking_number, notes
+        ) VALUES (
+          ${id}, ${extruder.asString()}, ${dimensional.asString()}, ${AT_08_00},
+          ${actorId}, 'نیکروش', 'TR-100', 'قطر در حد مجاز'
+        )
+      `;
+
+      const [stored] = await executionRepository.ofEquipment(extruder);
+      expect(stored.result()).toBe('ok');
+      expect(stored.notes()).toBe('قطر در حد مجاز');
+      const [read] = await reader.matching(
+        QcExecutionFilter.of({ ...NO_FILTER, equipmentId: extruder }),
+      );
+      expect(read).toMatchObject({
+        id,
+        result: 'ok',
+        notes: 'قطر در حد مجاز',
+      });
+    });
+
+    it('keeps an issue through the repository and the reader', async () => {
+      const extruder = await equipment();
+      const dimensional = await qcActivity();
+      await execute(new AssignQcActivityCommand(extruder, dimensional));
+
+      await execute(
+        new RecordQcExecutionCommand(
+          extruder,
+          dimensional,
+          Identity.fromString(actorId),
+          QcTrackingNumber.fromString('TR-100'),
+          'خراش',
+          'issue',
+        ),
+      );
+
+      const [stored] = await executionRepository.ofEquipment(extruder);
+      expect(stored.result()).toBe('issue');
+      const [read] = await reader.matching(
+        QcExecutionFilter.of({ ...NO_FILTER, equipmentId: extruder }),
+      );
+      expect(read.result).toBe('issue');
     });
   });
 
@@ -411,6 +472,7 @@ describe('production QC against Postgres', () => {
             performedByName: 'نیکروش',
             performedAt: AT_08_00,
             trackingNumber: QcTrackingNumber.fromString('TR-132'),
+            result: 'ok',
             notes: null,
             submissionId,
           },

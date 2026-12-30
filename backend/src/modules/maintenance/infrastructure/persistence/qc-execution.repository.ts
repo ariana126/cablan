@@ -9,6 +9,7 @@ import { QcExecutionNotFound } from '@maintenance/application/exceptions';
 import { QcActivityAlreadyRecordedInSubmission } from '@maintenance/domain/exceptions/qc-activity-already-recorded-in-submission.exception';
 import { QcExecution } from '@maintenance/domain/qc-execution.aggregate';
 import { QcExecutionRepository } from '@maintenance/domain/service/qc-execution.repository';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 import { QcTrackingNumber } from '@maintenance/domain/value/qc-tracking-number.vo';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
@@ -29,6 +30,7 @@ export interface QcExecutionRecord {
   performedById: string;
   performedByName: string;
   trackingNumber: string;
+  result: QcResult;
   notes: string | null;
   submissionId: string | null;
 }
@@ -41,6 +43,7 @@ function toDomain(record: QcExecutionRecord): QcExecution {
     performedByName: record.performedByName,
     performedAt: record.performedAt,
     trackingNumber: QcTrackingNumber.fromString(record.trackingNumber),
+    result: record.result,
     notes: record.notes,
     submissionId:
       record.submissionId === null
@@ -115,6 +118,7 @@ export class PrismaQcExecutionRepository
       performedById: entity.performedById().asString(),
       performedByName: entity.performedByName(),
       trackingNumber: entity.trackingNumber().asString(),
+      result: entity.result(),
       notes: entity.notes(),
       submissionId: entity.submissionId()?.asString() ?? null,
     };

@@ -4,6 +4,7 @@ import { PROBLEM, toProblemDetails } from '../../core/http/problem-details';
 import { QcActivityRefusal } from '../../core/qc/qc-inspections-gateway';
 
 export const TRACKING_NUMBER_REQUIRED = 'شماره ردیابی را وارد کنید.';
+export const ISSUE_NOTES_REQUIRED = 'برای ایراد، توضیحات لازم است.';
 
 /** The API's limits (`RecordQcExecutionsDto`); the fields stop typing there. */
 export const TRACKING_NUMBER_MAX_LENGTH = 100;

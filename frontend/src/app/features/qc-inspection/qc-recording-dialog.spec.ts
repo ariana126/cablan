@@ -14,6 +14,7 @@ import {
   QcSubmissionDialogData,
   QcSubmissionOutcome,
 } from './qc-submission-dialog';
+import { chosen, toggle } from './testing/activity-choice';
 
 const EQUIPMENT: AppQcEquipment = {
   id: 'e1',
@@ -87,16 +88,8 @@ type Context = ReturnType<typeof render>;
 const buttonNamed = (root: HTMLElement, name: string) =>
   Array.from(root.querySelectorAll('button')).find((button) => button.textContent?.trim() === name);
 
-function checkbox(root: HTMLElement, activity: string): HTMLInputElement | null {
-  const label = Array.from(root.querySelectorAll('label')).find(
-    (candidate) => candidate.textContent?.trim() === activity,
-  );
-  const id = label?.getAttribute('for');
-  return id ? root.querySelector<HTMLInputElement>(`#${id}`) : null;
-}
-
-async function tickAndRecord({ fixture, root }: Context, activity: string) {
-  checkbox(root, activity)?.click();
+async function chooseAndRecord({ fixture, root }: Context, activity: string) {
+  toggle(root, activity, 'مشکلی نبود')?.click();
   await fixture.whenStable();
   buttonNamed(root, 'ثبت انجام')?.click();
   TestBed.inject(ApplicationRef).tick();
@@ -116,12 +109,15 @@ describe('QcRecordingDialog', () => {
     expect(root.querySelector('app-dialog-head button')).toBeNull();
   });
 
-  it('offers that equipment’s activities as checkboxes, with «ثبت انجام»', async () => {
+  it('offers that equipment’s activities to choose a result for, with «ثبت انجام»', async () => {
     const { fixture, root } = render();
     await fixture.whenStable();
 
-    expect(checkbox(root, 'بازرسی ابعادی')?.type).toBe('checkbox');
-    expect(checkbox(root, 'بازرسی ظاهری')?.type).toBe('checkbox');
+    expect(chosen(root, 'بازرسی ابعادی')).toBe('بررسی نشد');
+    expect(chosen(root, 'بازرسی ظاهری')).toBe('بررسی نشد');
+    expect(root.textContent).toContain(
+      'نتیجه هر فعالیتی را که بررسی کردید انتخاب کنید و ثبت کنید.',
+    );
     expect(buttonNamed(root, 'ثبت انجام')).toBeDefined();
   });
 
@@ -155,11 +151,11 @@ describe('QcRecordingDialog', () => {
     expect(close.mock.calls).toEqual([[false], [false]]);
   });
 
-  it('opens the submission on the ticked activities, stacked over it', async () => {
+  it('opens the submission on the chosen activities, stacked over it', async () => {
     const context = render();
     await context.fixture.whenStable();
 
-    await tickAndRecord(context, 'بازرسی ظاهری');
+    await chooseAndRecord(context, 'بازرسی ظاهری');
 
     expect(context.open).toHaveBeenCalledWith(
       QcSubmissionDialog,
@@ -167,7 +163,7 @@ describe('QcRecordingDialog', () => {
         disableClose: true,
         data: expect.objectContaining({
           equipment: { id: 'e1', name: 'اکسترودر 1' },
-          activities: [{ activityId: 'q2', activityName: 'بازرسی ظاهری', notes: '' }],
+          activities: [{ activityId: 'q2', activityName: 'بازرسی ظاهری', result: 'ok', notes: '' }],
         }),
       }),
     );
@@ -177,7 +173,7 @@ describe('QcRecordingDialog', () => {
     const context = render(new QcChecklist(), RECORDED);
     await context.fixture.whenStable();
 
-    await tickAndRecord(context, 'بازرسی ابعادی');
+    await chooseAndRecord(context, 'بازرسی ابعادی');
     context.httpMock.expectOne(INSPECTION).flush({
       ...EQUIPMENT,
       activities: [
@@ -196,7 +192,7 @@ describe('QcRecordingDialog', () => {
     const checklist = new QcChecklist();
     const first = render(checklist, UNANSWERED);
     await first.fixture.whenStable();
-    await tickAndRecord(first, 'بازرسی ابعادی');
+    await chooseAndRecord(first, 'بازرسی ابعادی');
     first.httpMock.expectOne(INSPECTION).flush(EQUIPMENT);
     await first.fixture.whenStable();
     buttonNamed(first.root, 'پایان')?.click();
@@ -206,7 +202,7 @@ describe('QcRecordingDialog', () => {
 
     const again = render(checklist);
     await again.fixture.whenStable();
-    expect(checkbox(again.root, 'بازرسی ابعادی')?.checked).toBe(true);
+    expect(chosen(again.root, 'بازرسی ابعادی')).toBe('مشکلی نبود');
     buttonNamed(again.root, 'ثبت انجام')?.click();
     await again.fixture.whenStable();
 

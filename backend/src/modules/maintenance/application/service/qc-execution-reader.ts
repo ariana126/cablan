@@ -1,5 +1,6 @@
 import { Identity } from '@framework/domain';
 import { QcDashboardRecord } from '@maintenance/domain/qc-dashboard';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 
 import { QcExecutionFilter } from './qc-execution-filter';
 
@@ -7,10 +8,11 @@ import { QcExecutionFilter } from './qc-execution-filter';
  * One QC record as the reads show it: the dashboard's `QcDashboardRecord` —
  * its equipment's and activity's **current** names (a correction shows
  * everywhere at once), the performer's name as recorded, its submission —
- * and when the record of the same equipment and activity just before it was
- * made.
+ * what its check found, and when the record of the same equipment and
+ * activity just before it was made.
  */
 export interface QcExecutionRow extends QcDashboardRecord {
+  readonly result: QcResult;
   /**
    * When the previous record of the same equipment and activity was made —
    * over **every** record, whatever the filter, unassignments and

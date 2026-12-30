@@ -1,3 +1,6 @@
+import { REPORTED_BY_PATH } from '@framework/infrastructure';
+import type { QcResult } from '@maintenance/domain/value/qc-result';
+import { QC_RESULTS } from '@maintenance/domain/value/qc-result';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -5,16 +8,42 @@ import {
   ArrayNotEmpty,
   ArrayUnique,
   IsArray,
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
   MaxLength,
+  ValidateBy,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 const trimmed = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
+
+const resultOf = (body: object): unknown =>
+  (body as { result?: unknown }).result;
+
+/** Notes are checked when sent, and always for the result `issue`. */
+const notesSentOrNeeded = (body: object, notes: unknown): boolean =>
+  resultOf(body) === 'issue' || (notes !== undefined && notes !== null);
+
+/** For `issue`, notes that aren't blank — reported by path in a submission. */
+function IsNotBlankForAnIssue(): PropertyDecorator {
+  return ValidateBy(
+    {
+      name: 'isNotBlankForAnIssue',
+      validator: {
+        validate: (notes: unknown, args) =>
+          resultOf(args!.object) !== 'issue' ||
+          (typeof notes === 'string' && notes.trim() !== ''),
+        defaultMessage: () => 'notes are required for an issue',
+      },
+    },
+    { context: REPORTED_BY_PATH },
+  );
+}
 
 /** `/…/:equipmentId` — a malformed id is a 400 on `equipmentId`. */
 export class QcEquipmentIdParams {
@@ -38,7 +67,9 @@ export class AssignQcActivityDto {
 /**
  * That the activity was done — now, by the signed-in user, which the body
  * never says. The tracking number is any text, trimmed and required (blank
- * is a 400 on `trackingNumber`); notes are optional, blank kept as none.
+ * is a 400 on `trackingNumber`). The result is `ok` unless said; notes are
+ * optional, blank kept as none, except that an `issue` needs them (else a 400
+ * on `notes`).
  */
 export class RecordQcExecutionDto {
   @Transform(trimmed)
@@ -49,21 +80,35 @@ export class RecordQcExecutionDto {
   trackingNumber: string;
 
   @IsOptional()
+  @IsIn(QC_RESULTS)
+  @Type(() => String)
+  @ApiPropertyOptional({ enum: QC_RESULTS, default: 'ok' })
+  result?: QcResult;
+
+  @ValidateIf(notesSentOrNeeded)
   @IsString()
   @MaxLength(2000)
+  @IsNotBlankForAnIssue()
   @ApiPropertyOptional({ example: 'خراش جزئی روی روکش', maxLength: 2000 })
   notes?: string;
 }
 
-/** One ticked activity of a submission, with its own notes if any. */
+/** One ticked activity of a submission, with its own result and notes. */
 export class QcActivityToRecordDto {
   @IsUUID()
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
   activityId: string;
 
   @IsOptional()
+  @IsIn(QC_RESULTS)
+  @Type(() => String)
+  @ApiPropertyOptional({ enum: QC_RESULTS, default: 'ok' })
+  result?: QcResult;
+
+  @ValidateIf(notesSentOrNeeded)
   @IsString()
   @MaxLength(2000)
+  @IsNotBlankForAnIssue()
   @ApiPropertyOptional({ example: 'قطر در حد مجاز', maxLength: 2000 })
   notes?: string;
 }
@@ -74,7 +119,9 @@ export class QcActivityToRecordDto {
  * for this «ثبت انجام», reused when it is sent again. The tracking number is
  * read as on a single record (blank is a 400 on `trackingNumber`); the
  * activities must be at least one, each named once (else a 400 on
- * `activities`, a malformed activity id included).
+ * `activities`, a malformed activity id included). Each activity's result and
+ * notes are read as on a single record; an `issue` without notes is a 400 on
+ * `activities.<i>.notes`.
  */
 export class RecordQcExecutionsDto {
   @IsUUID()

@@ -48,6 +48,7 @@ function readModelOf(row: QcExecutionRow): QcExecutionReadModel {
     performedByName: row.performedByName,
     performedAt: row.performedAt.toISOString(),
     trackingNumber: row.trackingNumber,
+    result: row.result,
     notes: row.notes,
     previousPerformedAt: row.previousPerformedAt?.toISOString() ?? null,
     intervalMinutes: row.previousPerformedAt

@@ -42,6 +42,7 @@ describe('RecordQcExecutionHandler', () => {
         inspectorId,
         TR_100,
         'خراش جزئی روی روکش',
+        'ok',
       ),
     );
 
@@ -55,9 +56,27 @@ describe('RecordQcExecutionHandler', () => {
         world.clock.now(),
         'نیکروش',
         'TR-100',
+        'ok',
         'خراش جزئی روی روکش',
       ),
     ]);
+  });
+
+  it('records an issue with its result', async () => {
+    const { world, sut, extruder, dimensional } = makeSut();
+
+    await sut.execute(
+      new RecordQcExecutionCommand(
+        extruder.id,
+        dimensional.id,
+        inspectorId,
+        TR_100,
+        'خراش',
+        'issue',
+      ),
+    );
+
+    expect(world.qcExecutionRepository.all()[0].result()).toBe('issue');
   });
 
   it('records without notes', async () => {
@@ -70,6 +89,7 @@ describe('RecordQcExecutionHandler', () => {
         inspectorId,
         TR_100,
         undefined,
+        'ok',
       ),
     );
 
@@ -89,6 +109,7 @@ describe('RecordQcExecutionHandler', () => {
           inspectorId,
           TR_100,
           undefined,
+          'ok',
         ),
       );
 
@@ -110,6 +131,7 @@ describe('RecordQcExecutionHandler', () => {
           inspectorId,
           TR_100,
           undefined,
+          'ok',
         ),
       ),
     ).rejects.toBeInstanceOf(QcActivityNotAssigned);
@@ -128,6 +150,7 @@ describe('RecordQcExecutionHandler', () => {
           inspectorId,
           TR_100,
           undefined,
+          'ok',
         ),
       ),
     ).rejects.toBeInstanceOf(EquipmentIsRetired);
@@ -145,6 +168,7 @@ describe('RecordQcExecutionHandler', () => {
           inspectorId,
           TR_100,
           undefined,
+          'ok',
         ),
       ),
     ).rejects.toBeInstanceOf(EquipmentNotFound);
@@ -161,6 +185,7 @@ describe('RecordQcExecutionHandler', () => {
           inspectorId,
           TR_100,
           undefined,
+          'ok',
         ),
       ),
     ).rejects.toBeInstanceOf(QcActivityNotFound);

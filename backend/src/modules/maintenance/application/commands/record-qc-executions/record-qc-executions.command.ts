@@ -1,10 +1,12 @@
 import { Identity } from '@framework/domain';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 import { QcTrackingNumber } from '@maintenance/domain/value/qc-tracking-number.vo';
 
-/** One ticked activity of a submission, with its own notes if any. */
+/** One ticked activity of a submission, with its own result and notes. */
 export interface QcActivityToRecord {
   readonly activityId: Identity;
   readonly notes: string | undefined;
+  readonly result: QcResult;
 }
 
 // Several QC activities of one equipment done now, by the signed-in user,

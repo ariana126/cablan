@@ -502,7 +502,7 @@ export const EnsureShownTheLastQcExecutionsOf = (
 
 /**
  * «امکان ثبت انجام فعالیت های تجهیز «…» به او داده شود» — the recording dialog of that equipment is
- * open, with a checkbox for each activity assigned to it (and no other) and «ثبت انجام».
+ * open, with a result choice for each activity assigned to it (and no other) and «ثبت انجام».
  */
 export const EnsureOfferedToRecordTheQcActivitiesOf = (
   equipmentName: string,
@@ -517,12 +517,12 @@ export const EnsureOfferedToRecordTheQcActivitiesOf = (
       const assigned = await assignedActivitiesOf(equipmentName);
       for (const activityName of assigned) {
         await Ensure.that(
-          QcRecordingDialog.activityCheckbox(equipmentName, activityName),
+          QcRecordingDialog.activityChoice(equipmentName, activityName),
           isPresent(),
         ).performAs(actor);
       }
       await Ensure.that(
-        QcRecordingDialog.activityCheckboxes(equipmentName).count(),
+        QcRecordingDialog.activityChoices(equipmentName).count(),
         equals(assigned.length),
       ).performAs(actor);
       await Ensure.that(
@@ -534,7 +534,7 @@ export const EnsureOfferedToRecordTheQcActivitiesOf = (
 
 /**
  * «امکان ثبت انجام فعالیت های تجهیز «…» به او داده نشود» — no dialog of that equipment is open,
- * and its panel on the list (which must be there) holds no checkbox and no «ثبت انجام». A closed
+ * and its panel on the list (which must be there) holds no result choice and no «ثبت انجام». A closed
  * panel draws nothing, so the panel is opened first whenever the page can be used — no dialog
  * open over it — and the check is then about its activities. Under another equipment's open dialog
  * the page can't be used at all; the panel is read structurally as it stands.
@@ -556,7 +556,7 @@ export const EnsureNotOfferedToRecordTheQcActivitiesOf = (
         openDialogs === 0 ? [OpenQcEquipment(equipmentName)] : [],
     ),
     Ensure.that(
-      QcInspectionPage.checkboxes()
+      QcInspectionPage.recordingChoices()
         .of(QcInspectionPage.equipmentPanel(equipmentName))
         .count(),
       equals(0),

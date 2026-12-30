@@ -46,6 +46,7 @@ import {
   QcExecutionsGateway,
 } from '../../core/qc/qc-executions-gateway';
 import { formatQcInterval } from '../../core/qc/qc-interval';
+import { QC_RESULT_LABELS } from '../../core/qc/qc-result';
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { ActiveFilterChip } from '../../ui/active-filters/active-filter-chips';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
@@ -251,6 +252,10 @@ let nextId = 0;
                   {{ execution.activityName }}
                 </td>
               </ng-container>
+              <ng-container matColumnDef="result">
+                <th mat-header-cell *matHeaderCellDef>نتیجه</th>
+                <td mat-cell *matCellDef="let execution">{{ resultLabel(execution) }}</td>
+              </ng-container>
               <ng-container matColumnDef="performedBy">
                 <th mat-header-cell *matHeaderCellDef>ثبت کننده</th>
                 <td mat-cell *matCellDef="let execution">{{ execution.performedByName }}</td>
@@ -330,6 +335,8 @@ export class QcExecutionHistory {
 
   protected readonly time = qcTime;
   protected readonly interval = formatQcInterval;
+  protected readonly resultLabel = (execution: AppQcExecution) =>
+    QC_RESULT_LABELS[execution.result];
 
   protected readonly optionsResource = rxResource({
     stream: () => this.gateway.filterOptions(),
@@ -408,6 +415,7 @@ export class QcExecutionHistory {
   protected readonly recordColumns = computed(() => [
     ...(this.equipmentId() === null ? ['equipment'] : []),
     'activity',
+    'result',
     'performedBy',
     'performedAt',
     'interval',

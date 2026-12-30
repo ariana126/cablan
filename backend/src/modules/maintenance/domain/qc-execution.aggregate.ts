@@ -2,15 +2,19 @@ import { AggregateRoot, Identity } from '@framework/domain';
 
 import { QcExecutionDeleted } from './events/qc-execution-deleted.event';
 import { QcExecutionRecorded } from './events/qc-execution-recorded.event';
+import { QcIssueNotesRequired } from './exceptions/qc-issue-notes-required.exception';
+import { QcResult } from './value/qc-result';
 import { QcTrackingNumber } from './value/qc-tracking-number.vo';
 
 /**
- * What the inspector reports with a QC record: the tracking number, notes if
- * any, and the submission it was sent in — `null` for a record made on its
- * own (the single-activity route, and every record before issue #132).
+ * What the inspector reports with a QC record: the tracking number, what the
+ * check found, notes (needed to describe an issue), and the submission it was
+ * sent in — `null` for a record made on its own (the single-activity route,
+ * and every record before issue #132).
  */
 export interface QcExecutionReport {
   readonly trackingNumber: QcTrackingNumber;
+  readonly result: QcResult;
   readonly notes: string | null;
   /**
    * The client's id for one «ثبت انجام» of several activities, reused when
@@ -48,10 +52,11 @@ export interface QcExecutionSubject {
 /**
  * That a QC activity was done on a piece of equipment («ثبت انجام», issue
  * #119): when — the clock's now —, by whom, for which tracking number, with
- * optional notes. Recorded only through `Equipment.recordQcExecutionOf()`,
- * which decides whether the equipment takes it. It names its equipment and
- * activity by id; only the performer's name is a snapshot. Its interval
- * since the previous record of the same pair is computed on read.
+ * what result and notes. Recorded only through
+ * `Equipment.recordQcExecutionOf()`, which decides whether the equipment takes
+ * it. It names its equipment and activity by id; only the performer's name is
+ * a snapshot. Its interval since the previous record of the same pair is
+ * computed on read.
  */
 export class QcExecution extends AggregateRoot {
   private constructor(
@@ -61,12 +66,15 @@ export class QcExecution extends AggregateRoot {
     super(id);
   }
 
-  /** Notes are trimmed, blank ones kept as none. */
+  /** Notes are trimmed, blank ones kept as none — which an issue can't be. */
   public static record(
     props: QcExecutionProps,
     subject: QcExecutionSubject,
   ): QcExecution {
     const notes = props.notes?.trim() || null;
+    if (props.result === 'issue' && notes === null) {
+      throw new QcIssueNotesRequired();
+    }
     const execution = new QcExecution(Identity.new(), { ...props, notes });
     execution.recordThat(
       new QcExecutionRecorded(
@@ -78,6 +86,7 @@ export class QcExecution extends AggregateRoot {
         props.performedAt,
         props.performedByName,
         props.trackingNumber.asString(),
+        props.result,
         notes,
       ),
     );
@@ -134,6 +143,10 @@ export class QcExecution extends AggregateRoot {
 
   public trackingNumber(): QcTrackingNumber {
     return this.props.trackingNumber;
+  }
+
+  public result(): QcResult {
+    return this.props.result;
   }
 
   public notes(): string | null {

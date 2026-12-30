@@ -53,15 +53,15 @@ describe('QcInspectionsGateway', () => {
     expect(equipment).toEqual({ id: 'e1', name: 'اکسترودر 1', retired: true, activities: [] });
   });
 
-  it('submits the ticked activities with one tracking number and answers each one’s outcome', () => {
+  it('submits the chosen activities with one tracking number and answers each one’s outcome', () => {
     let results: unknown;
     gateway
       .recordTogether('e1', {
         submissionId: 's-1',
         trackingNumber: 'TR-100',
         activities: [
-          { activityId: 'q1', notes: 'خراش جزئی' },
-          { activityId: 'q2', notes: '' },
+          { activityId: 'q1', result: 'issue', notes: 'خراش جزئی' },
+          { activityId: 'q2', result: 'ok', notes: '' },
         ],
       })
       .subscribe((value) => (results = value));
@@ -70,7 +70,10 @@ describe('QcInspectionsGateway', () => {
     expect(request.request.body).toEqual({
       submissionId: 's-1',
       trackingNumber: 'TR-100',
-      activities: [{ activityId: 'q1', notes: 'خراش جزئی' }, { activityId: 'q2' }],
+      activities: [
+        { activityId: 'q1', result: 'issue', notes: 'خراش جزئی' },
+        { activityId: 'q2', result: 'ok' },
+      ],
     });
     request.flush({
       results: [
@@ -114,12 +117,12 @@ describe('QcInspectionsGateway', () => {
       .recordTogether('e1', {
         submissionId: 's-1',
         trackingNumber: 'TR-100',
-        activities: [{ activityId: 'q1', notes: '   ' }],
+        activities: [{ activityId: 'q1', result: 'ok', notes: '   ' }],
       })
       .subscribe();
 
     const request = httpMock.expectOne({ method: 'POST', url: '/api/qc-equipment/e1/executions' });
-    expect(request.request.body.activities).toEqual([{ activityId: 'q1' }]);
+    expect(request.request.body.activities).toEqual([{ activityId: 'q1', result: 'ok' }]);
     request.flush({ results: [] });
   });
 
@@ -129,7 +132,7 @@ describe('QcInspectionsGateway', () => {
       .recordTogether('e1', {
         submissionId: 's-1',
         trackingNumber: 'TR-100',
-        activities: [{ activityId: 'q9', notes: '' }],
+        activities: [{ activityId: 'q9', result: 'ok', notes: '' }],
       })
       .subscribe((value) => (results = value));
 

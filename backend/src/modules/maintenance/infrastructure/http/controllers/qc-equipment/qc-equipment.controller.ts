@@ -206,6 +206,7 @@ export class QcEquipmentController {
         actingUser.id,
         QcTrackingNumber.fromString(body.trackingNumber),
         body.notes,
+        body.result ?? 'ok',
       ),
     );
   }
@@ -239,6 +240,7 @@ export class QcEquipmentController {
         body.activities.map((activity) => ({
           activityId: Identity.fromString(activity.activityId),
           notes: activity.notes,
+          result: activity.result ?? 'ok',
         })),
       ),
     );

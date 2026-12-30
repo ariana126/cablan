@@ -1,5 +1,7 @@
 import { DataTable, Given, Then, When } from '@cucumber/cucumber';
+import { Ensure, equals } from '@serenity-js/assertions';
 import { Actor, actorInTheSpotlight } from '@serenity-js/core';
+import { LastResponse } from '@serenity-js/rest';
 import { trackingNumberTypedFor } from '../../screenplay/common/tracking-number-error-context';
 import { CorrectEquipmentName } from '../../screenplay/maintenance-management/equipment';
 import {
@@ -14,11 +16,14 @@ import {
 import {
   EnsureAQcRecordOf,
   EnsureNoDailyBomHasTheTrackingNumber,
-  EnsureTheNotesOfTheLatestQcRecord,
   EnsureTheNumberOfQcRecordsOf,
+  EnsureTheResultOfTheLatestQcRecord,
+  EnsureTheViewedQcRecordIs,
   recordedAsAPrecondition,
   recordedBy,
   RecordQcExecution,
+  THE_QC_INSPECTOR,
+  ViewTheQcRecordsOf,
   withTrackingNumber,
 } from '../../screenplay/quality-control/qc-execution';
 import {
@@ -46,52 +51,44 @@ import {
 } from '../../screenplay/quality-control/qc-records';
 import {
   chosenActivitiesFrom,
+  ScanAndChooseTheQcResult,
+  EnsureNotOfferedToWriteQcNotesFor,
   EnsureToldAnActivityMustBeChosen,
+  EnsureToldTheIssueNeedsNotes,
   EnsureToldTheOutcomeOfEachActivity,
   partlySubmittedTogetherAsAPrecondition,
   RecordQcExecutionsTogether,
   submittedTogetherAsAPrecondition,
 } from '../../screenplay/quality-control/qc-submission';
+import { qcResultFrom } from '../../screenplay/quality-control/qc-api';
 
 // recording-qc-execution.feature (issue #119). Single-activity recording goes through the API
 // (`qc-execution.ts`); so does scanning a printed QR, which is reading the inspection view of the
 // equipment its payload names (`qc-inspection.ts`). The browser steps are the inspector looking at
 // `/qc-inspection` («… فعالیت های QC تجهیز … را مشاهده می کند»), read by the «آخرین انجام … به صورت
-// زیر باشد» after it, issue #132's plain «… با هم ثبت می کند» and the scan-only rule at the end of
-// this file — both of which scan through a fake camera (`common/fake-camera.ts`). Facts are read by the
-// system admin. Shared steps — the background, «… ثبت کرده باشد», «تخصیص … برداشته شده باشد»,
-// «سوابق انجام QC تجهیز … به صورت زیر باشد», «آخرین انجام … روی … … باشد», «به او گفته شود که …
-// کنار گذاشته شده است» — live in ./common.steps.ts; «اکنون … ساعت … باشد» and «پیغام خطای عدم
-// دسترسی …» in step-definitions/common.steps.ts; «تجهیز … کنار گذاشته شده باشد» in
-// ../maintenance-management/technical-management-dashboard.steps.ts.
+// زیر باشد» after it, issue #132's plain «… با هم ثبت می کند», the dialog's rules about results and
+// the scan-only rule at the end of this file — all of which scan through a fake camera
+// (`common/fake-camera.ts`). Facts are read by the system admin. Shared steps — the background,
+// «… ثبت کرده باشد», «تخصیص … برداشته شده باشد», «سوابق انجام QC تجهیز … به صورت زیر باشد», «آخرین
+// انجام … روی … … باشد», «به او گفته شود که … کنار گذاشته شده است» — live in ./common.steps.ts;
+// «اکنون … ساعت … باشد» and «پیغام خطای عدم دسترسی …» in step-definitions/common.steps.ts; «تجهیز …
+// کنار گذاشته شده باشد» in ../maintenance-management/technical-management-dashboard.steps.ts.
 
 const records = (
   actor: Actor,
   activityName: string,
   equipmentName: string,
   trackingNumber: string,
-  notes?: string,
 ) =>
   performAsTheActor(
     actor,
     RecordQcExecution.viaApiUsing(activityName, equipmentName, {
       trackingNumber,
-      notes,
     }),
   );
 
 When(
   '{actor} انجام {string} روی {string} را با شماره ردیابی {string} ثبت می کند',
-  (
-    actor: Actor,
-    activityName: string,
-    equipmentName: string,
-    trackingNumber: string,
-  ) => records(actor, activityName, equipmentName, trackingNumber),
-);
-
-When(
-  '{actor} انجام {string} روی {string} را با شماره ردیابی {string} و توضیحات {string} ثبت می کند',
   records,
 );
 
@@ -103,11 +100,44 @@ Then(
     ),
 );
 
+// «ثبت ایراد همراه با توضیحات»
+
+When(
+  '{actor} انجام {string} روی {string} را با نتیجه {string} و شماره ردیابی {string} و توضیحات {string} ثبت می کند',
+  (
+    actor: Actor,
+    activityName: string,
+    equipmentName: string,
+    result: string,
+    trackingNumber: string,
+    notes: string,
+  ) =>
+    performAsTheActor(
+      actor,
+      RecordQcExecution.viaApiUsing(activityName, equipmentName, {
+        trackingNumber,
+        result: qcResultFrom(result),
+        notes,
+      }),
+      Ensure.that(LastResponse.status(), equals(201)),
+    ),
+);
+
 Then(
-  'توضیحات آخرین سابقه انجام {string} روی {string} {string} باشد',
-  (activityName: string, equipmentName: string, notes: string) =>
+  'نتیجه آخرین سابقه انجام {string} روی {string} {string} و توضیحات آن {string} باشد',
+  (
+    activityName: string,
+    equipmentName: string,
+    result: string,
+    notes: string,
+  ) =>
     asTheSystemAdmin(
-      EnsureTheNotesOfTheLatestQcRecord(activityName, equipmentName, notes),
+      EnsureTheResultOfTheLatestQcRecord(
+        activityName,
+        equipmentName,
+        qcResultFrom(result),
+        notes,
+      ),
     ),
 );
 
@@ -262,8 +292,9 @@ Then(
 // ---------------------------------------------------------------------------------------------
 // Several activities in one submission, one tracking number (issue #132) — `qc-submission.ts`.
 // The plain «… با هم ثبت می کند» is the inspector scanning the equipment's QR on `/qc-inspection`
-// and ticking the activities in the recording dialog it opens; every
-// «تلاش …» and both resends go through `POST qc-equipment/:id/executions`, as do the preconditions.
+// and choosing each activity's result in the recording dialog it opens; every «تلاش …» but the
+// dialog's own refusal below, and both resends, go through `POST qc-equipment/:id/executions`, as
+// do the preconditions.
 // Reused from above and ./common.steps.ts: «هیچ انجامی …», «سوابق انجام QC تجهیز …», «N سابقه انجام
 // …», «سابقه انجام … با شماره ردیابی …», «تخصیص … برداشته شده باشد», «اینکه فعالیت QC … به تجهیز …
 // تخصیص داده شده باشد»; «اکنون … ساعت … باشد» and «پیغام خطای شماره ردیابی …» from
@@ -428,6 +459,106 @@ Given(
       trackingNumber,
       [first, second],
       { at: { date, time } },
+    ),
+);
+
+// قانون: هر فعالیت بررسی شده یا مشکلی نبود یا ایراد داشت، و فقط ایراد توضیحات دارد که اجباری است
+// The browser for what the dialog offers, sends and refuses; a record older than results is made
+// and read over the API.
+
+When(
+  '{actor} {string} را برای {string} روی {string} انتخاب می کند',
+  (actor: Actor, result: string, activityName: string, equipmentName: string) =>
+    performAsTheActor(
+      actor,
+      ScanAndChooseTheQcResult(
+        qcResultFrom(result),
+        activityName,
+        equipmentName,
+      ),
+    ),
+);
+
+Then(
+  'امکان نوشتن توضیحات برای {string} به او داده نشود',
+  (activityName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureNotOfferedToWriteQcNotesFor(activityName),
+    ),
+);
+
+When(
+  '{actor} تلاش می کند انجام فعالیت های زیر روی {string} را با شماره ردیابی {string} با هم ثبت کند',
+  // The number is asked for after «ثبت انجام», which the dialog refuses: it is never typed.
+  (
+    actor: Actor,
+    equipmentName: string,
+    _trackingNumber: string,
+    table: DataTable,
+  ) =>
+    performAsTheActor(
+      actor,
+      RecordQcExecutionsTogether.attemptingUsing(
+        equipmentName,
+        chosenActivitiesFrom(table.hashes()),
+      ),
+    ),
+);
+
+Then(
+  'به او گفته شود که برای ایراد {string} توضیحات لازم است',
+  (activityName: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureToldTheIssueNeedsNotes(activityName),
+    ),
+);
+
+When(
+  '{actor} {string} را برای {string} روی {string} انتخاب و {string} را بررسی نشده رها کرده و با شماره ردیابی {string} ثبت می کند',
+  (
+    actor: Actor,
+    result: string,
+    activityName: string,
+    equipmentName: string,
+    leftUnchecked: string,
+    trackingNumber: string,
+  ) =>
+    performAsTheActor(
+      actor,
+      RecordQcExecutionsTogether.using(
+        equipmentName,
+        trackingNumber,
+        [{ activityName, result: qcResultFrom(result) }],
+        [leftUnchecked],
+      ),
+    ),
+);
+
+Given(
+  'اینکه پیش از امکان ثبت نتیجه، انجام {string} روی {string} در {string} ساعت {string} با توضیحات {string} ثبت شده باشد',
+  (
+    activityName: string,
+    equipmentName: string,
+    date: string,
+    time: string,
+    notes: string,
+  ) =>
+    recordedAsAPrecondition(THE_QC_INSPECTOR, activityName, equipmentName, [
+      { at: { date, time }, notes },
+    ]),
+);
+
+When(
+  '{actor} سوابق انجام QC تجهیز {string} را مشاهده می کند',
+  (actor: Actor, equipmentName: string) =>
+    performAsTheActor(actor, ViewTheQcRecordsOf(equipmentName)),
+);
+
+Then(
+  'نتیجه آن سابقه {string} و توضیحات آن {string} باشد',
+  (result: string, notes: string) =>
+    actorInTheSpotlight().attemptsTo(
+      EnsureTheViewedQcRecordIs(qcResultFrom(result), notes),
     ),
 );
 

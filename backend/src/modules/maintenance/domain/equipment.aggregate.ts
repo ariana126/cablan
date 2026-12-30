@@ -432,6 +432,7 @@ export class Equipment extends AggregateRoot {
         performedByName: performer.name,
         performedAt,
         trackingNumber: report.trackingNumber,
+        result: report.result,
         notes: report.notes,
         submissionId: report.submissionId,
       },

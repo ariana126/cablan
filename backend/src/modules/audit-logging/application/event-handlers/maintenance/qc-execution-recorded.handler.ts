@@ -26,6 +26,7 @@ export class QcExecutionRecordedAuditHandler implements DomainEventHandlerOf<QcE
         performedAt: event.performedAt.toISOString(),
         performedBy: event.performedByName,
         trackingNumber: event.trackingNumber,
+        result: event.result,
         notes: event.notes,
       }).asRegistration(),
     );

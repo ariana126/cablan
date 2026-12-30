@@ -1,4 +1,5 @@
 import { domainErrorSchema } from '@framework/infrastructure';
+import { QC_RESULTS } from '@maintenance/domain/value/qc-result';
 
 // The OpenAPI shapes of production QC's read models and problems (issue
 // #119). Field names are the plan's
@@ -63,6 +64,7 @@ export const QcEquipmentSchema = {
 };
 
 export const QcExecutionSchema = {
+  required: ['result'],
   properties: {
     id: ID,
     equipmentId: ID,
@@ -73,6 +75,13 @@ export const QcExecutionSchema = {
     performedByName: { type: 'string', example: 'نیکروش' },
     performedAt: INSTANT,
     trackingNumber: { type: 'string', example: 'TR-100' },
+    result: {
+      type: 'string',
+      enum: [...QC_RESULTS],
+      example: 'ok',
+      description:
+        '`issue` when the check found a problem; its notes say which',
+    },
     notes: { type: 'string', nullable: true, example: 'خراش جزئی روی روکش' },
     previousPerformedAt: {
       ...NULLABLE_INSTANT,

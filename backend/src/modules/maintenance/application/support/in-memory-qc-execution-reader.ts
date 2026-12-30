@@ -92,6 +92,7 @@ export class InMemoryQcExecutionReader extends QcExecutionReader {
   ): Promise<QcExecutionRow> {
     return {
       ...(await this.recordOf(execution)),
+      result: execution.result(),
       previousPerformedAt: previous?.performedAt() ?? null,
     };
   }

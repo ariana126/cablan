@@ -11,8 +11,8 @@ import { QcSubmissionDialog, QcSubmissionDialogData } from './qc-submission-dial
 const DATA: QcSubmissionDialogData = {
   equipment: { id: 'e1', name: 'اکسترودر 1' },
   activities: [
-    { activityId: 'q1', activityName: 'بازرسی ابعادی', notes: 'خراش جزئی' },
-    { activityId: 'q2', activityName: 'بازرسی ظاهری', notes: '' },
+    { activityId: 'q1', activityName: 'بازرسی ابعادی', result: 'issue', notes: 'خراش جزئی' },
+    { activityId: 'q2', activityName: 'بازرسی ظاهری', result: 'ok', notes: '' },
   ],
   submission: { submissionId: 's-1', trackingNumber: '' },
 };
@@ -132,7 +132,7 @@ const resultItems = (root: HTMLElement) =>
 describe('QcSubmissionDialog', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  it('names the equipment, lists the ticked activities and asks for the tracking number', async () => {
+  it('names the equipment, lists the chosen activities and asks for the tracking number', async () => {
     const { root } = await setUp();
 
     expect(root.querySelector('h2')?.textContent?.trim()).toBe('اکسترودر 1');
@@ -140,6 +140,19 @@ describe('QcSubmissionDialog', () => {
     expect(root.textContent).toContain('بازرسی ظاهری');
     expect(trackingNumberField(root)).not.toBeNull();
     expect(buttonNames(root)).toEqual(['انصراف', 'ثبت']);
+  });
+
+  it('shows the result of each activity beside its name, before anything is sent', async () => {
+    const { root } = await setUp();
+
+    expect(
+      Array.from(root.querySelectorAll('.activities__item')).map((item) =>
+        Array.from(item.querySelectorAll('span')).map((span) => span.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['بازرسی ابعادی', 'ایراد داشت', 'خراش جزئی'],
+      ['بازرسی ظاهری', 'مشکلی نبود'],
+    ]);
   });
 
   it.each([
@@ -155,7 +168,7 @@ describe('QcSubmissionDialog', () => {
     );
   });
 
-  it('sends every ticked activity with its notes, one tracking number and the submission id', async () => {
+  it('sends every chosen activity with its result and notes, one tracking number and the submission id', async () => {
     const context = await setUp();
 
     await submit(context);
@@ -167,7 +180,10 @@ describe('QcSubmissionDialog', () => {
     expect(body).toEqual({
       submissionId: 's-1',
       trackingNumber: 'TR-100',
-      activities: [{ activityId: 'q1', notes: 'خراش جزئی' }, { activityId: 'q2' }],
+      activities: [
+        { activityId: 'q1', result: 'issue', notes: 'خراش جزئی' },
+        { activityId: 'q2', result: 'ok' },
+      ],
     });
   });
 
@@ -229,7 +245,7 @@ describe('QcSubmissionDialog', () => {
     expect(trackingNumberField(context.root).readOnly).toBe(true);
   });
 
-  it('names a refused activity that no longer exists by what was ticked', async () => {
+  it('names a refused activity that no longer exists by what was chosen', async () => {
     const context = await setUp();
     await submit(context);
     await answer(context, [
@@ -312,6 +328,24 @@ describe('QcSubmissionDialog', () => {
     );
     expect(trackingNumberField(context.root).readOnly).toBe(false);
     expect(buttonNames(context.root)).toEqual(['انصراف', 'ثبت']);
+  });
+
+  it('says so in its alert when the API refuses an activity’s notes', async () => {
+    const context = await setUp();
+    await submit(context);
+    context.httpMock.expectOne(SUBMIT).flush(
+      {
+        type: PROBLEM.validationError,
+        status: 400,
+        errors: [{ field: 'activities.0.notes', message: 'notes should not be empty' }],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle(context);
+
+    expect(context.root.querySelector('[role="alert"]')?.textContent).toContain(
+      'ثبت پذیرفته نشد؛ فعالیت‌های انتخاب‌شده یا توضیحات آن‌ها را بررسی کنید.',
+    );
   });
 
   it('closes having sent nothing on «انصراف»', async () => {
@@ -424,7 +458,10 @@ describe('QcSubmissionDialog', () => {
       expect(body).toEqual({
         submissionId: 's-1',
         trackingNumber: 'TR-100',
-        activities: [{ activityId: 'q1', notes: 'خراش جزئی' }, { activityId: 'q2' }],
+        activities: [
+          { activityId: 'q1', result: 'issue', notes: 'خراش جزئی' },
+          { activityId: 'q2', result: 'ok' },
+        ],
       });
     });
 

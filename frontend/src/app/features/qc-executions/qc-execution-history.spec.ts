@@ -28,6 +28,7 @@ const FIRST = {
   id: 'x1',
   performedAt: '2026-09-23T05:30:00.000Z',
   trackingNumber: 'TR-100',
+  result: 'ok' as const,
   notes: null,
   previousPerformedAt: null,
   intervalMinutes: null,
@@ -141,14 +142,15 @@ describe('QcExecutionHistory', () => {
 
       expect(headers(root, 'ثبت کننده')).toEqual([
         'فعالیت',
+        'نتیجه',
         'ثبت کننده',
         'زمان انجام',
         'فاصله از انجام قبلی',
         'عملیات',
       ]);
-      expect(tableRows(root, 'ثبت کننده').map((row) => row.slice(0, 4))).toEqual([
-        ['بازرسی ابعادی', 'نیکروش', '۱۴۰۵/۰۷/۰۲ ۱۲:۲۰', '۱ روز و ۳ ساعت و ۲۰ دقیقه'],
-        ['بازرسی ابعادی', 'نیکروش', '۱۴۰۵/۰۷/۰۱ ۰۹:۰۰', 'بدون سابقه قبلی'],
+      expect(tableRows(root, 'ثبت کننده').map((row) => row.slice(0, 5))).toEqual([
+        ['بازرسی ابعادی', 'ایراد داشت', 'نیکروش', '۱۴۰۵/۰۷/۰۲ ۱۲:۲۰', '۱ روز و ۳ ساعت و ۲۰ دقیقه'],
+        ['بازرسی ابعادی', 'مشکلی نبود', 'نیکروش', '۱۴۰۵/۰۷/۰۱ ۰۹:۰۰', 'بدون سابقه قبلی'],
       ]);
     });
 

@@ -12,6 +12,7 @@ export const EXECUTION: AppQcExecution = {
   performedByName: 'نیکروش',
   performedAt: '2026-09-24T08:50:00.000Z',
   trackingNumber: 'TR-101',
+  result: 'issue',
   notes: 'خراش جزئی\nروی سطح',
   previousPerformedAt: '2026-09-23T05:30:00.000Z',
   intervalMinutes: 24 * 60 + 3 * 60 + 20,

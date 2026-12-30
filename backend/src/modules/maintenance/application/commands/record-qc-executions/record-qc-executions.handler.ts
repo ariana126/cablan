@@ -32,7 +32,7 @@ interface SharedRecording {
 /**
  * Several QC activities of one equipment recorded in one submission (issue
  * #132): one independent record per ticked activity, all at one instant, by
- * one performer, for one tracking number, each with its own notes.
+ * one performer, for one tracking number, each with its own result and notes.
  *
  * In this order:
  * 1. An unknown equipment is the 404.
@@ -164,6 +164,7 @@ export class RecordQcExecutionsHandler implements ICommandHandler<
       shared.performer,
       {
         trackingNumber: shared.command.trackingNumber,
+        result: ticked.result,
         notes: ticked.notes ?? null,
         submissionId: shared.command.submissionId,
       },

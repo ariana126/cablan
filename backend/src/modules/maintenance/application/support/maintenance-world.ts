@@ -12,6 +12,7 @@ import { IntervalDays } from '@maintenance/domain/value/interval-days.vo';
 import { MaintenanceActivityName } from '@maintenance/domain/value/maintenance-activity-name.vo';
 import { OperatingHours } from '@maintenance/domain/value/operating-hours.vo';
 import { QcActivityName } from '@maintenance/domain/value/qc-activity-name.vo';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 import { QcTrackingNumber } from '@maintenance/domain/value/qc-tracking-number.vo';
 
 import { FixedClock, tehranMorningOf } from './fixed-clock';
@@ -27,6 +28,7 @@ import { InMemoryQcExecutionRepository } from './in-memory-qc-execution-reposito
 export interface QcRecordDetails {
   readonly performer?: { readonly id: Identity; readonly name: string };
   readonly trackingNumber?: string;
+  readonly result?: QcResult;
   readonly notes?: string | null;
   /** The submission it was sent in (issue #132); none unless said. */
   readonly submissionId?: Identity;
@@ -168,6 +170,7 @@ export class MaintenanceWorld {
           trackingNumber: QcTrackingNumber.fromString(
             details.trackingNumber ?? 'TR-100',
           ),
+          result: details.result ?? 'ok',
           notes: details.notes ?? null,
           submissionId: details.submissionId ?? null,
         },

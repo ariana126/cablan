@@ -1,4 +1,7 @@
-import { HttpExceptionFilter } from '@framework/infrastructure';
+import {
+  HttpExceptionFilter,
+  validationProblems,
+} from '@framework/infrastructure';
 import {
   BadRequestException,
   INestApplication,
@@ -28,13 +31,8 @@ export function configureApp(app: INestApplication): void {
       forbidNonWhitelisted: true,
       forbidUnknownValues: true,
       transform: true,
-      exceptionFactory: (errors) => {
-        const mappedErrors = errors.map((error) => ({
-          field: error.property,
-          message: Object.values(error.constraints ?? {}).join(', '),
-        }));
-        return new BadRequestException(mappedErrors);
-      },
+      exceptionFactory: (errors) =>
+        new BadRequestException(validationProblems(errors)),
     }),
   );
 

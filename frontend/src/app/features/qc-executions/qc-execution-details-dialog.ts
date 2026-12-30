@@ -11,6 +11,7 @@ import { MatIcon } from '@angular/material/icon';
 
 import { AppQcExecution } from '../../core/qc/qc-executions-gateway';
 import { formatQcInterval } from '../../core/qc/qc-interval';
+import { QC_RESULT_LABELS } from '../../core/qc/qc-result';
 import { DialogHead } from '../../ui/dialog-head/dialog-head';
 import { Icon } from '../../ui/icon/icon';
 import { ConfirmDeleteQcExecutionDialog } from './confirm-delete-qc-execution-dialog';
@@ -28,7 +29,7 @@ export type QcExecutionDetailsOutcome = 'deleted' | undefined;
 /**
  * One QC record in full, read straight off its row (no request): the row's facts — equipment,
  * activity, who recorded it, when, the interval since the previous record — plus what a row has no
- * room for: when that previous record was, the tracking number and the notes (kept with their line
+ * room for: when that previous record was, the tracking number, the result and the notes (kept with their line
  * breaks). The head's close button and Escape dismiss it.
  *
  * For the System Admin a footer offers «حذف سابقه», confirmed in a dialog stacked over this one; a
@@ -41,7 +42,7 @@ export type QcExecutionDetailsOutcome = 'deleted' | undefined;
   template: `
     <app-dialog-head heading="جزئیات سابقه QC" [subtitle]="execution.equipmentName" />
 
-    <!-- Focusable: eight facts can make it scroll, and nothing else in it takes focus. -->
+    <!-- Focusable: nine facts can make it scroll, and nothing else in it takes focus. -->
     <mat-dialog-content tabindex="0">
       <dl class="detail-fields">
         <div class="detail-fields__tile stack stack--hair">
@@ -83,6 +84,10 @@ export type QcExecutionDetailsOutcome = 'deleted' | undefined;
           <dd class="detail-fields__value cell-id">{{ execution.trackingNumber }}</dd>
         </div>
         <div class="detail-fields__tile detail-fields__tile--wide stack stack--hair">
+          <dt>نتیجه</dt>
+          <dd class="detail-fields__value">{{ result }}</dd>
+        </div>
+        <div class="detail-fields__tile detail-fields__tile--wide stack stack--hair">
           <dt>توضیحات</dt>
           <dd
             class="detail-fields__value detail-fields__value--note"
@@ -114,6 +119,7 @@ export class QcExecutionDetailsDialog {
 
   protected readonly execution = this.data.execution;
   protected readonly none = NO_TIME;
+  protected readonly result = QC_RESULT_LABELS[this.execution.result];
   protected readonly performedAt = qcTime(this.execution.performedAt);
   protected readonly previousPerformedAt = qcTime(this.execution.previousPerformedAt);
   protected readonly interval = formatQcInterval(this.execution.intervalMinutes);

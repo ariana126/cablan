@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 
 import { QcActivityToRecord } from '../../core/qc/qc-inspections-gateway';
+import { QcResult } from '../../core/qc/qc-result';
 
 /** A submission's identity: the id the API deduplicates on, and the tracking number it was sent with. */
 export interface QcPendingSubmission {
@@ -9,86 +10,102 @@ export interface QcPendingSubmission {
 }
 
 interface HeldSubmission extends QcPendingSubmission {
-  /** The ticked activities and notes it was sent for. */
+  /** The activities, results and notes it was sent for. */
   readonly activities: readonly QcActivityToRecord[];
 }
 
+interface Choice {
+  readonly result: QcResult;
+  /** Always `''` unless the result is `issue`. */
+  readonly notes: string;
+}
+
 /**
- * One equipment's checklist on `/qc-inspection` (issue #132), held by the page for as long as it is
- * open and shown in the recording dialog a scan opens: which of its activities are ticked,
- * and the notes written beside each ticked one. Unticking drops the notes with the tick.
+ * One equipment's checklist on `/qc-inspection`, held by the page for as long as it is open and shown
+ * in the recording dialog a scan opens: the result chosen for each activity, and the notes describing
+ * each issue. An activity without a choice was not checked. Changing away from an issue drops its
+ * notes.
  *
  * It also holds a **pending submission** — one sent whose answer never came, so some of its
- * activities may be recorded already. While the same activities stay ticked with the same notes,
+ * activities may be recorded already. While the same activities keep the same results and notes,
  * `pendingSubmission` offers it again, so sending them again reuses its id and the API records
- * nothing twice. Any change to the ticks or notes drops it: what is sent next is a new submission.
+ * nothing twice. Any change to them drops it: what is sent next is a new submission.
  */
 export class QcChecklist {
-  /** Ticked activity id → its notes. */
-  private readonly ticks = signal<ReadonlyMap<string, string>>(new Map());
+  /** Chosen activity id → its choice. */
+  private readonly choices = signal<ReadonlyMap<string, Choice>>(new Map());
   private readonly held = signal<HeldSubmission | undefined>(undefined);
 
-  isTicked(activityId: string): boolean {
-    return this.ticks().has(activityId);
+  choiceOf(activityId: string): QcResult | null {
+    return this.choices().get(activityId)?.result ?? null;
   }
 
   notesOf(activityId: string): string {
-    return this.ticks().get(activityId) ?? '';
+    return this.choices().get(activityId)?.notes ?? '';
   }
 
-  tick(activityId: string, ticked: boolean): void {
-    if (this.isTicked(activityId) === ticked) {
+  /** `null` is «not checked». */
+  choose(activityId: string, choice: QcResult | null): void {
+    if (this.choiceOf(activityId) === choice) {
       return;
     }
-    this.ticks.update((ticks) => {
-      const next = new Map(ticks);
-      if (ticked) {
-        next.set(activityId, '');
-      } else {
+    this.choices.update((choices) => {
+      const next = new Map(choices);
+      if (choice === null) {
         next.delete(activityId);
+      } else {
+        next.set(activityId, { result: choice, notes: '' });
       }
       return next;
     });
     this.release();
   }
 
-  /** Only a ticked activity has notes; writing beside an unticked one changes nothing. */
+  /** Only an issue has notes; writing beside anything else changes nothing. */
   writeNotes(activityId: string, notes: string): void {
-    if (!this.isTicked(activityId) || this.notesOf(activityId) === notes) {
+    if (this.choiceOf(activityId) !== 'issue' || this.notesOf(activityId) === notes) {
       return;
     }
-    this.ticks.update((ticks) => new Map(ticks).set(activityId, notes));
+    this.choices.update((choices) => new Map(choices).set(activityId, { result: 'issue', notes }));
     this.release();
   }
 
-  /** The ticked activities among those `offered` now, in their order — one no longer offered is left out. */
-  tickedAmong(offered: readonly string[]): QcActivityToRecord[] {
-    const ticks = this.ticks();
-    return offered
-      .filter((activityId) => ticks.has(activityId))
-      .map((activityId) => ({ activityId, notes: ticks.get(activityId) ?? '' }));
+  /** The chosen activities among those `offered` now, in their order — one no longer offered is left out. */
+  chosenAmong(offered: readonly string[]): QcActivityToRecord[] {
+    const choices = this.choices();
+    return offered.flatMap((activityId) => {
+      const choice = choices.get(activityId);
+      return choice === undefined ? [] : [{ activityId, ...choice }];
+    });
   }
 
-  /** Unticks the given activities and forgets their notes — the ones a submission recorded. */
+  /** The issues among those `offered` now that are not described yet. */
+  blankIssuesAmong(offered: readonly string[]): string[] {
+    return this.chosenAmong(offered)
+      .filter(({ result, notes }) => result === 'issue' && notes.trim() === '')
+      .map(({ activityId }) => activityId);
+  }
+
+  /** Forgets the choices of the given activities — the ones a submission recorded. */
   clear(activityIds: readonly string[]): void {
-    const ticked = activityIds.filter((activityId) => this.isTicked(activityId));
-    if (ticked.length === 0) {
+    const chosen = activityIds.filter((activityId) => this.choiceOf(activityId) !== null);
+    if (chosen.length === 0) {
       return;
     }
-    this.ticks.update((ticks) => {
-      const next = new Map(ticks);
-      ticked.forEach((activityId) => next.delete(activityId));
+    this.choices.update((choices) => {
+      const next = new Map(choices);
+      chosen.forEach((activityId) => next.delete(activityId));
       return next;
     });
     this.release();
   }
 
-  /** Keeps a submission sent for the activities ticked among `offered` now, its answer unknown. */
+  /** Keeps a submission sent for what is chosen among `offered` now, its answer unknown. */
   hold(submission: QcPendingSubmission, offered: readonly string[]): void {
     this.held.set({
       submissionId: submission.submissionId,
       trackingNumber: submission.trackingNumber,
-      activities: this.tickedAmong(offered),
+      activities: this.chosenAmong(offered),
     });
   }
 
@@ -97,10 +114,10 @@ export class QcChecklist {
     this.held.set(undefined);
   }
 
-  /** The pending submission, if it was sent for exactly what is ticked among `offered` now. */
+  /** The pending submission, if it was sent for exactly what is chosen among `offered` now. */
   pendingSubmission(offered: readonly string[]): QcPendingSubmission | undefined {
     const held = this.held();
-    if (held === undefined || !sameActivities(held.activities, this.tickedAmong(offered))) {
+    if (held === undefined || !sameActivities(held.activities, this.chosenAmong(offered))) {
       return undefined;
     }
     return { submissionId: held.submissionId, trackingNumber: held.trackingNumber };
@@ -114,7 +131,10 @@ function sameActivities(
   return (
     a.length === b.length &&
     a.every(
-      (each, index) => each.activityId === b[index].activityId && each.notes === b[index].notes,
+      (each, index) =>
+        each.activityId === b[index].activityId &&
+        each.result === b[index].result &&
+        each.notes === b[index].notes,
     )
   );
 }

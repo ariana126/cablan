@@ -16187,6 +16187,8 @@ paths:
                     type: array
                     description: Newest first
                     items:
+                      required:
+                        - result
                       properties:
                         id:
                           type: string
@@ -16218,6 +16220,15 @@ paths:
                         trackingNumber:
                           type: string
                           example: TR-100
+                        result:
+                          type: string
+                          enum:
+                            - ok
+                            - issue
+                          example: ok
+                          description: >-
+                            `issue` when the check found a problem; its notes
+                            say which
                         notes:
                           type: string
                           nullable: true
@@ -27163,6 +27174,12 @@ components:
           type: string
           maxLength: 100
           example: TR-100
+        result:
+          enum:
+            - ok
+            - issue
+          type: string
+          default: ok
         notes:
           type: string
           maxLength: 2000
@@ -27176,6 +27193,12 @@ components:
           type: string
           format: uuid
           example: 550e8400-e29b-41d4-a716-446655440000
+        result:
+          enum:
+            - ok
+            - issue
+          type: string
+          default: ok
         notes:
           type: string
           maxLength: 2000

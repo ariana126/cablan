@@ -2,6 +2,7 @@ import { Identity } from '@framework/domain';
 
 import { QcExecutionDeleted } from './events/qc-execution-deleted.event';
 import { QcExecutionRecorded } from './events/qc-execution-recorded.event';
+import { QcIssueNotesRequired } from './exceptions/qc-issue-notes-required.exception';
 import { QcExecution, QcExecutionProps } from './qc-execution.aggregate';
 import { QcTrackingNumber } from './value/qc-tracking-number.vo';
 
@@ -19,6 +20,7 @@ function props(notes: string | null = null): QcExecutionProps {
     performedByName: 'نیکروش',
     performedAt,
     trackingNumber: QcTrackingNumber.fromString('TR-100'),
+    result: 'ok',
     notes,
     submissionId: null,
   };
@@ -38,6 +40,7 @@ describe('QcExecution', () => {
         performedAt,
         'نیکروش',
         'TR-100',
+        'ok',
         'خراش جزئی روی روکش',
       ),
     ]);
@@ -53,6 +56,45 @@ describe('QcExecution', () => {
     const sut = QcExecution.record(props(notes), subject);
 
     expect(sut.notes()).toBeNull();
+  });
+
+  describe('reporting an issue', () => {
+    it.each([null, '', '  \n '])(
+      'refuses one with blank notes (%p)',
+      (notes) => {
+        expect(() =>
+          QcExecution.record({ ...props(notes), result: 'issue' }, subject),
+        ).toThrow(QcIssueNotesRequired);
+      },
+    );
+
+    it('keeps its result and its notes, trimmed', () => {
+      const sut = QcExecution.record(
+        { ...props(' خراش '), result: 'issue' },
+        subject,
+      );
+
+      expect(sut.result()).toBe('issue');
+      expect(sut.notes()).toBe('خراش');
+    });
+
+    it('says so in its event', () => {
+      const sut = QcExecution.record(
+        { ...props('خراش'), result: 'issue' },
+        subject,
+      );
+
+      expect(sut.releaseEvents()).toEqual([
+        expect.objectContaining({ result: 'issue', notes: 'خراش' }),
+      ]);
+    });
+  });
+
+  it('keeps the notes of one with no problem', () => {
+    const sut = QcExecution.record(props('قطر در حد مجاز'), subject);
+
+    expect(sut.result()).toBe('ok');
+    expect(sut.notes()).toBe('قطر در حد مجاز');
   });
 
   it('keeps the submission it was sent in (issue #132)', () => {

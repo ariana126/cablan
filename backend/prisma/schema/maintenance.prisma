@@ -153,6 +153,11 @@ model QcAssignment {
   @@map("qc_assignment")
 }
 
+enum QcExecutionResult {
+  ok
+  issue
+}
+
 // That a QC activity was done on a piece of equipment. Only the performer's
 // name is a snapshot; the equipment's and activity's are read current.
 model QcExecution {
@@ -167,6 +172,7 @@ model QcExecution {
   performedById   String   @map("performed_by_id")
   performedByName String   @map("performed_by_name")
   trackingNumber  String   @map("tracking_number")
+  result          QcExecutionResult @default(ok)
   notes           String?
   // The client's id for one «ثبت انجام» of several activities (issue #132),
   // reused when it is sent again; null for a record made on its own.

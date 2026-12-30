@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { QrCameraScanner } from '../../core/qc/qr-camera-scanner';
 import { QcInspectionPage } from './qc-inspection-page';
+import { chosen } from './testing/activity-choice';
 import { QcRecordingDialog, QcRecordingDialogData } from './qc-recording-dialog';
 import { QcScanDialog } from './qc-scan-dialog';
 
@@ -246,12 +247,12 @@ describe('QcInspectionPage', () => {
     expect(root.textContent).toContain('هیچ تجهیز فعالی فعالیت QC تخصیص‌یافته ندارد.');
   });
 
-  it('only shows each equipment’s activities: no checkbox, no notes, no «ثبت انجام» without a scan', async () => {
+  it('only shows each equipment’s activities: no choices, no notes, no «ثبت انجام» without a scan', async () => {
     const context = await loaded();
     await toggle(context, 'اکسترودر 1');
     await toggle(context, 'اکسترودر 2');
 
-    expect(context.root.querySelector('input, textarea, mat-checkbox')).toBeNull();
+    expect(context.root.querySelector('input, textarea, mat-button-toggle-group')).toBeNull();
     expect(
       Array.from(context.root.querySelectorAll('button')).map((each) => each.textContent?.trim()),
     ).not.toContain('ثبت انجام');
@@ -438,16 +439,15 @@ describe('QcInspectionPage', () => {
         const found = Array.from(document.querySelectorAll('[role="dialog"]')).find(
           (each) => each.querySelector('h2')?.textContent?.trim() === 'اکسترودر 1',
         );
-        expect(found?.querySelectorAll('input[type="checkbox"]').length).toBe(2);
+        expect(found?.querySelectorAll('mat-button-toggle-group').length).toBe(2);
         return found!;
       });
       const dialogs = Array.from(document.querySelectorAll('[role="dialog"]'));
       expect(dialogs.map((each) => each.querySelector('h2')?.textContent?.trim())).toEqual([
         'اکسترودر 1',
       ]);
-      expect(
-        Array.from(dialog.querySelectorAll('label')).map((label) => label.textContent?.trim()),
-      ).toEqual(['بازرسی ابعادی', 'بازرسی ظاهری']);
+      expect(chosen(dialog, 'بازرسی ابعادی')).toBe('بررسی نشد');
+      expect(chosen(dialog, 'بازرسی ظاهری')).toBe('بررسی نشد');
     });
   });
 

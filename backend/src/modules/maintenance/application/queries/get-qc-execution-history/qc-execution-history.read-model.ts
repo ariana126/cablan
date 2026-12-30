@@ -1,3 +1,5 @@
+import { QcResult } from '@maintenance/domain/value/qc-result';
+
 /** One QC record, as both the folder and the plant-wide records show it. */
 export interface QcExecutionReadModel {
   readonly id: string;
@@ -12,6 +14,7 @@ export interface QcExecutionReadModel {
   /** ISO instant. */
   readonly performedAt: string;
   readonly trackingNumber: string;
+  readonly result: QcResult;
   readonly notes: string | null;
   /**
    * ISO instant of the previous record of the same equipment and activity,

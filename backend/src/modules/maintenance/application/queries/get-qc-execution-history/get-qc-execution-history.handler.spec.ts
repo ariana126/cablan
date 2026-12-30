@@ -96,6 +96,7 @@ describe('GetQcExecutionHistoryHandler', () => {
   it('carries everything a record says', async () => {
     const { world, sut, first, dimensional } = makeSut();
     const record = world.qcRecorded(first, dimensional, at('01', '08:00'), {
+      result: 'issue',
       notes: 'خراش جزئی روی روکش',
     });
 
@@ -114,6 +115,7 @@ describe('GetQcExecutionHistoryHandler', () => {
         performedByName: 'نیکروش',
         performedAt: at('01', '08:00').toISOString(),
         trackingNumber: 'TR-100',
+        result: 'issue',
         notes: 'خراش جزئی روی روکش',
         previousPerformedAt: null,
         intervalMinutes: null,

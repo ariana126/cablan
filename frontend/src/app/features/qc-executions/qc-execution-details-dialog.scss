@@ -6,7 +6,7 @@
 }
 
 /* The key facts as tiles on a low surface, two to a row so a Jalali date and time fits on one line;
-   the tracking number and the notes take a whole row. Same shape as the PM history's details. */
+   the tracking number, the result and the notes take a whole row. Same shape as the PM history's details. */
 .detail-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

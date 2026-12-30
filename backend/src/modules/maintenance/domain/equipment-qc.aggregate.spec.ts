@@ -18,6 +18,7 @@ const NOW = new Date('2026-09-23T04:30:00.000Z');
 const LATER = new Date('2026-09-24T04:30:00.000Z');
 const INSPECTOR = { id: Identity.new(), name: 'نیکروش' };
 const REPORT = {
+  result: 'ok' as const,
   trackingNumber: QcTrackingNumber.fromString('TR-100'),
   notes: null,
   submissionId: null,
@@ -172,6 +173,7 @@ describe('Equipment’s QC activities', () => {
           NOW,
           'نیکروش',
           'TR-100',
+          'ok',
           null,
         ),
       ]);

@@ -10,6 +10,7 @@ import { StubDisplayNameProvider } from '@maintenance/application/support/stub-d
 import { QcExecutionRecorded } from '@maintenance/domain/events/qc-execution-recorded.event';
 import { EquipmentIsRetired } from '@maintenance/domain/exceptions/equipment-is-retired.exception';
 import { QcExecution } from '@maintenance/domain/qc-execution.aggregate';
+import { QcResult } from '@maintenance/domain/value/qc-result';
 import { QcTrackingNumber } from '@maintenance/domain/value/qc-tracking-number.vo';
 
 import {
@@ -119,8 +120,9 @@ function sameSubmissionEachTime(
 function ticked(
   activity: { id: Identity },
   notes?: string,
+  result: QcResult = 'ok',
 ): QcActivityToRecord {
-  return { activityId: activity.id, notes };
+  return { activityId: activity.id, notes, result };
 }
 
 describe('RecordQcExecutionsHandler', () => {
@@ -145,6 +147,7 @@ describe('RecordQcExecutionsHandler', () => {
         NOW,
         'نیکروش',
         'TR-100',
+        'ok',
         'قطر در حد مجاز',
       ),
       new QcExecutionRecorded(
@@ -156,8 +159,26 @@ describe('RecordQcExecutionsHandler', () => {
         NOW,
         'نیکروش',
         'TR-100',
+        'ok',
         null,
       ),
+    ]);
+  });
+
+  it('records each activity with its own result', async () => {
+    const { sut, extruder, dimensional, visual, executionRepository } =
+      makeSut();
+
+    await sut.execute(
+      submission(extruder.id, [
+        ticked(dimensional, 'خراش روی روکش', 'issue'),
+        ticked(visual),
+      ]),
+    );
+
+    expect(executionRepository.all().map((record) => record.result())).toEqual([
+      'issue',
+      'ok',
     ]);
   });
 
@@ -226,7 +247,7 @@ describe('RecordQcExecutionsHandler', () => {
 
     const { results } = await sut.execute(
       submission(extruder.id, [
-        { activityId: unknown, notes: undefined },
+        { activityId: unknown, notes: undefined, result: 'ok' },
         ticked(dimensional),
       ]),
     );
@@ -246,7 +267,7 @@ describe('RecordQcExecutionsHandler', () => {
     await expect(
       sut.execute(
         submission(extruder.id, [
-          { activityId: Identity.new(), notes: undefined },
+          { activityId: Identity.new(), notes: undefined, result: 'ok' },
           ticked(dimensional),
         ]),
       ),
@@ -278,6 +299,27 @@ describe('RecordQcExecutionsHandler', () => {
       expect(again).toEqual(first);
       expect(executionRepository.all()).toHaveLength(2);
       expect(executionRepository.savedEvents).toEqual([]);
+    });
+
+    it('reports the records already made whatever results it carries now', async () => {
+      const { sut, extruder, dimensional, executionRepository } = makeSut();
+      const submissionId = Identity.new();
+      const first = await sut.execute(
+        submission(extruder.id, [ticked(dimensional)], submissionId),
+      );
+
+      const again = await sut.execute(
+        submission(
+          extruder.id,
+          [ticked(dimensional, 'خراش', 'issue')],
+          submissionId,
+        ),
+      );
+
+      expect(again).toEqual(first);
+      expect(
+        executionRepository.all().map((record) => record.result()),
+      ).toEqual(['ok']);
     });
 
     it('records only what the first sending refused', async () => {
@@ -410,7 +452,7 @@ describe('RecordQcExecutionsHandler', () => {
         dimensional,
         NOW,
         { id: inspectorId, name: 'نیکروش' },
-        { trackingNumber: TR_100, notes: null, submissionId },
+        { trackingNumber: TR_100, result: 'ok', notes: null, submissionId },
       );
       raced.racedBy(() => theOtherSendingsRecord);
 
@@ -442,6 +484,7 @@ describe('RecordQcExecutionsHandler', () => {
         { id: inspectorId, name: 'نیکروش' },
         {
           trackingNumber: QcTrackingNumber.fromString('TR-200'),
+          result: 'ok',
           notes: null,
           submissionId,
         },

@@ -1,5 +1,7 @@
 import { DomainEvent } from '@framework/domain';
 
+import { QcResult } from '../value/qc-result';
+
 export class QcExecutionRecorded implements DomainEvent {
   constructor(
     public readonly executionId: string,
@@ -12,6 +14,7 @@ export class QcExecutionRecorded implements DomainEvent {
     public readonly performedAt: Date,
     public readonly performedByName: string,
     public readonly trackingNumber: string,
+    public readonly result: QcResult,
     public readonly notes: string | null,
   ) {}
 }

@@ -1,0 +1,62 @@
+/* The name, the three-way choice, and an issue's notes, one under another. */
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+/*
+ * The three share one row at any width: each takes a third, and its words wrap before it grows. The
+ * chosen one's check sits above its words, not beside them: Material's own indicator takes the width
+ * a third of a phone's card can't spare, and broke the words letter by letter.
+ */
+.choice__toggles {
+  inline-size: 100%;
+}
+
+.choice__toggle {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+/* The page's focus ring lies outside the control, where the group clips it: here it is drawn inside,
+   following the group's round ends. */
+.choice__toggle:has(:focus-visible) {
+  outline: var(--cablan-space-1) solid var(--mat-sys-primary);
+  outline-offset: calc(-1 * var(--cablan-space-1));
+}
+
+.choice__toggle:first-of-type {
+  border-start-start-radius: var(--mat-sys-corner-full);
+  border-end-start-radius: var(--mat-sys-corner-full);
+}
+
+.choice__toggle:last-of-type {
+  border-start-end-radius: var(--mat-sys-corner-full);
+  border-end-end-radius: var(--mat-sys-corner-full);
+}
+
+.choice__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-block: var(--cablan-space-1);
+  white-space: normal;
+  font: var(--cablan-meta);
+}
+
+/* Its room is kept in all three, so choosing moves nothing. */
+.choice__check {
+  visibility: hidden;
+}
+
+.choice__check--chosen {
+  visibility: visible;
+}
+
+.choice__notes {
+  inline-size: 100%;
+  font-weight: var(--cablan-weight-medium);
+}

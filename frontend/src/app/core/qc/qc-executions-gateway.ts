@@ -14,6 +14,7 @@ import {
   QcExecutionControllerHistory200ExecutionsItem,
   QcExecutionControllerHistoryParams,
 } from '../../api/model';
+import { QcResult } from './qc-result';
 
 /** One QC record, names current (a correction shows at once), newest first. */
 export interface AppQcExecution {
@@ -27,6 +28,7 @@ export interface AppQcExecution {
   /** ISO instant. */
   readonly performedAt: string;
   readonly trackingNumber: string;
+  readonly result: QcResult;
   readonly notes: string | null;
   /** The previous record of the same activity on the same equipment, over every record. */
   readonly previousPerformedAt: string | null;
@@ -175,6 +177,7 @@ const toAppQcExecution = (item: QcExecutionControllerHistory200ExecutionsItem): 
   performedByName: item.performedByName ?? '',
   performedAt: item.performedAt ?? '',
   trackingNumber: item.trackingNumber ?? '',
+  result: item.result ?? 'ok',
   notes: item.notes ?? null,
   previousPerformedAt: item.previousPerformedAt ?? null,
   intervalMinutes: item.intervalMinutes ?? null,
