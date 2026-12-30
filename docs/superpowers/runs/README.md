@@ -6,6 +6,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-30 | [qc-dashboard-reported-issues](2026-12-30-qc-dashboard-reported-issues.md) | [spec](../specs/2026-12-30-qc-dashboard-reported-issues-design.md) | landed | 1h 25m | 1h 21m | 103k | 17.5M | 1 | 0 | 0 |
 | 2026-12-30 | [qc-record-result-ok-or-issue](2026-12-30-qc-record-result-ok-or-issue.md) | [spec](../specs/2026-12-30-qc-record-result-ok-or-issue-design.md) | landed | 2h 35m | 2h 41m | 218k | 34.6M | 1 | 0 | 3 |
 | 2026-12-29 | [rename-inspection-roles](2026-12-29-rename-inspection-roles.md) | [spec](../specs/2026-12-29-rename-inspection-roles-design.md) | landed | 39m | 40m | 40k | 5.2M | 1 | 0 | 0 |
 | 2026-12-29 | [audit-log-shifts](2026-12-29-audit-log-shifts.md) | [spec](../specs/2026-12-29-audit-log-shifts-design.md) | landed | 2h 14m | 2h 51m | 165k | 22.4M | 2 | 0 | 1 |
