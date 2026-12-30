@@ -270,3 +270,31 @@ describe('fieldValue', () => {
     );
   });
 });
+
+describe("a shift program's entry", () => {
+  it.each([
+    ['name', 'نام'],
+    ['kind', 'نوع برنامه'],
+    ['startsAt', 'شروع'],
+    ['cycleDays', 'تعداد روزهای دوره'],
+    ['day:1', 'روز ۱'],
+    ['day:12', 'روز ۱۲'],
+    ['shifts', 'شیفت ها'],
+    ['day', 'روز'],
+  ])("names its '%s' line", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
+  });
+
+  it.each([
+    ['startsAt', '1405/10/14 06:00', '۱۴۰۵/۱۰/۱۴ ۰۶:۰۰'],
+    ['cycleDays', '7', '۷'],
+    ['day', '1405/10/16', '۱۴۰۵/۱۰/۱۶'],
+    ['day:1', 'صبح 06:00 تا 18:00، شب 18:00 تا 06:00', 'صبح ۰۶:۰۰ تا ۱۸:۰۰، شب ۱۸:۰۰ تا ۰۶:۰۰'],
+    // A shift's own name keeps the digits it was given.
+    ['shifts', 'شیفت 2 06:00 تا 12:00', 'شیفت 2 ۰۶:۰۰ تا ۱۲:۰۰'],
+    ['kind', 'یک باره', 'یک باره'],
+    ['day:2', '', '—'],
+  ])("shows the times and numbers of its '%s' in Persian digits", (field, value, shown) => {
+    expect(fieldValue(field, value)).toBe(shown);
+  });
+});

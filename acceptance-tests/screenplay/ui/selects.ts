@@ -19,7 +19,7 @@ export const SelectsPage = {
     ).describedAs(`«${label}» select`),
 
   /** An option of whichever select is open: its list is drawn outside the dialog or section. */
-  option: (text: string) =>
+  option: (text: string | RegExp) =>
     PageElement.located(
       By.role('option', { name: text, exact: true }),
     ).describedAs(`option «${text}»`),

@@ -243,5 +243,11 @@ export const routes: Routes = [
     title: 'رویداد های سیستم · کابلان',
     load: () => import('./features/audit-log/audit-log-page').then((m) => m.AuditLogPage),
   }),
+  guardedRoute({
+    path: 'shift-programs',
+    title: 'برنامه شیفت · کابلان',
+    load: () =>
+      import('./features/shift-programs/shift-programs-page').then((m) => m.ShiftProgramsPage),
+  }),
   notFoundRoute(),
 ];

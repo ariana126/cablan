@@ -100,6 +100,10 @@ import { ProformaLinkRemovedAuditHandler } from './finance/proforma-link-removed
 import { ProformaLinkedAuditHandler } from './finance/proforma-linked.handler';
 import { ProformaMoneyFreedAuditHandler } from './finance/proforma-money-freed.handler';
 import { ReleaseUndoneAuditHandler } from './finance/release-undone.handler';
+import { ShiftDayCorrectedAuditHandler } from './shift-scheduling/shift-day-corrected.handler';
+import { ShiftProgramCancelledAuditHandler } from './shift-scheduling/shift-program-cancelled.handler';
+import { ShiftProgramDefinedAuditHandler } from './shift-scheduling/shift-program-defined.handler';
+import { ShiftProgramEditedAuditHandler } from './shift-scheduling/shift-program-edited.handler';
 
 export const EventHandlers = [
   // identity
@@ -220,4 +224,9 @@ export const EventHandlers = [
   ProformaLinkRemovedAuditHandler,
   ProformaMoneyFreedAuditHandler,
   ReleaseUndoneAuditHandler,
+  // shift-scheduling
+  ShiftProgramDefinedAuditHandler,
+  ShiftProgramEditedAuditHandler,
+  ShiftProgramCancelledAuditHandler,
+  ShiftDayCorrectedAuditHandler,
 ];

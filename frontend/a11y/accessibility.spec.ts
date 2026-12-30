@@ -51,6 +51,9 @@ const authenticatedRoutes: string[] = [
   '/boms',
   '/boms/dashboard',
   '/audit-log',
+  // Shift programs: one in each status, and a week with a corrected day, a gap, the running shift
+  // and a date cut in two.
+  '/shift-programs',
   '/equipment',
   '/maintenance-activities',
   '/pm-plans',
@@ -2248,6 +2251,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
   await stubMaintenance(page);
   await stubPmDashboard(page);
   await stubQc(page);
+  await stubShifts(page);
   // Unstubbed, it reaches whatever backend the dev server proxies to and comes back 401 for the
   // fake token — which ends the session, and the page under audit becomes the login page.
   await page.route('**/api/audit-log/filter-options', (route) =>
@@ -5099,6 +5103,167 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/** `/shift-programs`, whichever week is asked for: a corrected day with a closed gap, the running
+ * shift's day, and a date cut in two. */
+async function stubShifts(page: Page): Promise<void> {
+  const morning = { name: 'صبح', from: '06:00', to: '18:00' };
+  const night = { name: 'شب', from: '18:00', to: '06:00' };
+  const running = {
+    ...night,
+    startsAt: '2027-01-06T14:30:00.000Z',
+    endsAt: '2027-01-07T02:30:00.000Z',
+  };
+  const program = {
+    name: 'برنامه هفتگی',
+    kind: 'repeating',
+    startsAt: '2027-01-02T02:30:00.000Z',
+    cycleDays: 1,
+    days: [{ shifts: [morning, night] }],
+  };
+  await page.route('**/api/shift-programs', (route) =>
+    route.fulfill({
+      json: [
+        { ...program, id: 'sp-1', status: 'ended' },
+        { ...program, id: 'sp-2', status: 'running' },
+        {
+          ...program,
+          id: 'sp-3',
+          name: 'برنامه تعمیرات سالانه',
+          kind: 'one_time',
+          startsAt: running.endsAt,
+          status: 'not_started',
+          days: [{ shifts: [morning, { ...night, name: 'شیفت اضافه کاری' }] }],
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/shift-calendar/current', (route) =>
+    route.fulfill({ json: { date: '1405/10/16', ...running } }),
+  );
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/days',
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            date: '1405/10/15',
+            startsAt: '2027-01-05T02:30:00.000Z',
+            endsAt: '2027-01-06T02:30:00.000Z',
+            programName: 'برنامه هفتگی',
+            corrected: true,
+            segments: [
+              {
+                ...morning,
+                startsAt: '2027-01-05T02:30:00.000Z',
+                endsAt: '2027-01-05T14:30:00.000Z',
+                closedGap: false,
+              },
+              {
+                name: 'تعطیل',
+                from: '18:00',
+                to: '06:00',
+                startsAt: '2027-01-05T14:30:00.000Z',
+                endsAt: '2027-01-06T02:30:00.000Z',
+                closedGap: true,
+              },
+            ],
+          },
+          {
+            date: '1405/10/16',
+            startsAt: '2027-01-06T02:30:00.000Z',
+            endsAt: '2027-01-07T02:30:00.000Z',
+            programName: 'برنامه هفتگی',
+            corrected: false,
+            segments: [
+              {
+                ...morning,
+                startsAt: '2027-01-06T02:30:00.000Z',
+                endsAt: '2027-01-06T14:30:00.000Z',
+                closedGap: false,
+              },
+              { ...running, closedGap: false },
+            ],
+          },
+          // Two shift days on one date: a program that starts at 14:00 cut the first short.
+          {
+            date: '1405/10/17',
+            startsAt: '2027-01-07T02:30:00.000Z',
+            endsAt: '2027-01-07T10:30:00.000Z',
+            programName: 'برنامه هفتگی',
+            corrected: false,
+            segments: [
+              {
+                name: 'صبح',
+                from: '06:00',
+                to: '14:00',
+                startsAt: '2027-01-07T02:30:00.000Z',
+                endsAt: '2027-01-07T10:30:00.000Z',
+                closedGap: false,
+              },
+            ],
+          },
+          {
+            date: '1405/10/17',
+            startsAt: '2027-01-07T10:30:00.000Z',
+            endsAt: '2027-01-08T10:30:00.000Z',
+            programName: 'برنامه تعمیرات سالانه',
+            corrected: true,
+            segments: [
+              {
+                name: 'شیفت اضافه کاری',
+                from: '14:00',
+                to: '14:00',
+                startsAt: '2027-01-07T10:30:00.000Z',
+                endsAt: '2027-01-08T10:30:00.000Z',
+                closedGap: false,
+              },
+            ],
+          },
+        ],
+      }),
+  );
+}
+
+/** The program dialog on an edit, a named shift among its rows, refused for what a row lacks. */
+async function openRefusedShiftProgram(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'ویرایش برنامه تعمیرات سالانه', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'ویرایش برنامه شیفت' });
+  await dialog.getByRole('button', { name: 'افزودن شیفت', exact: true }).click();
+  await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+  await expect(dialog.getByText('نام شیفت را انتخاب کنید.')).toBeVisible();
+}
+
+async function openShiftDayCorrection(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'اصلاح شیفت‌های این روز ۱۴۰۵/۱۰/۱۵' }).click();
+  await expect(page.getByRole('dialog', { name: 'اصلاح شیفت‌های روز' })).toBeVisible();
+}
+
+async function openShiftProgramCancellation(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'لغو برنامه تعمیرات سالانه', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'لغو برنامه', exact: true })).toBeVisible();
+}
+
+/** The API's refusal of a program, in the dialog's alert. */
+async function openShiftProgramRefusedByTheApi(page: Page): Promise<void> {
+  await refuse(page, '**/api/shift-programs/sp-3', {
+    type: `${PROBLEMS}/shifts-overlap`,
+    dayIndex: 1,
+    first: 'صبح',
+    second: 'شیفت اضافه کاری',
+  });
+  await page.getByRole('button', { name: 'ویرایش برنامه تعمیرات سالانه', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'ویرایش برنامه شیفت' });
+  await dialog.getByRole('button', { name: 'ثبت', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toBeFocused();
+}
+
+/** The first program: a date and time for its start, since no shift is running. */
+async function openFirstShiftProgram(page: Page): Promise<void> {
+  await page.route('**/api/shift-calendar/current', (route) => route.fulfill({ json: null }));
+  await page.getByRole('button', { name: 'تعریف برنامه جدید', exact: true }).click();
+  await expect(page.getByRole('dialog').getByLabel('ساعت آغاز', { exact: true })).toBeVisible();
+}
+
 /**
  * Thirty equipment due today (or `count`), which make `/pm-schedule/daily` several screens long. Call
  * it after `seedAuthenticatedPage`, so this stub answers: Playwright consults routes newest first.
@@ -7639,6 +7804,35 @@ for (const state of classificationStates) {
         page,
       }) => {
         await auditClassification(page, state, colourScheme);
+        await expectNoSidewaysScroll(page);
+      });
+    });
+  }
+}
+
+for (const colourScheme of colourSchemes) {
+  for (const [state, reach] of [
+    ['a program that lacks fields', openRefusedShiftProgram],
+    ['a program the API refused', openShiftProgramRefusedByTheApi],
+    ['the first program', openFirstShiftProgram],
+    ['a day’s correction', openShiftDayCorrection],
+    ['a cancellation', openShiftProgramCancellation],
+  ] as const) {
+    test(`/shift-programs with ${state} open has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/shift-programs', colourScheme, reach);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: phone, hasTouch: true });
+
+      test(`/shift-programs with ${state} open has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, '/shift-programs', colourScheme, reach);
         await expectNoSidewaysScroll(page);
       });
     });

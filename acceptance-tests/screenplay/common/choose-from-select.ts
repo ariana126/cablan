@@ -5,9 +5,12 @@ import { SelectsPage } from '../ui/selects';
 import { isGone } from './is-gone';
 import { WaitUntil } from './polling';
 
-const OpenAndPick = (select: Answerable<PageElement>, option: string): Task =>
+const OpenAndPick = (
+  select: Answerable<PageElement>,
+  option: string | RegExp,
+): Task =>
   Task.where(
-    d`#actor picks "${option}"`,
+    `#actor picks "${option}"`,
     WaitUntil(select, isPresent()),
     Click.on(select),
     // Present, not visible: a long list scrolls, and `isVisible()` never finds an option outside it.
@@ -16,7 +19,7 @@ const OpenAndPick = (select: Answerable<PageElement>, option: string): Task =>
   );
 
 /**
- * Opens a `mat-select`, picks `option` by its exact text, and waits until the list has closed.
+ * Opens a `mat-select`, picks `option` by its exact text (or by a pattern of it), and waits until the list has closed.
  *
  * The list itself is waited for, since neither of the nearer signs proves it closed: a chosen option
  * may leave the choices at once («افزودن ویژگی»), and `aria-expanded` turns false as the closing
@@ -25,10 +28,10 @@ const OpenAndPick = (select: Answerable<PageElement>, option: string): Task =>
  */
 export const ChooseFromSelect = (
   select: Answerable<PageElement>,
-  option: string,
+  option: string | RegExp,
 ): Task =>
   Task.where(
-    d`#actor chooses "${option}"`,
+    `#actor chooses "${option}"`,
     OpenAndPick(select, option),
     WaitUntil(SelectsPage.openList(), isGone()),
   );

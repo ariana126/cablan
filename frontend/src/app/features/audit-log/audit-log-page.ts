@@ -171,6 +171,9 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   LinkRemoved: 'delete',
   ProformaMoneyFreed: 'update',
   ReleaseUndone: 'update',
+  // A shift program that never ran is gone; a corrected day has other shifts than its program's.
+  Cancelled: 'delete',
+  DayCorrected: 'update',
 };
 
 /**

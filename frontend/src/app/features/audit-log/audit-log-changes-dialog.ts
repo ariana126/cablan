@@ -91,6 +91,8 @@ const ACTED_LABELS: Readonly<Record<AppAuditAction, string>> = {
   LinkRemoved: 'پیوند حذف‌شده',
   ProformaMoneyFreed: 'دریافتی‌ها آزادشده',
   ReleaseUndone: 'آزادسازی برگشته',
+  Cancelled: 'لغوشده',
+  DayCorrected: 'اصلاح‌شده',
 };
 
 export interface AuditLogChangesDialogData {
@@ -240,7 +242,12 @@ export class AuditLogChangesDialog {
   /** Which record the entry concerns (a daily BOM's tracking number), or `null` when it names none. */
   protected readonly subject = computed((): SubjectView | null => {
     const subject = this.changesResource.hasValue() ? this.changesResource.value().subject : null;
-    return subject === null ? null : { label: fieldLabel(subject.field), value: subject.value };
+    return subject === null
+      ? null
+      : {
+          label: fieldLabel(subject.field),
+          value: fieldValue(subject.field, subject.value),
+        };
   });
 
   /** A bulk import's entries read as sentences, one per material, instead of a field table. */

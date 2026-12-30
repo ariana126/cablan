@@ -53,6 +53,7 @@ const PAGE_ICONS: Readonly<Record<string, IconName>> = {
   'finance/cheques': 'cheque',
   'finance/receipt-triage': 'triage',
   'audit-log': 'activity',
+  'shift-programs': 'clock',
   users: 'users',
 };
 

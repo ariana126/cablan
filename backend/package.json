@@ -119,7 +119,8 @@
       "^@manufacturing-instructions/(.*)$": "<rootDir>/modules/manufacturing-instructions/$1",
       "^@boms/(.*)$": "<rootDir>/modules/boms/$1",
       "^@maintenance/(.*)$": "<rootDir>/modules/maintenance/$1",
-      "^@finance/(.*)$": "<rootDir>/modules/finance/$1"
+      "^@finance/(.*)$": "<rootDir>/modules/finance/$1",
+      "^@shift-scheduling/(.*)$": "<rootDir>/modules/shift-scheduling/$1"
     },
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"

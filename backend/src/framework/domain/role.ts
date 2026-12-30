@@ -11,9 +11,9 @@ export enum Role {
   TechnicalManager = 'technical_manager',
   PmInspector = 'pm_inspector',
   // Issue #130: everything Management, the technical manager, both
-  // inspectors and the reporter do, plus reading the audit log — never
-  // managing users, never a System-Admin-only power, never one of the System
-  // Admin's dependency exceptions.
+  // inspectors and the reporter do, plus reading the audit log and setting the
+  // shift programs — never managing users, never a System-Admin-only power,
+  // never one of the System Admin's dependency exceptions.
   FactoryManager = 'factory_manager',
   // Finance (ADR 0012) only: «حسابدار فروش» and «مدیر فروش» reach the
   // finance module and nothing else; the system admin reaches it too.
@@ -58,6 +58,15 @@ export const FINANCE_ROLES: readonly Role[] = [
   Role.SystemAdmin,
   Role.SalesAccountant,
   Role.SalesManager,
+];
+
+/**
+ * Who sees and sets the factory's shift programs («برنامه شیفت»), and corrects
+ * its days.
+ */
+export const SHIFT_PLANNER_ROLES: readonly Role[] = [
+  Role.SystemAdmin,
+  Role.FactoryManager,
 ];
 
 /** Who decides what each customer receipt is for («دریافت پرداخت»): the system admin and the treasurer. */

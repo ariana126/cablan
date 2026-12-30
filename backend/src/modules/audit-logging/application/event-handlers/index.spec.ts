@@ -66,6 +66,10 @@ import { QcActivityRenamedAuditHandler } from './maintenance/qc-activity-renamed
 import { QcActivityUnassignedAuditHandler } from './maintenance/qc-activity-unassigned.handler';
 import { QcExecutionDeletedAuditHandler } from './maintenance/qc-execution-deleted.handler';
 import { QcExecutionRecordedAuditHandler } from './maintenance/qc-execution-recorded.handler';
+import { ShiftDayCorrectedAuditHandler } from './shift-scheduling/shift-day-corrected.handler';
+import { ShiftProgramCancelledAuditHandler } from './shift-scheduling/shift-program-cancelled.handler';
+import { ShiftProgramDefinedAuditHandler } from './shift-scheduling/shift-program-defined.handler';
+import { ShiftProgramEditedAuditHandler } from './shift-scheduling/shift-program-edited.handler';
 
 // A handler missing from `EventHandlers` is never registered with Nest, so its
 // event is silently not audited. Nothing else notices: each handler's own spec
@@ -228,6 +232,17 @@ describe('EventHandlers', () => {
         InvoiceTermsRegisteredAuditHandler,
         InvoiceTermsChangedAuditHandler,
         InvoiceTermsRemovedAuditHandler,
+      ]),
+    );
+  });
+
+  it('subscribes the audit trail to every shift program and day correction event', () => {
+    expect(EventHandlers).toEqual(
+      expect.arrayContaining([
+        ShiftProgramDefinedAuditHandler,
+        ShiftProgramEditedAuditHandler,
+        ShiftProgramCancelledAuditHandler,
+        ShiftDayCorrectedAuditHandler,
       ]),
     );
   });

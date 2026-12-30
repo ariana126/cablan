@@ -134,7 +134,9 @@ import { Icon } from '../icon/icon';
           <mat-timepicker-toggle matIconSuffix [for]="timepicker" [aria-label]="openClockLabel()" />
           <mat-timepicker #timepicker interval="15m" />
         </mat-form-field>
+      }
 
+      @if (withTime() && withNow()) {
         <button
           matButton
           type="button"
@@ -163,6 +165,9 @@ export class JalaliDatetimeField {
    * midnight.
    */
   readonly withTime = input(true);
+
+  /** `false` leaves «اکنون» out where the time must still be ahead when it is sent: now never is. */
+  readonly withNow = input(true);
 
   /**
    * Material's `subscriptSizing` for the date field. `'fixed'` (the default, for forms) reserves a

@@ -1,0 +1,39 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  min-inline-size: 0;
+}
+
+/* The names take the room; the two times share a line on a phone. */
+.shift-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--cablan-space-2);
+  padding-block-end: var(--cablan-space-3);
+  border-block-end: 1px solid var(--mat-sys-outline-variant);
+}
+
+.shift-row__names {
+  display: grid;
+  flex: 4 1 14rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--cablan-space-2);
+  min-inline-size: 0;
+}
+
+.shift-row__time {
+  flex: 1 1 6rem;
+  min-inline-size: 0;
+}
+
+.shift-row__remove {
+  align-self: center;
+}
+
+.shift-rows__empty {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

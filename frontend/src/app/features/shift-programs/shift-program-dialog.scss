@@ -1,0 +1,48 @@
+/* The chosen start wraps: on a phone, one line would cut off the time the program starts at. */
+.chosen-start {
+  display: block;
+  white-space: normal;
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+}
+
+.kind__label {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-table-header);
+}
+
+.kind__choices {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One day of the cycle: a framed group, its number as the title. */
+.cycle-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  min-inline-size: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.cycle-day__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cablan-space-1) var(--cablan-space-3);
+}
+
+.cycle-day__title {
+  font: var(--cablan-card-title);
+}
+
+.cycle-day__date {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}

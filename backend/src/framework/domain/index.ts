@@ -11,6 +11,7 @@ export {
   PRODUCTION_ROLES,
   RECEIPT_TRIAGE_ROLES,
   Role,
+  SHIFT_PLANNER_ROLES,
 } from './role';
 export { ActorContext } from './service/actor-context';
 export { Clock } from './service/clock';

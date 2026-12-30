@@ -60,7 +60,8 @@ says it all.
 A `subject` (`{ field, value }`) is the reference a reader knows the record by, shown beside the lines: a tracking
 number that didn't change is not a change. **Give one wherever the lines alone don't say which record it was.**
 Today that is a daily BOM's review, a PM plan row's interval, an activity's specialty when its name didn't
-change, an equipment's QC assignment, and every finance entry.
+change, an equipment's QC assignment, a corrected shift day, a shift program's edit when its name didn't change,
+and every finance entry.
 
 ## Who did it, and when
 

@@ -25,4 +25,5 @@ export const RECORD_TYPE_LABELS: Readonly<Record<AppRecordType, string>> = {
   // Finance area 4.
   CustomerAccount: 'حساب مشتری',
   SalesInvoice: 'فاکتور فروش',
+  ShiftProgram: 'برنامه شیفت',
 };

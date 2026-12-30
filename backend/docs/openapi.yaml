@@ -16620,6 +16620,944 @@ paths:
         records left
       tags:
         - QC Executions
+  /api/shift-programs:
+    get:
+      operationId: ShiftProgramController_list
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - id
+                    - name
+                    - kind
+                    - startsAt
+                    - cycleDays
+                    - status
+                    - days
+                  properties:
+                    id:
+                      type: string
+                      example: 550e8400-e29b-41d4-a716-446655440000
+                    name:
+                      type: string
+                      example: برنامه هفتگی
+                    kind:
+                      type: string
+                      enum:
+                        - one_time
+                        - repeating
+                      example: repeating
+                    startsAt:
+                      type: string
+                      format: date-time
+                      example: '2027-01-02T02:30:00.000Z'
+                    cycleDays:
+                      type: integer
+                      example: 7
+                    status:
+                      type: string
+                      enum:
+                        - not_started
+                        - running
+                        - ended
+                      example: running
+                      description: >-
+                        A repeating program runs until a later repeating one
+                        starts, also underneath a one-time one
+                    days:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - shifts
+                        properties:
+                          shifts:
+                            type: array
+                            items:
+                              type: object
+                              required:
+                                - name
+                                - from
+                                - to
+                              properties:
+                                name:
+                                  type: string
+                                  example: صبح
+                                  description: >-
+                                    «صبح», «عصر», «شب», «تعطیل», or a custom
+                                    name
+                                from:
+                                  type: string
+                                  example: '06:00'
+                                  description: HH:mm on the Tehran clock
+                                to:
+                                  type: string
+                                  example: '18:00'
+                                  description: HH:mm on the Tehran clock
+                      description: One per cycle day; a closed day has no shifts
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+      security:
+        - bearer: []
+      summary: List every shift program with its status, as defined in order
+      tags:
+        - Shift Programs
+    post:
+      operationId: ShiftProgramController_define
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftProgramDto'
+      responses:
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '400':
+          description: >-
+            `validation-error`, or shifts of a cycle day that overlap or run
+            past its end
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shifts-overlap
+                      title:
+                        type: string
+                        example: Shifts Overlap
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت های "صبح" و "عصر" روز 1 روی هم افتاده اند
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      first:
+                        type: string
+                        example: صبح
+                      second:
+                        type: string
+                        example: عصر
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shift-outside-day
+                      title:
+                        type: string
+                        example: Shift Outside Day
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت "شب" از پایان روز می گذرد
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      shift:
+                        type: string
+                        example: شب
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/shift-program-starts-too-early
+                  title:
+                    type: string
+                    example: Shift Program Starts Too Early
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: برنامه جدید نمی تواند پیش از پایان شیفت در جریان شروع شود
+      security:
+        - bearer: []
+      summary: >-
+        Define a shift program, from the end of the current shift or of a later
+        one
+      tags:
+        - Shift Programs
+  /api/shift-programs/{id}:
+    put:
+      operationId: ShiftProgramController_edit
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            format: uuid
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftProgramDto'
+      responses:
+        '204':
+          description: Shift program edited
+        '400':
+          description: >-
+            `validation-error`, or shifts of a cycle day that overlap or run
+            past its end
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shifts-overlap
+                      title:
+                        type: string
+                        example: Shifts Overlap
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت های "صبح" و "عصر" روز 1 روی هم افتاده اند
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      first:
+                        type: string
+                        example: صبح
+                      second:
+                        type: string
+                        example: عصر
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shift-outside-day
+                      title:
+                        type: string
+                        example: Shift Outside Day
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت "شب" از پایان روز می گذرد
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      shift:
+                        type: string
+                        example: شب
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: >-
+            `shift-program-already-started`, whatever the new start; or
+            `shift-program-starts-too-early`
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/shift-program-already-started
+                      title:
+                        type: string
+                        example: Shift Program Already Started
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: برنامه ای که شروع شده قابل ویرایش یا لغو نیست
+                      programId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/shift-program-starts-too-early
+                      title:
+                        type: string
+                        example: Shift Program Starts Too Early
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          برنامه جدید نمی تواند پیش از پایان شیفت در جریان شروع
+                          شود
+      security:
+        - bearer: []
+      summary: Replace every detail of a program that has not started
+      tags:
+        - Shift Programs
+    delete:
+      operationId: ShiftProgramController_cancel
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            format: uuid
+            type: string
+      responses:
+        '204':
+          description: Shift program cancelled
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/entity-not-found
+                  title:
+                    type: string
+                    example: Entity not found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: >-
+                      Entity not found with id
+                      550e8400-e29b-41d4-a716-446655440000
+                  entityId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/shift-program-already-started
+                  title:
+                    type: string
+                    example: Shift Program Already Started
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: برنامه ای که شروع شده قابل ویرایش یا لغو نیست
+                  programId:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+      security:
+        - bearer: []
+      summary: Cancel a program that has not started
+      tags:
+        - Shift Programs
+  /api/shift-calendar/days:
+    get:
+      operationId: ShiftCalendarController_days
+      parameters:
+        - name: from
+          required: true
+          in: query
+          description: The first Tehran date, Gregorian, years 2000–2100
+          schema:
+            format: date
+            example: '2027-01-02'
+            type: string
+        - name: to
+          required: true
+          in: query
+          description: The last Tehran date, included; at most 62 dates with `from`
+          schema:
+            format: date
+            example: '2027-01-08'
+            type: string
+        - name: withoutProgramId
+          required: false
+          in: query
+          description: >-
+            Reads the calendar as if this program did not exist, which is what
+            its edited start is checked against
+          schema:
+            format: uuid
+            example: 550e8400-e29b-41d4-a716-446655440000
+            type: string
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - date
+                    - startsAt
+                    - endsAt
+                    - programName
+                    - corrected
+                    - segments
+                  properties:
+                    date:
+                      type: string
+                      example: 1405/10/16
+                      description: Jalali, the Tehran date it starts on
+                    startsAt:
+                      type: string
+                      format: date-time
+                      example: '2027-01-06T02:30:00.000Z'
+                    endsAt:
+                      type: string
+                      format: date-time
+                      example: '2027-01-07T02:30:00.000Z'
+                    programName:
+                      type: string
+                      nullable: true
+                      example: برنامه هفتگی
+                      description: null for a corrected day no program covers any more
+                    corrected:
+                      type: boolean
+                      example: false
+                    segments:
+                      type: array
+                      items:
+                        type: object
+                        required:
+                          - name
+                          - from
+                          - to
+                          - startsAt
+                          - endsAt
+                          - closedGap
+                        properties:
+                          name:
+                            type: string
+                            example: صبح
+                            description: «صبح», «عصر», «شب», «تعطیل», or a custom name
+                          from:
+                            type: string
+                            example: '06:00'
+                            description: HH:mm on the Tehran clock
+                          to:
+                            type: string
+                            example: '18:00'
+                            description: HH:mm on the Tehran clock
+                          startsAt:
+                            type: string
+                            format: date-time
+                            example: '2027-01-06T02:30:00.000Z'
+                          endsAt:
+                            type: string
+                            format: date-time
+                            example: '2027-01-06T14:30:00.000Z'
+                          closedGap:
+                            type: boolean
+                            example: false
+                            description: >-
+                              A «تعطیل» the program left as a gap; false for an
+                              explicit one
+                      description: The whole day in order, with no hole and no overlap
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/validation-error
+                  title:
+                    type: string
+                    example: Validation Error
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    example: One or more fields failed validation.
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                          example: email
+                        message:
+                          type: string
+                          example: email must be an email
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+      security:
+        - bearer: []
+      summary: The shift days that start on a range of Tehran dates, in order
+      tags:
+        - Shift Calendar
+  /api/shift-calendar/current:
+    get:
+      operationId: ShiftCalendarController_current
+      parameters: []
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - date
+                  - name
+                  - from
+                  - to
+                  - startsAt
+                  - endsAt
+                properties:
+                  date:
+                    type: string
+                    example: 1405/10/16
+                    description: Jalali, the Tehran date it starts on
+                  name:
+                    type: string
+                    example: صبح
+                    description: «صبح», «عصر», «شب», «تعطیل», or a custom name
+                  from:
+                    type: string
+                    example: '06:00'
+                    description: HH:mm on the Tehran clock
+                  to:
+                    type: string
+                    example: '18:00'
+                    description: HH:mm on the Tehran clock
+                  startsAt:
+                    type: string
+                    format: date-time
+                    example: '2027-01-06T02:30:00.000Z'
+                  endsAt:
+                    type: string
+                    format: date-time
+                    example: '2027-01-06T14:30:00.000Z'
+                nullable: true
+                description: null when no program covers now
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+      security:
+        - bearer: []
+      summary: The shift, or closed stretch, running now
+      tags:
+        - Shift Calendar
+  /api/shift-calendar/days/{date}:
+    put:
+      operationId: ShiftCalendarController_correct
+      parameters:
+        - name: date
+          required: true
+          in: path
+          description: The Tehran date the day starts on, Gregorian
+          schema:
+            format: date
+            example: '2027-01-06'
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectShiftDayDto'
+      responses:
+        '204':
+          description: Shift day corrected
+        '400':
+          description: >-
+            `validation-error`, or shifts that overlap or run past the end of
+            the day
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shifts-overlap
+                      title:
+                        type: string
+                        example: Shifts Overlap
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت های "صبح" و "عصر" روز 1 روی هم افتاده اند
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      first:
+                        type: string
+                        example: صبح
+                      second:
+                        type: string
+                        example: عصر
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/shift-outside-day
+                      title:
+                        type: string
+                        example: Shift Outside Day
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: شیفت "شب" از پایان روز می گذرد
+                      dayIndex:
+                        type: integer
+                        example: 1
+                        description: The cycle day, counted from 1; for a program only
+                      date:
+                        type: string
+                        example: 1405/10/16
+                        description: The Jalali date of the day; for a correction only
+                      shift:
+                        type: string
+                        example: شب
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a shift planner
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: https://my-api-doc.dev/problems/shift-day-not-found
+                  title:
+                    type: string
+                    example: Shift Day Not Found
+                  status:
+                    type: number
+                    example: 404
+                  detail:
+                    type: string
+                    example: برای این تاریخ برنامه شیفتی وجود ندارد
+                  date:
+                    type: string
+                    example: 1405/10/16
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: >-
+                      https://my-api-doc.dev/problems/current-shift-cannot-be-corrected
+                  title:
+                    type: string
+                    example: Current Shift Cannot Be Corrected
+                  status:
+                    type: number
+                    example: 409
+                  detail:
+                    type: string
+                    example: شیفت در جریان تا پایان آن قابل اصلاح نیست
+      security:
+        - bearer: []
+      summary: Replace the shifts of one shift day, past or future
+      tags:
+        - Shift Calendar
   /api/audit-log:
     post:
       operationId: AuditLogController_list
@@ -16675,6 +17613,7 @@ paths:
                             - Proforma
                             - CustomerAccount
                             - SalesInvoice
+                            - ShiftProgram
                           example: StandardBom
                         recordId:
                           type: string
@@ -16730,6 +17669,8 @@ paths:
                             - LinkRemoved
                             - ProformaMoneyFreed
                             - ReleaseUndone
+                            - Cancelled
+                            - DayCorrected
                           example: Edited
                   total:
                     type: number
@@ -16838,6 +17779,7 @@ paths:
                         - Proforma
                         - CustomerAccount
                         - SalesInvoice
+                        - ShiftProgram
                     example:
                       - Bom
                       - StandardBom
@@ -16894,6 +17836,8 @@ paths:
                         - LinkRemoved
                         - ProformaMoneyFreed
                         - ReleaseUndone
+                        - Cancelled
+                        - DayCorrected
                     example:
                       - Registered
                       - Edited
@@ -26508,6 +27452,94 @@ components:
         - equipment
         - inspectors
         - visits
+    ShiftProgramKind:
+      type: string
+      enum:
+        - one_time
+        - repeating
+    ShiftDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: صبح
+          minLength: 1
+          maxLength: 50
+          description: «صبح», «عصر», «شب», «تعطیل», or any custom name
+        from:
+          type: string
+          example: '06:00'
+          description: HH:mm, 00:00–23:59
+        to:
+          type: string
+          example: '18:00'
+          description: HH:mm, 00:00–23:59
+      required:
+        - name
+        - from
+        - to
+    CycleDayDto:
+      type: object
+      properties:
+        shifts:
+          description: In any order; none for a closed day
+          type: array
+          items:
+            $ref: '#/components/schemas/ShiftDto'
+      required:
+        - shifts
+    ShiftProgramDto:
+      type: object
+      properties:
+        name:
+          type: string
+          example: برنامه هفتگی
+          minLength: 1
+          maxLength: 100
+        kind:
+          example: repeating
+          allOf:
+            - $ref: '#/components/schemas/ShiftProgramKind'
+        startsAt:
+          type: string
+          format: date-time
+          example: '2027-01-02T02:30:00.000Z'
+          description: >-
+            On a whole minute. Every day of the program begins at its clock time
+            in Tehran
+        cycleDays:
+          type: integer
+          minimum: 1
+          maximum: 366
+          example: 7
+        days:
+          description: Exactly `cycleDays` items
+          type: array
+          items:
+            $ref: '#/components/schemas/CycleDayDto'
+      required:
+        - name
+        - kind
+        - startsAt
+        - cycleDays
+        - days
+    CorrectShiftDayDto:
+      type: object
+      properties:
+        shifts:
+          description: All the shifts of the day, in any order; none for a closed day
+          type: array
+          items:
+            $ref: '#/components/schemas/ShiftDto'
+        startsAt:
+          type: string
+          format: date-time
+          example: '2027-01-06T02:30:00.000Z'
+          description: >-
+            When the day meant starts, since two can start on one date. Left
+            out, the first of the date
+      required:
+        - shifts
     AuditLogFiltersDto:
       type: object
       properties:
@@ -26544,6 +27576,7 @@ components:
               - Proforma
               - CustomerAccount
               - SalesInvoice
+              - ShiftProgram
           example:
             - Bom
             - StandardBom
@@ -26600,6 +27633,8 @@ components:
               - LinkRemoved
               - ProformaMoneyFreed
               - ReleaseUndone
+              - Cancelled
+              - DayCorrected
           example:
             - Edited
         recordId:

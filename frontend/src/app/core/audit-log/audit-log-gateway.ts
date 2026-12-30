@@ -45,7 +45,9 @@ export type AppRecordType =
   | 'Proforma'
   | 'CustomerAccount'
   /** Finance area 3b: the settlement terms of an invoice without a pro-forma. */
-  | 'SalesInvoice';
+  | 'SalesInvoice'
+  /** A shift program, or the correction of one day's shifts. */
+  | 'ShiftProgram';
 
 /** The kinds of event the audit log records: the three mutations every record type has, a daily
  * BOM's review — approved, rejected, or sent back to pending by an edit — and a bulk material
@@ -110,7 +112,10 @@ export type AppAuditAction =
   | 'LinkedAsAddOn'
   | 'LinkRemoved'
   | 'ProformaMoneyFreed'
-  | 'ReleaseUndone';
+  | 'ReleaseUndone'
+  /** A shift program taken back before it started, and one day's shifts corrected. */
+  | 'Cancelled'
+  | 'DayCorrected';
 
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {

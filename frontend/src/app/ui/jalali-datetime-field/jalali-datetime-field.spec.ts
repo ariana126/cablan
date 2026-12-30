@@ -404,3 +404,32 @@ describe('JalaliDatetimeField holding a day its calendar closes', () => {
     expect(fixture.componentInstance.testForm().invalid()).toBe(false);
   });
 });
+
+@Component({
+  imports: [JalaliDatetimeField],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-jalali-datetime-field
+      [field]="testForm.at"
+      dateLabel="شروع"
+      timeLabel="ساعت آغاز"
+      boundName="آغاز برنامه"
+      [withNow]="false"
+    />
+  `,
+})
+class FutureHostComponent {
+  readonly testForm = form(signal<{ at: Date | null }>({ at: null }));
+}
+
+describe('JalaliDatetimeField for a time that must be ahead', () => {
+  it('keeps the clock and leaves «اکنون» out', async () => {
+    TestBed.configureTestingModule({ providers: [provideJalaliDateAdapter()] });
+    const fixture = TestBed.createComponent(FutureHostComponent);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelectorAll('input')).toHaveLength(2);
+    expect(root.textContent).not.toContain('اکنون');
+  });
+});

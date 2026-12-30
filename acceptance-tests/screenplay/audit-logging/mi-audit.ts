@@ -194,7 +194,8 @@ export const deleteMiForTheAuditLog = async (
 // ---------------------------------------------------------------------------------------------
 // «رویداد «…» توسط … با نوع رکورد «…» در لیست رویدادهای سیستم باشد»
 
-/** The action a label opens with: «ثبت …», «تغییر …» / «ویرایش …», «حذف …». */
+/** The action a label opens with: «ثبت …», «تغییر …» / «ویرایش …», «حذف …», and a shift program's
+ * «لغو …» and «اصلاح شیفت های روز». */
 const actionOf = (label: string): AuditAction => {
   if (label.startsWith('ثبت')) {
     return 'Registered';
@@ -204,6 +205,12 @@ const actionOf = (label: string): AuditAction => {
   }
   if (label.startsWith('تغییر') || label.startsWith('ویرایش')) {
     return 'Edited';
+  }
+  if (label.startsWith('لغو')) {
+    return 'Cancelled';
+  }
+  if (label.startsWith('اصلاح شیفت')) {
+    return 'DayCorrected';
   }
   throw new Error(`No audit action is known for the event label "${label}".`);
 };

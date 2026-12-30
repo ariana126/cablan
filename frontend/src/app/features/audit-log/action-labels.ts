@@ -56,6 +56,8 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   LinkRemoved: 'حذف پیوند پیش‌فاکتور',
   ProformaMoneyFreed: 'آزادسازی دریافتی‌های پیش‌فاکتور',
   ReleaseUndone: 'برگشت آزادسازی پیش‌پرداخت',
+  Cancelled: 'لغو',
+  DayCorrected: 'اصلاح شیفت های روز',
 };
 
 /** The entries whose action reads better named for its record — the System Admin's maintenance
@@ -80,6 +82,11 @@ const RECORD_ACTION_LABELS: Readonly<
     Voided: 'ابطال پیش‌فاکتور',
     Closed: 'مختومه کردن پیش‌فاکتور',
     Reopened: 'بازگشایی پیش‌فاکتور',
+  },
+  ShiftProgram: {
+    Registered: 'ثبت برنامه شیفت',
+    Edited: 'ویرایش برنامه شیفت',
+    Cancelled: 'لغو برنامه شیفت',
   },
 };
 

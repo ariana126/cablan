@@ -73,6 +73,7 @@ const EVERY_PATH = [
   'finance/cheques',
   'finance/receipt-triage',
   'audit-log',
+  'shift-programs',
   'users',
 ];
 
@@ -220,6 +221,7 @@ describe('navigation', () => {
       '-فعالیت‌های QC',
       'مدیریت سیستم',
       '-رویداد های سیستم',
+      '-برنامه شیفت',
       '-کاربران',
     ]);
   });
@@ -669,6 +671,12 @@ describe('navigation', () => {
         );
       });
     }
+
+    it('lets the System Admin and the Factory Manager alone reach the shift programs', () => {
+      expect(
+        new Set(Object.values(Role).filter((role) => canReach('shift-programs', role, FINANCE_ON))),
+      ).toEqual(new Set([Role.system_admin, Role.factory_manager]));
+    });
 
     // The folder route follows its board's rule: as declared in the route table, and as visited.
     it.each(['pm-plans/:equipmentId', 'pm-plans/e1'])(

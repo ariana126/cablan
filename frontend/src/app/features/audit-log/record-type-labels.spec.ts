@@ -31,6 +31,7 @@ describe('RECORD_TYPE_LABELS', () => {
     ['CustomerAccount', 'حساب مشتری'],
     // Finance area 3b.
     ['SalesInvoice', 'فاکتور فروش'],
+    ['ShiftProgram', 'برنامه شیفت'],
   ] as const)("names the '%s' record type in Persian", (recordType, label) => {
     expect(RECORD_TYPE_LABELS[recordType]).toBe(label);
   });

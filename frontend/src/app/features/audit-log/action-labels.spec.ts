@@ -45,6 +45,8 @@ describe('ACTION_LABELS', () => {
     ['CreditSpent', 'خرج اعتبار'],
     ['CreditSpendUndone', 'برگشت خرج اعتبار'],
     ['ReceiptAllocatedToSales', 'تخصیص دریافت به فروش'],
+    ['Cancelled', 'لغو'],
+    ['DayCorrected', 'اصلاح شیفت های روز'],
     ['ReceiptSetAside', 'کنار گذاشتن دریافت'],
     ['ReceiptBroughtBack', 'بازگرداندن به فرآیند فروش'],
     ['OpeningCreditSet', 'ثبت اعتبار اولیه'],
@@ -88,6 +90,10 @@ describe('actionLabel', () => {
     ['Proforma', 'Voided', 'ابطال پیش‌فاکتور'],
     ['Proforma', 'Closed', 'مختومه کردن پیش‌فاکتور'],
     ['Proforma', 'Reopened', 'بازگشایی پیش‌فاکتور'],
+    ['ShiftProgram', 'Registered', 'ثبت برنامه شیفت'],
+    ['ShiftProgram', 'Edited', 'ویرایش برنامه شیفت'],
+    ['ShiftProgram', 'Cancelled', 'لغو برنامه شیفت'],
+    ['ShiftProgram', 'DayCorrected', 'اصلاح شیفت های روز'],
   ] as const)("names a '%s' '%s' entry by what it did to it", (recordType, action, label) => {
     expect(actionLabel(recordType, action)).toBe(label);
   });

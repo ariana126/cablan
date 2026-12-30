@@ -395,6 +395,19 @@ export const PROBLEM = {
   chequeAlreadyAwaiting: 'https://my-api-doc.dev/problems/cheque-already-awaiting',
   /** The opening credit set below what is already spent. */
   creditBalanceNegative: 'https://my-api-doc.dev/problems/credit-balance-negative',
+  /** Shift programs: a start before the current shift ends, or at no shift's end. */
+  shiftProgramStartsTooEarly: 'https://my-api-doc.dev/problems/shift-program-starts-too-early',
+  /** Two shifts of one day overlap (`first`, `second`; `dayIndex` from 1, or `date`). */
+  shiftsOverlap: 'https://my-api-doc.dev/problems/shifts-overlap',
+  /** A shift runs past its day's end (`shift`; `dayIndex` from 1, or `date`). */
+  shiftOutsideDay: 'https://my-api-doc.dev/problems/shift-outside-day',
+  /** An edit or a cancellation of a program that has started. */
+  shiftProgramAlreadyStarted: 'https://my-api-doc.dev/problems/shift-program-already-started',
+  /** A day's correction that changes the shift running now. */
+  currentShiftCannotBeCorrected:
+    'https://my-api-doc.dev/problems/current-shift-cannot-be-corrected',
+  /** A correction of a day no program covers (`date`). */
+  shiftDayNotFound: 'https://my-api-doc.dev/problems/shift-day-not-found',
 } as const;
 
 /** One entry of a validation error's `errors` array. `field` matches the DTO property name. */
@@ -459,6 +472,13 @@ export interface ProblemDetails {
   readonly missing?: readonly MissingStandardWeightProblem[];
   /** `standard-weight-required` only — weights naming a standard BOM not of the MI. */
   readonly unknownStandardBomIds?: readonly string[];
+  /** `shifts-overlap`, `shift-outside-day` — the cycle day, from 1, or a corrected day's Jalali
+   * date; and the shifts by name. */
+  readonly dayIndex?: number;
+  readonly date?: string;
+  readonly first?: string;
+  readonly second?: string;
+  readonly shift?: string;
 }
 
 /** One entry of `standard-weight-required`'s `missing` (a standard BOM named by when it was

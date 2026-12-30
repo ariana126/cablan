@@ -37,6 +37,7 @@ trap goes there, and this table changes only with a new area.
 | maintenance-management | by the voice; plain «… انجام … را ثبت می کند» and the whole maintenance history API | [notes](screenplay/maintenance-management/CLAUDE.md) |
 | planning | by the voice | [notes](screenplay/planning/CLAUDE.md) |
 | quality-control | API for nearly everything; UI only where the sentence is about the screen | [notes](screenplay/quality-control/CLAUDE.md) |
+| shift-scheduling | by the voice; «شیفت های روز …» and the attempts of other roles API | [notes](screenplay/shift-scheduling/CLAUDE.md) |
 
 "By the voice" is the rule of the next section.
 

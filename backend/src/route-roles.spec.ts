@@ -34,6 +34,9 @@ import { ProductFamilyController } from '@products/infrastructure/http/controlle
 import { ProductFolderController } from '@products/infrastructure/http/controllers/product-folder/product-folder.controller';
 import { TemporaryProductController } from '@products/infrastructure/http/controllers/temporary-product/temporary-product.controller';
 import { TemporaryProductRegistrationController } from '@products/infrastructure/http/controllers/temporary-product-registration/temporary-product-registration.controller';
+import { Controllers as ShiftSchedulingControllers } from '@shift-scheduling/infrastructure/http/controllers';
+import { ShiftCalendarController } from '@shift-scheduling/infrastructure/http/controllers/shift-calendar/shift-calendar.controller';
+import { ShiftProgramController } from '@shift-scheduling/infrastructure/http/controllers/shift-program/shift-program.controller';
 
 type ControllerClass = abstract new (...args: never[]) => unknown;
 
@@ -88,6 +91,7 @@ const OUTSIDE_MAINTENANCE = [
   ...ManufacturingInstructionsControllers,
   ...BomsControllers,
   ...AuditLoggingControllers,
+  ...ShiftSchedulingControllers,
 ] as ControllerClass[];
 
 // Production QC (issue #119) lives in `maintenance` beside the equipment it
@@ -311,7 +315,7 @@ describe('route roles', () => {
   // Issue #130: the factory manager does everything Management, the
   // technical manager, both inspectors and the reporter do, and reads the
   // audit log — never a System-Admin-only power, never the users.
-  it('opens to the factory manager every route another non-admin role reaches, the audit log’s reads and the product classification — nothing else', () => {
+  it('opens to the factory manager every route another non-admin role reaches, the audit log’s reads, the product classification and the shift programs — nothing else', () => {
     const everyRoute = guardedRoutes([
       ...OUTSIDE_MAINTENANCE,
       ...(MaintenanceControllers as ControllerClass[]),
@@ -334,6 +338,10 @@ describe('route roles', () => {
       ),
     );
 
+    const shiftRoutes = new Set(
+      guardedRoutes(ShiftSchedulingControllers).map((route) => route.name),
+    );
+
     const reachedByFactoryManager = everyRoute
       .filter((route) => (route.roles ?? []).includes(Role.FactoryManager))
       .map((route) => route.name);
@@ -342,7 +350,8 @@ describe('route roles', () => {
         (route) =>
           (route.roles ?? []).some((role) => otherNonAdminRoles.has(role)) ||
           auditLogReads.includes(route.name) ||
-          classificationRoutes.has(route.name),
+          classificationRoutes.has(route.name) ||
+          shiftRoutes.has(route.name),
       )
       .map((route) => route.name);
 
@@ -418,6 +427,25 @@ describe('route roles', () => {
       `${BomController.name}.approve`,
       `${BomController.name}.reject`,
     ]);
+  });
+
+  it('opens the shift programs and the shift calendar to the system admin and the factory manager alone', () => {
+    const routes = guardedRoutes(ShiftSchedulingControllers);
+
+    expect(
+      Object.fromEntries(routes.map((route) => [route.name, route.roles])),
+    ).toEqual(
+      Object.fromEntries(
+        [
+          ...['list', 'define', 'edit', 'cancel'].map(
+            (method) => `${ShiftProgramController.name}.${method}`,
+          ),
+          ...['days', 'current', 'correct'].map(
+            (method) => `${ShiftCalendarController.name}.${method}`,
+          ),
+        ].map((name) => [name, [Role.SystemAdmin, Role.FactoryManager]]),
+      ),
+    );
   });
 
   // ADR 0012: finance is the system admin's and the two sales roles', who

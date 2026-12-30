@@ -5,6 +5,7 @@ import { MaintenanceExceptionMapper } from '@maintenance/infrastructure/http/exc
 import { ManufacturingInstructionsExceptionMapper } from '@manufacturing-instructions/infrastructure/http/exception.mapper';
 import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
 import { ProductsExceptionMapper } from '@products/infrastructure/http/exception.mapper';
+import { ShiftSchedulingExceptionMapper } from '@shift-scheduling/infrastructure/http/exception.mapper';
 import { Response } from 'express';
 
 import { FrameworkExceptionMapper } from './exception.mapper';
@@ -23,6 +24,7 @@ const ExceptionMappers: ExceptionMapper[] = [
   new BomsExceptionMapper(),
   new MaintenanceExceptionMapper(),
   new FinanceExceptionMapper(),
+  new ShiftSchedulingExceptionMapper(),
 ];
 
 @Catch()

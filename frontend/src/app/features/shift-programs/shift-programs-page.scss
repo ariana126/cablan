@@ -1,0 +1,158 @@
+.page {
+  min-inline-size: 0;
+}
+
+table {
+  inline-size: 100%;
+}
+
+tr[mat-row]:hover {
+  background-color: var(--mat-sys-surface-container-low);
+}
+
+.current-shift {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background-color: var(--mat-sys-surface-container-lowest);
+}
+
+.current-shift__title {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-table-header);
+}
+
+/* One line tall while it is read, so nothing below it moves. */
+.current-shift__value {
+  min-block-size: 1lh;
+  margin: 0;
+  font: var(--cablan-section-title);
+  font-variant-numeric: tabular-nums;
+}
+
+.program-name {
+  font-weight: var(--cablan-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+/* The same 24px pill as `app-status-badge`, which a phone's card would stretch without its size. */
+.program-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cablan-space-1);
+  inline-size: fit-content;
+  block-size: 1.5rem;
+  padding-inline: var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-full);
+  background-color: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+  font-weight: var(--cablan-weight-semibold);
+  white-space: nowrap;
+}
+
+.program-status--running {
+  background-color: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+}
+
+.program-status--ahead {
+  background-color: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+.go-to {
+  inline-size: 13rem;
+  max-inline-size: 100%;
+}
+
+.week {
+  margin: 0;
+  padding: var(--cablan-space-3) var(--cablan-space-4) var(--cablan-space-0);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--cablan-space-3);
+  padding: var(--cablan-space-4);
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-3);
+  min-inline-size: 0;
+  padding: var(--cablan-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.day__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cablan-space-1) var(--cablan-space-2);
+}
+
+.day__title {
+  font: var(--cablan-card-title);
+}
+
+.day__corrected {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--cablan-meta);
+}
+
+.day__segments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cablan-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The button sits at the foot, so the cards of one row line up. */
+.day__correct {
+  align-self: flex-start;
+  margin-block-start: auto;
+}
+
+.segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--cablan-space-1) var(--cablan-space-2);
+  padding: var(--cablan-space-1) var(--cablan-space-2);
+  border-radius: var(--mat-sys-corner-small);
+  font: var(--cablan-data);
+}
+
+.segment--closed {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.segment--running {
+  background-color: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.segment__name {
+  font-weight: var(--cablan-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.segment__hours {
+  font-variant-numeric: tabular-nums;
+}
+
+.segment__now {
+  margin-inline-start: auto;
+  font: var(--cablan-meta);
+}

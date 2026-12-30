@@ -37,7 +37,9 @@ export type AuditRecordType =
   | 'PmPlanItem'
   | 'MaintenanceExecution'
   /** Finance area 1: a pro-forma's status moves, keyed by its Nosa reference; System Admin only. */
-  | 'Proforma';
+  | 'Proforma'
+  /** A shift program, and the correction of a day's shifts. */
+  | 'ShiftProgram';
 
 export type AuditAction =
   | 'Registered'
@@ -59,7 +61,10 @@ export type AuditAction =
    * and `ReturnedToPending`). */
   | 'Voided'
   | 'Closed'
-  | 'Reopened';
+  | 'Reopened'
+  /** A shift program cancelled before it started, and a day's shifts corrected. */
+  | 'Cancelled'
+  | 'DayCorrected';
 
 export interface AuditLogEntry {
   id: string;
@@ -239,6 +244,7 @@ export const EnsureAuditLogWasNotDisplayed = (): Task =>
 const RECORD_TYPE_BY_LABEL: Record<string, AuditRecordType> = {
   'روش تولید (MI)': 'ManufacturingInstruction',
   پیش‌فاکتور: 'Proforma',
+  'برنامه شیفت': 'ShiftProgram',
 };
 
 export const auditRecordTypeFor = (label: string): AuditRecordType => {

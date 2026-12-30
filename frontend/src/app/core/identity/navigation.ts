@@ -62,6 +62,8 @@ const ADMINS = [Role.system_admin] as const;
 const PRODUCT_CLASSIFIERS = [Role.system_admin, Role.factory_manager] as const;
 /** Who reads the audit log — the System Admin, and the Factory Manager since issue #130. */
 const AUDITORS = [Role.system_admin, Role.factory_manager] as const;
+/** Who reads and changes the factory's shifts — the API's `SHIFT_PLANNER_ROLES`. */
+const SHIFT_PLANNERS = [Role.system_admin, Role.factory_manager] as const;
 /** Who keeps the equipment, the activity catalog and the PM plans — the API's
  * `MAINTENANCE_PLANNER_ROLES`. */
 const TECHNICAL_MANAGERS = [
@@ -205,6 +207,7 @@ const MASTER_DATA = category('master-data', 'اطلاعات پایه', [
 /** «مدیریت سیستم» — always last in the menu (issue #78). */
 const SYSTEM_ADMINISTRATION = category('system-administration', 'مدیریت سیستم', [
   page('audit-log', 'رویداد های سیستم', AUDITORS),
+  page('shift-programs', 'برنامه شیفت', SHIFT_PLANNERS),
   page('users', 'کاربران', ADMINS),
 ]);
 

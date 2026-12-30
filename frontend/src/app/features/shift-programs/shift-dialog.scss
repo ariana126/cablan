@@ -1,0 +1,11 @@
+/* Rows of four fields need more room than a 32rem form: opened with `panelClass: 'dialog--wide'`. */
+:host {
+  display: block;
+  inline-size: 48rem;
+  max-inline-size: 100%;
+}
+
+/* The last thing in the body is a button or a frame, which would touch the footer. */
+.shift-dialog__body {
+  padding-block-end: var(--cablan-space-4);
+}

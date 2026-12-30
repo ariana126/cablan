@@ -48,6 +48,9 @@ export enum AuditRecordType {
   // A sales invoice's own settlement terms (finance, area 3b); `recordId` is
   // the sales data's reference. System Admin only.
   SalesInvoice = 'SalesInvoice',
+  // The factory's shift programs («برنامه شیفت»). The correction of a single
+  // day goes under it too; `recordId` is then the correction's id.
+  ShiftProgram = 'ShiftProgram',
 }
 
 export enum AuditAction {
@@ -143,6 +146,11 @@ export enum AuditAction {
   LinkRemoved = 'LinkRemoved',
   ProformaMoneyFreed = 'ProformaMoneyFreed',
   ReleaseUndone = 'ReleaseUndone',
+  // A shift program called off before it started. Its lines read like a
+  // deletion's.
+  Cancelled = 'Cancelled',
+  // The shifts of one shift day replaced.
+  DayCorrected = 'DayCorrected',
 }
 
 // A single field-level line — the shape every `*Edited`/`*Renamed` domain

@@ -132,13 +132,14 @@ A modular monolith (ADR 0003, module structure ADR 0009). Every module is the sa
 | `maintenance` | equipment, PM plans and executions; production QC |
 | `audit-logging` | the audit trail: a read-side projector with no aggregate |
 | `finance` | the sales side of the cash plan (ADR 0012), read live from Nosa, behind a startup toggle |
+| `shift-scheduling` | the factory's shift programs, day corrections, and the calendar worked out from them |
 
 How they meet:
 
 - **Dependencies point one way: `boms` → `manufacturing-instructions` → `products`.** Each arrow is a
   `QueryBus` query dispatched from one named file. No module calls another's repository.
-- **`maintenance` and `finance` stand alone**: they import no feature module, and only `audit-logging` imports
-  their events.
+- **`maintenance`, `finance` and `shift-scheduling` stand alone**: they import no feature module, and only
+  `audit-logging` imports their events.
 - **Data crosses as a snapshot, not a reference** (ADR 0004): an aggregate copies the names it needs when it
   is written, so a later rename doesn't rewrite history, and there are no cross-module foreign keys. A
   correction that must reach the copies goes through a `CorrectionPropagator`.
@@ -230,7 +231,7 @@ each with its reason.
   role, and a deleted user until the token expires. Only identity's `me` and `GET /features` do that, on
   purpose. `src/route-roles.spec.ts` pins who reaches what.
 - `src/framework/domain/role.ts` says what each role is for and has the lists to name (`PRODUCTION_ROLES`,
-  `PRODUCTION_OVERSIGHT_ROLES`, `FINANCE_ROLES`, `RECEIPT_TRIAGE_ROLES`).
+  `PRODUCTION_OVERSIGHT_ROLES`, `FINANCE_ROLES`, `RECEIPT_TRIAGE_ROLES`, `SHIFT_PLANNER_ROLES`).
 - **A System Admin exception compares with `Role.SystemAdmin` itself.** The factory manager does almost
   everything else, and must fall on the other side.
 

@@ -22,7 +22,8 @@
       "@manufacturing-instructions/*": ["src/modules/manufacturing-instructions/*"],
       "@boms/*": ["src/modules/boms/*"],
       "@maintenance/*": ["src/modules/maintenance/*"],
-      "@finance/*": ["src/modules/finance/*"]
+      "@finance/*": ["src/modules/finance/*"],
+      "@shift-scheduling/*": ["src/modules/shift-scheduling/*"]
     },
     "incremental": true,
     "skipLibCheck": true,

@@ -1,0 +1,35 @@
+// The factory's shift programs and the corrections of single days. No shift is
+// stored as a row: `ShiftCalendar` works out any day's from every row of both
+// tables. No key joins them, since a correction outlives the program whose day
+// it corrected.
+
+model ShiftProgram {
+  id        String   @id
+  name      String
+  // `one_time` or `repeating`.
+  kind      String
+  startsAt  DateTime @map("starts_at") @db.Timestamptz(3)
+  cycleDays Int      @map("cycle_days")
+  // The shifts of each cycle day, a day without any being empty:
+  // `[[{ "name": "صبح", "from": "06:00", "to": "18:00" }, …], …]`.
+  days      Json
+  // The order they were defined in, which settles two programs that start
+  // together. An edit keeps it.
+  sequence  Int      @default(autoincrement())
+
+  @@map("shift_program")
+}
+
+model ShiftDayCorrection {
+  id          String   @id
+  // Unique: a second correction of a day replaces the first.
+  dayStartsAt DateTime @unique @map("day_starts_at") @db.Timestamptz(3)
+  // Normally one Tehran day after the start; sooner for a day that was cut.
+  dayEndsAt   DateTime @map("day_ends_at") @db.Timestamptz(3)
+  // The Tehran Jalali date of `day_starts_at`, `1405/10/16`.
+  day         String
+  // `[{ "name": "صبح", "from": "06:00", "to": "12:00" }, …]`, without gaps.
+  shifts      Json
+
+  @@map("shift_day_correction")
+}

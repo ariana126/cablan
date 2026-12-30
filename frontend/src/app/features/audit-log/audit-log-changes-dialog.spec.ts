@@ -167,6 +167,8 @@ describe('AuditLogChangesDialog', () => {
     ['Retired', 'کنار گذاشته‌شده توسط مصطفی'],
     ['Deactivated', 'غیرفعال‌شده توسط مصطفی'],
     ['Reactivated', 'دوباره فعال‌شده توسط مصطفی'],
+    ['Cancelled', 'لغوشده توسط مصطفی'],
+    ['DayCorrected', 'اصلاح‌شده توسط مصطفی'],
     ['Moved', 'منتقل‌شده توسط مصطفی'],
     ['Activated', 'فعال‌شده توسط مصطفی'],
     ['RegisteredTemporarily', 'موقتاً ثبت‌شده توسط مصطفی'],
@@ -299,6 +301,23 @@ describe('AuditLogChangesDialog', () => {
         table !== null &&
         subject.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('names a corrected day in Persian digits above its shifts', async () => {
+    const { fixture, httpMock, root } = setUp({
+      ...data,
+      recordType: 'ShiftProgram',
+      action: 'DayCorrected',
+    });
+
+    httpMock.expectOne({ method: 'GET', url: '/api/audit-log/1/changes' }).flush({
+      changes: [{ field: 'shifts', previousValue: '', newValue: 'صبح 06:00 تا 12:00' }],
+      subject: { field: 'day', value: '1405/10/16' },
+    });
+    await fixture.whenStable();
+
+    expect(root.querySelector('dl dt')?.textContent?.trim()).toBe('روز');
+    expect(root.querySelector('dl dd')?.textContent?.trim()).toBe('۱۴۰۵/۱۰/۱۶');
   });
 
   it('renders no subject when the entry has none', async () => {

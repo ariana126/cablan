@@ -60,6 +60,10 @@
       "areas": ["audit-logging", "home", "maintenance-management", "quality-control"]
     },
     {
+      "paths": ["backend/src/modules/shift-scheduling/**", "backend/prisma/schema/shift-scheduling.prisma"],
+      "areas": ["audit-logging", "shift-scheduling"]
+    },
+    {
       "comment": "Products, MIs and BOMs (orders live in boms) feed every BOM area and planning.",
       "paths": [
         "backend/src/modules/products/**",
@@ -79,6 +83,10 @@
       "areas": ["authentication", "bom-analyzing", "bom-registration", "home"]
     },
     { "paths": ["frontend/src/app/features/orders/**"], "areas": ["planning"] },
+    {
+      "paths": ["frontend/src/app/features/shift-programs/**", "frontend/src/app/core/shift-scheduling/**"],
+      "areas": ["shift-scheduling"]
+    },
     {
       "paths": [
         "frontend/src/app/features/equipment/**",
@@ -119,9 +127,13 @@
       "areas": "by-folder"
     },
     {
-      "comment": "finance and home are imported only by the areas listed; every other area's screenplay or steps is imported by screenplay/common, support or common.steps.ts, so it is shared.",
+      "comment": "finance, shift-scheduling and home are imported only by the areas listed; every other area's screenplay or steps is imported by screenplay/common, support or common.steps.ts, so it is shared.",
       "paths": ["acceptance-tests/screenplay/finance/**", "acceptance-tests/step-definitions/finance/**"],
       "areas": ["finance"]
+    },
+    {
+      "paths": ["acceptance-tests/screenplay/shift-scheduling/**", "acceptance-tests/step-definitions/shift-scheduling/**"],
+      "areas": ["shift-scheduling"]
     },
     {
       "paths": ["acceptance-tests/screenplay/home/**", "acceptance-tests/step-definitions/home/**"],
@@ -137,6 +149,7 @@
     },
     { "paths": ["acceptance-tests/screenplay/ui/audit-log-page.ts"], "areas": ["audit-logging"] },
     { "paths": ["acceptance-tests/screenplay/ui/orders-page.ts"], "areas": ["planning"] },
+    { "paths": ["acceptance-tests/screenplay/ui/shift-programs-page.ts"], "areas": ["shift-scheduling"] },
     { "paths": ["acceptance-tests/screenplay/ui/users-page.ts"], "areas": ["authentication"] },
     { "paths": ["acceptance-tests/screenplay/ui/standard-bom-reports-page.ts"], "areas": ["bom-reporting"] },
     {

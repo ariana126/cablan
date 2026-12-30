@@ -30,6 +30,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ProductsModule } from '@products/infrastructure/products.module';
 import { ProductsTestingModule } from '@products/infrastructure/testing/products-testing.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { LoggerModule } from 'nestjs-pino';
 
 // The startup toggles (ADR 0012), read once at boot. Finance off means its
@@ -96,6 +97,7 @@ const finance = features.finance
     ManufacturingInstructionsModule,
     BomsModule,
     MaintenanceModule,
+    ShiftSchedulingModule,
     AuditLoggingModule,
     ...(finance ? [finance] : []),
     // The testing-support endpoints: framework's, and the feature modules'

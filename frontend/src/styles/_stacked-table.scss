@@ -172,6 +172,11 @@
     border-block-start: 1px solid var(--mat-sys-outline-variant);
   }
 
+  /* A row without actions has no footer, nor the gap above one. */
+  .stacked-table :is(tbody, tfoot) td:not([data-label]):empty {
+    display: none;
+  }
+
   /* Quantities and dates sit at the start, under their label, rather than at the far edge. */
   .stacked-table :is(tbody, tfoot) td .cell-end {
     margin-inline-start: 0;

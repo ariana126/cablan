@@ -7,6 +7,7 @@ import {
 } from '../../core/i18n/approval-labels';
 import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
+import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { ROLE_LABELS } from '../../core/i18n/role-labels';
 import { SPECIALTY_LABELS } from '../../core/i18n/specialty-labels';
 
@@ -123,6 +124,13 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   // Production QC (issue #119): an equipment's assignment line names the activity; a QC record's
   // own fields (equipment, activity, performedAt, performedBy, trackingNumber, notes) are above.
   qcActivity: 'فعالیت QC',
+  // A shift program, and one day's shifts corrected; `day` is that day, an entry's subject. Each
+  // value is already written by the API in Persian, its digits Latin.
+  kind: 'نوع برنامه',
+  startsAt: 'شروع',
+  cycleDays: 'تعداد روزهای دوره',
+  shifts: 'شیفت ها',
+  day: 'روز',
 };
 
 /** `materialWeight:<component>:<material>` — a daily BOM edit that only moved existing lines'
@@ -140,6 +148,9 @@ const ATTRIBUTE_VALUE_FIELD = /^value:(.*)$/;
 /** `allowedValues:<attribute>[:<branch>]` — the values a family allows, in all branches or in one
  * («مس › 0.52»). The attribute is everything up to the first colon after the prefix. */
 const ALLOWED_VALUES_FIELD = /^allowedValues:([^:]*)(?::(.*))?$/;
+
+/** `day:<n>` — the shifts of a shift program's nth cycle day. */
+const CYCLE_DAY_FIELD = /^day:(\d+)$/;
 
 /** Translates a technical field key into its Persian label, or returns the key itself when this map
  * has no translation for it yet. A material-weight line reads «وزن جز {component} مواد اولیه
@@ -163,6 +174,10 @@ export function fieldLabel(field: string): string {
     return branch === undefined
       ? `مقادیر مجاز ${attribute}`
       : `مقادیر مجاز ${attribute} در شاخه ${branch}`;
+  }
+  const cycleDay = CYCLE_DAY_FIELD.exec(field);
+  if (cycleDay) {
+    return `روز ${toPersianDigits(cycleDay[1])}`;
   }
   return FIELD_LABELS[field] ?? field;
 }
@@ -215,12 +230,31 @@ const DATE_VALUES: Readonly<Record<string, (value: string) => string>> = {
   },
 };
 
+/** A day's shifts, «صبح 06:00 تا 18:00»: the clock times alone, for a shift's own name may hold
+ * digits. */
+const withPersianTimes = (shifts: string): string =>
+  shifts.replace(/\b\d{2}:\d{2}\b/g, toPersianDigits);
+
+/** A shift program's values, which the API writes with Latin digits. */
+const LATIN_DIGIT_VALUES: Readonly<Record<string, (value: string) => string>> = {
+  startsAt: toPersianDigits,
+  cycleDays: toPersianDigits,
+  day: toPersianDigits,
+  shifts: withPersianTimes,
+};
+
 /** Renders one side of a change for display: `—` (or the field's own placeholder) when that side is
  * empty, a date field's Jalali text, the field's Persian value label when it has one, and the raw
  * value otherwise. */
 export function fieldValue(field: string, value: string): string {
   if (value === '') {
     return EMPTY_VALUES[field] ?? EMPTY_VALUE;
+  }
+  const persian = (CYCLE_DAY_FIELD.test(field) ? withPersianTimes : LATIN_DIGIT_VALUES[field])?.(
+    value,
+  );
+  if (persian !== undefined) {
+    return persian;
   }
   const date =
     DATE_VALUES[RESCHEDULED_FIRST_DUE_DATE_FIELD.test(field) ? 'firstDueDate' : field]?.(value);
