@@ -49,6 +49,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // Production QC (issue #119) against Postgres, through the real module graph
@@ -211,6 +212,7 @@ describe('production QC against Postgres', () => {
         DomainEventsModule,
         IdentityModule,
         MaintenanceModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

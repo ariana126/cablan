@@ -55,3 +55,5 @@ export {
 } from './domain-event-handler.decorator';
 export { EmailMessage, EmailSender } from './service/email-sender';
 export { UnitOfWork } from './service/unit-of-work';
+export type { ShiftRef, TimeWindow } from './shift-calendar-reader';
+export { ShiftCalendarReader } from './shift-calendar-reader';

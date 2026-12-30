@@ -63,6 +63,7 @@ describe('AuditLogGateway', () => {
           recordId: '66666666-6666-6666-6666-666666666666',
           from: '2026-06-21T00:00:00.000Z',
           to: '2026-06-26T00:00:00.000Z',
+          shift: { date: '1405/04/01', name: 'شب' },
         })
         .subscribe((value) => (page = value));
 
@@ -77,6 +78,7 @@ describe('AuditLogGateway', () => {
           recordId: '66666666-6666-6666-6666-666666666666',
           from: '2026-06-21T00:00:00.000Z',
           to: '2026-06-26T00:00:00.000Z',
+          shift: { date: '1405/04/01', name: 'شب' },
         },
       });
 
@@ -89,6 +91,7 @@ describe('AuditLogGateway', () => {
             recordType: 'StandardBom',
             recordId: '66666666-6666-6666-6666-666666666666',
             action: 'Edited',
+            shift: { date: '1405/04/01', name: 'صبح' },
           },
         ],
         total: 7,
@@ -103,6 +106,7 @@ describe('AuditLogGateway', () => {
             recordType: 'StandardBom',
             recordId: '66666666-6666-6666-6666-666666666666',
             action: 'Edited',
+            shift: { date: '1405/04/01', name: 'صبح' },
           },
         ],
         total: 7,
@@ -124,6 +128,7 @@ describe('AuditLogGateway', () => {
             recordType: 'User',
             recordId: '',
             action: 'Registered',
+            shift: null,
           },
         ],
         total: 0,

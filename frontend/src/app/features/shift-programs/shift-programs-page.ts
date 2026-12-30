@@ -29,7 +29,11 @@ import {
 } from '@angular/material/table';
 import { addDays, addWeeks, startOfWeek } from 'date-fns-jalali';
 
-import { formatJalaliCalendarDate, toIsoCalendarDate } from '../../core/date/calendar-date';
+import {
+  formatJalaliCalendarDate,
+  fromJalaliDate,
+  toIsoCalendarDate,
+} from '../../core/date/calendar-date';
 import { formatTehranJalaliDateTime } from '../../core/date/jalali-datetime';
 import { tehranToday } from '../../core/date/tehran-today';
 import { formatPersianNumber, toPersianDigits } from '../../core/i18n/persian-numerals';
@@ -51,7 +55,7 @@ import {
   ConfirmCancelShiftProgramDialog,
   ConfirmCancelShiftProgramDialogData,
 } from './confirm-cancel-shift-program-dialog';
-import { fromJalaliDate, hours, shiftDayName } from './shift-dates';
+import { hours, shiftDayName } from './shift-dates';
 import {
   ShiftDayCorrectionDialog,
   ShiftDayCorrectionDialogData,

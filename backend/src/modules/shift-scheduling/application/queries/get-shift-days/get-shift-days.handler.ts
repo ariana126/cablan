@@ -1,6 +1,6 @@
 import { UnitOfWork } from '@framework/application';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { ShiftCalendarReader } from '@shift-scheduling/application/service/shift-calendar-reader';
+import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
 import { jalaliDateOf } from '@shift-scheduling/domain/tehran-time';
 
 import { GetShiftDaysQuery } from './get-shift-days.query';
@@ -9,13 +9,13 @@ import { ShiftDayReadModel } from './shift-day.read-model';
 @QueryHandler(GetShiftDaysQuery)
 export class GetShiftDaysHandler implements IQueryHandler<GetShiftDaysQuery> {
   constructor(
-    private readonly calendarReader: ShiftCalendarReader,
+    private readonly calendarLoader: ShiftCalendarLoader,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async execute(query: GetShiftDaysQuery): Promise<ShiftDayReadModel[]> {
     const whole = await this.unitOfWork.readOnSnapshot(() =>
-      this.calendarReader.read(),
+      this.calendarLoader.read(),
     );
     const calendar = query.withoutProgramId
       ? whole.without(query.withoutProgramId)

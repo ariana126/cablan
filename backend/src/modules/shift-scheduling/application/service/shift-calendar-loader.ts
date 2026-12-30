@@ -8,7 +8,7 @@ import { ShiftProgramRepository } from '@shift-scheduling/domain/service/shift-p
  * command's own lock, or a query's snapshot.
  */
 @Injectable()
-export class ShiftCalendarReader {
+export class ShiftCalendarLoader {
   constructor(
     private readonly programs: ShiftProgramRepository,
     private readonly corrections: ShiftDayCorrectionRepository,

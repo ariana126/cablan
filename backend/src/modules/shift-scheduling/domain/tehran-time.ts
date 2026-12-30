@@ -44,11 +44,16 @@ export function tehranClock(instant: Date): string {
 
 /** The first instant of a Jalali date written `1405/10/16`. */
 export function tehranMidnightOf(jalaliDate: string): Date {
-  const midnight = parse(jalaliDate, 'yyyy/MM/dd', new Date(0), IN_TEHRAN);
+  const midnight = parseJalaliDate(jalaliDate);
   if (!isValid(midnight)) {
     throw new Error(`Not an existing Jalali date: ${jalaliDate}`);
   }
   return plain(midnight);
+}
+
+/** Whether `text` is an existing Jalali date, `1405/10/16`. */
+export function isJalaliDate(text: string): boolean {
+  return isValid(parseJalaliDate(text));
 }
 
 /** Whether `text` is an existing Gregorian date, `2027-01-06`. */
@@ -64,6 +69,11 @@ export function jalaliDateOf(calendarDate: string): string {
   }
   // Noon in Greenwich is on the same date in Tehran, whatever its offset.
   return tehranJalaliDate(new Date(`${calendarDate}T12:00:00Z`));
+}
+
+/** An invalid date where the text names none. */
+function parseJalaliDate(text: string): Date {
+  return parse(text, 'yyyy/MM/dd', new Date(0), IN_TEHRAN);
 }
 
 /** A plain `Date`, not date-fns' zoned subclass of it. */

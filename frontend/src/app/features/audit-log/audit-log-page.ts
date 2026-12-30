@@ -59,11 +59,13 @@ import {
   AppAuditLogFilters,
   AppAuditLogPage,
   AppRecordType,
+  AppShiftRef,
   AuditLogGateway,
 } from '../../core/audit-log/audit-log-gateway';
 import { ACTION_LABELS, actionLabel } from './action-labels';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canRevertMaterialImports } from '../../core/identity/permissions';
+import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AuditLogChangesDialog, AuditLogChangesDialogData } from './audit-log-changes-dialog';
 import {
@@ -72,11 +74,13 @@ import {
   CheckboxFilterDialogResult,
 } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { RECORD_TYPE_LABELS } from './record-type-labels';
+import { ShiftFilterDialog, ShiftFilterDialogData } from './shift-filter-dialog';
 import { Icon } from '../../ui/icon/icon';
 
 const DISPLAYED_COLUMNS = [
   'actorName',
   'occurredAt',
+  'shift',
   'recordType',
   'recordId',
   'action',
@@ -106,6 +110,9 @@ const LIST_FILTER_FIELDS: readonly ListFilterField[] = [
   { key: 'recordTypes', label: 'نوع رکورد' },
   { key: 'actions', label: 'نوع رویداد' },
 ];
+
+/** One shift of one day, so not a list: it has a dialog of its own. */
+const SHIFT_FILTER_FIELD = { key: 'shift', label: 'شیفت' } as const;
 
 const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delete'>> = {
   Registered: 'create',
@@ -288,6 +295,11 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
                 (pressed)="openFilterDialog(field)"
               />
             }
+            <app-filter-button
+              [label]="shiftFilterField.label"
+              [selectedCount]="shiftFilter() ? 1 : 0"
+              (pressed)="openShiftFilterDialog()"
+            />
           </div>
         }
 
@@ -330,6 +342,11 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
               <td mat-cell *matCellDef="let row">
                 <span class="cell-end">{{ formatOccurredAt(row.occurredAt) }}</span>
               </td>
+            </ng-container>
+
+            <ng-container matColumnDef="shift">
+              <th mat-header-cell *matHeaderCellDef>شیفت</th>
+              <td mat-cell *matCellDef="let row" class="shift">{{ shiftLabel(row.shift) }}</td>
             </ng-container>
 
             <ng-container matColumnDef="recordType">
@@ -405,6 +422,7 @@ export class AuditLogPage {
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
   protected readonly listFilterFields = LIST_FILTER_FIELDS;
+  protected readonly shiftFilterField = SHIFT_FILTER_FIELD;
 
   protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
@@ -417,10 +435,16 @@ export class AuditLogPage {
 
   private readonly listFilters = signal<AppAuditLogFilters>(NO_LIST_FILTERS);
   private readonly dateRangeFilters = signal<DateRangeFilters>(NO_DATE_RANGE);
+  protected readonly shiftFilter = signal<AppShiftRef | undefined>(undefined);
 
   /** Any change to what is asked for sends the log back to its first page; paging itself writes it. */
   protected readonly pageIndex = linkedSignal<unknown, number>({
-    source: () => [this.listFilters(), this.dateRangeFilters(), this.appliedRecordId()],
+    source: () => [
+      this.listFilters(),
+      this.dateRangeFilters(),
+      this.shiftFilter(),
+      this.appliedRecordId(),
+    ],
     computation: () => 0,
   });
 
@@ -429,6 +453,7 @@ export class AuditLogPage {
     return {
       ...this.listFilters(),
       ...this.dateRangeFilters(),
+      shift: this.shiftFilter(),
       ...(recordId === '' ? {} : { recordId }),
     };
   });
@@ -486,6 +511,11 @@ export class AuditLogPage {
     return Number.isNaN(parsed.getTime()) ? '—' : formatJalaliDateTime(parsed);
   }
 
+  /** «شب ۱۴۰۵/۱۰/۱۶»: the shift's name, and the date of the day it belongs to. */
+  protected shiftLabel(shift: AppShiftRef | null): string {
+    return shift === null ? 'بدون شیفت' : toPersianDigits(`${shift.name} ${shift.date}`);
+  }
+
   protected onPage(event: PageEvent): void {
     this.pageIndex.set(event.pageIndex);
     this.pageSize.set(event.pageSize);
@@ -531,11 +561,19 @@ export class AuditLogPage {
   }
 
   /** One chip per chosen value: «نوع رویداد: ثبت» and «نوع رویداد: حذف», each removable on its own. */
-  protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() =>
-    multiValueFilterChips(LIST_FILTER_FIELDS, this.listFilters(), (key, value) =>
-      this.labelFor(key, value),
-    ),
-  );
+  protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() => {
+    const shift = this.shiftFilter();
+    return [
+      ...multiValueFilterChips(LIST_FILTER_FIELDS, this.listFilters(), (key, value) =>
+        this.labelFor(key, value),
+      ),
+      ...multiValueFilterChips(
+        [SHIFT_FILTER_FIELD],
+        { shift: shift && [this.shiftLabel(shift)] },
+        (_key, label) => label,
+      ),
+    ];
+  });
 
   protected readonly hasActiveFilters = computed(() => {
     const { from, to } = this.dateRangeFilters();
@@ -549,6 +587,10 @@ export class AuditLogPage {
 
   protected onRemoveFilter(chip: ActiveFilterChip): void {
     this.flushPendingSearch();
+    if (chip.filterKey === SHIFT_FILTER_FIELD.key) {
+      this.shiftFilter.set(undefined);
+      return;
+    }
     this.listFilters.update((current) => withoutFilterValue(current, chip));
   }
 
@@ -559,6 +601,7 @@ export class AuditLogPage {
     this.dateRangeModel.set(EMPTY_DATE_RANGE);
     this.dateRangeFilters.set(NO_DATE_RANGE);
     this.listFilters.set(NO_LIST_FILTERS);
+    this.shiftFilter.set(undefined);
   }
 
   protected openFilterDialog(field: ListFilterField): void {
@@ -577,6 +620,19 @@ export class AuditLogPage {
           return;
         }
         this.listFilters.update((current) => ({ ...current, [field.key]: result.selected }));
+      });
+  }
+
+  protected openShiftFilterDialog(): void {
+    const data: ShiftFilterDialogData = { shift: this.shiftFilter() };
+
+    this.dialog
+      .open(ShiftFilterDialog, { data })
+      .afterClosed()
+      .subscribe((shift: AppShiftRef | '' | undefined) => {
+        if (shift) {
+          this.shiftFilter.set(shift);
+        }
       });
   }
 

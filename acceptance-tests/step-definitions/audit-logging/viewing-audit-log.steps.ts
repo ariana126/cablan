@@ -15,8 +15,13 @@ import {
   everyAuditRow,
   registerAuditLogFixtures,
   theAuditRow,
+  theStagedRowsOtherThan,
   theRealRecordIdFor,
 } from '../../screenplay/audit-logging/audit-log-fixtures';
+import {
+  auditEntriesWereStaged,
+  isATableOfStagedEntries,
+} from '../../screenplay/audit-logging/audit-log-shifts';
 import {
   AuditLogFilters,
   auditActionFor,
@@ -110,10 +115,13 @@ const UNSTATED_DETAIL_CODE = '02/1/002';
 const UNSTATED_FINAL_AMOUNT = 100_000_000;
 
 // Also tells the shared «مواد اولیه «…» با کد «…» در سیستم ثبت شده باشد» that, in this feature, it
-// states a precondition (`material-statement-context.ts`).
+// states a precondition (`material-statement-context.ts`). audit-log-shifts says the same sentence of
+// entries that differ only in who and when; the table's header tells them apart.
 Given('اینکه رویدادهای زیر در سیستم ثبت شده باشند:', (table: DataTable) => {
   statementsAboutMaterialsAre('precondition');
-  return registerAuditLogFixtures(table);
+  return isATableOfStagedEntries(table)
+    ? auditEntriesWereStaged(table)
+    : registerAuditLogFixtures(table);
 });
 
 When(
@@ -172,10 +180,13 @@ When(
 );
 
 Then('فقط رویدادهای ردیف {string} نمایش داده شود', (csv: string) => {
-  const expected = csv
-    .split(',')
-    .map((value) => theAuditRow(Number(value.trim())));
-  return actorInTheSpotlight().attemptsTo(EnsureOnlyAuditEventsShown(expected));
+  const rowNumbers = csv.split(',').map((value) => Number(value.trim()));
+  return actorInTheSpotlight().attemptsTo(
+    EnsureOnlyAuditEventsShown(
+      rowNumbers.map(theAuditRow),
+      theStagedRowsOtherThan(rowNumbers),
+    ),
+  );
 });
 
 When(

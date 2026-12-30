@@ -197,5 +197,13 @@ function toWhereInput(
     };
   }
 
+  // Beside `where.occurredAt`, not in it, so both must hold. `OR: []` is
+  // Prisma's "match nothing", like `in: []` above.
+  if (filters.occurredAtWindows !== undefined) {
+    where.OR = filters.occurredAtWindows.map(({ start, end }) => ({
+      occurredAt: { gte: start, lt: end },
+    }));
+  }
+
   return where;
 }

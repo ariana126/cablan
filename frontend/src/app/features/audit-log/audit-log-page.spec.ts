@@ -15,6 +15,7 @@ import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapte
 import { AuditLogChangesDialog } from './audit-log-changes-dialog';
 import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { AuditLogPage } from './audit-log-page';
+import { ShiftFilterDialog } from './shift-filter-dialog';
 
 const editedEntry = {
   id: '1',
@@ -74,7 +75,7 @@ const FILTER_OPTIONS = {
 
 function flushInitial(
   httpMock: HttpTestingController,
-  items = [editedEntry, registeredEntry],
+  items: object[] = [editedEntry, registeredEntry],
   total = 2,
 ): void {
   expectListRequest(httpMock).flush({ items, total });
@@ -201,7 +202,7 @@ describe('AuditLogPage', () => {
     expect(badge?.querySelector('.status-badge--update')).not.toBeNull();
   });
 
-  it('shows exactly the five business columns plus the actions column, in order', async () => {
+  it('shows exactly the six business columns plus the actions column, in order', async () => {
     const { fixture, httpMock, root } = setUp();
 
     flushInitial(httpMock);
@@ -211,6 +212,7 @@ describe('AuditLogPage', () => {
     expect(headers).toEqual([
       'کاربر',
       'تاریخ و زمان',
+      'شیفت',
       'نوع رکورد',
       'شناسه رکورد',
       'نوع رویداد',
@@ -513,6 +515,127 @@ describe('AuditLogPage', () => {
     const request = expectListRequest(httpMock);
     expect(request.request.body).toEqual({ page: 1, pageSize: 20 });
     request.flush({ items: [editedEntry, registeredEntry], total: 2 });
+  });
+
+  describe('the shift', () => {
+    const NIGHT = { date: '1405/10/16', name: 'شب' };
+    const NIGHT_CHIP = 'حذف فیلتر شیفت: شب ۱۴۰۵/۱۰/۱۶';
+
+    /** Opens the shift dialog, which answers with `result` at once. */
+    function chooseShift(root: HTMLElement, result: unknown) {
+      const openSpy = stubDialogResult(result);
+      filterButton(root, 'شیفت')?.click();
+      tick();
+      return openSpy;
+    }
+
+    function bodyOfNextList(httpMock: HttpTestingController): unknown {
+      const request = expectListRequest(httpMock);
+      request.flush({ items: [editedEntry], total: 87 });
+      return request.request.body;
+    }
+
+    it('shows each entry’s shift, and «بدون شیفت» where no program covers it', async () => {
+      const { fixture, httpMock, root } = setUp();
+      flushInitial(httpMock, [
+        { ...editedEntry, shift: NIGHT },
+        { ...registeredEntry, shift: null },
+      ]);
+      await fixture.whenStable();
+
+      const shifts = [...root.querySelectorAll('td.mat-column-shift')].map((cell) =>
+        cell.textContent?.trim(),
+      );
+      expect(shifts).toEqual(['شب ۱۴۰۵/۱۰/۱۶', 'بدون شیفت']);
+    });
+
+    it('is filtered together with the other filters, from the first page', async () => {
+      const { fixture, httpMock, root } = setUp();
+      flushInitial(httpMock, [editedEntry], 87);
+      await fixture.whenStable();
+      stubDialogResult({ selected: ['مصطفی'] });
+      filterButton(root, 'کاربر')?.click();
+      tick();
+      bodyOfNextList(httpMock);
+      await fixture.whenStable();
+      root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
+      tick();
+      expect(bodyOfNextList(httpMock)).toMatchObject({ page: 2 });
+      await fixture.whenStable();
+
+      const openSpy = chooseShift(root, NIGHT);
+
+      expect(openSpy).toHaveBeenCalledWith(ShiftFilterDialog, { data: { shift: undefined } });
+      expect(bodyOfNextList(httpMock)).toEqual({
+        page: 1,
+        pageSize: 20,
+        filters: { actors: ['مصطفی'], shift: NIGHT },
+      });
+    });
+
+    it('has a chip that lifts its filter alone, back to the first page', async () => {
+      const { fixture, httpMock, root } = setUp();
+      flushInitial(httpMock);
+      await fixture.whenStable();
+      stubDialogResult({ selected: ['مصطفی'] });
+      filterButton(root, 'کاربر')?.click();
+      tick();
+      bodyOfNextList(httpMock);
+      chooseShift(root, NIGHT);
+      bodyOfNextList(httpMock);
+      await fixture.whenStable();
+      expect(removeFilterLabels(root)).toEqual(['حذف فیلتر کاربر: مصطفی', NIGHT_CHIP]);
+      root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
+      tick();
+      bodyOfNextList(httpMock);
+      await fixture.whenStable();
+
+      root.querySelector<HTMLButtonElement>(`[aria-label="${NIGHT_CHIP}"]`)?.click();
+      tick();
+
+      expect(bodyOfNextList(httpMock)).toEqual({
+        page: 1,
+        pageSize: 20,
+        filters: { actors: ['مصطفی'] },
+      });
+      await fixture.whenStable();
+      expect(removeFilterLabels(root)).toEqual(['حذف فیلتر کاربر: مصطفی']);
+    });
+
+    it('reopens on the filter in use, and a cancel keeps it', async () => {
+      const { fixture, httpMock, root } = setUp();
+      flushInitial(httpMock);
+      await fixture.whenStable();
+      chooseShift(root, NIGHT);
+      bodyOfNextList(httpMock);
+      await fixture.whenStable();
+
+      const openSpy = chooseShift(root, undefined);
+
+      expect(openSpy).toHaveBeenLastCalledWith(ShiftFilterDialog, { data: { shift: NIGHT } });
+      httpMock.expectNone({ method: 'POST', url: '/api/audit-log' });
+      expect(removeFilterLabels(root)).toEqual([NIGHT_CHIP]);
+    });
+
+    it('is cleared with every other filter, also from an empty list', async () => {
+      const { fixture, httpMock, root } = setUp();
+      flushInitial(httpMock);
+      await fixture.whenStable();
+      chooseShift(root, NIGHT);
+      expectListRequest(httpMock).flush({ items: [], total: 0 });
+      await fixture.whenStable();
+
+      const clearButtons = [...root.querySelectorAll('app-empty-state button')];
+      expect(clearButtons.map((button) => button.textContent?.trim())).toEqual([
+        'پاک کردن فیلترها',
+      ]);
+      (clearButtons[0] as HTMLButtonElement).click();
+      tick();
+
+      expect(bodyOfNextList(httpMock)).toEqual({ page: 1, pageSize: 20 });
+      await fixture.whenStable();
+      expect(removeFilterLabels(root)).toEqual([]);
+    });
   });
 
   it('ignores a cancelled filter dialog', async () => {

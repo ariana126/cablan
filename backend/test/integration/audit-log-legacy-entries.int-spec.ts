@@ -26,6 +26,7 @@ import { NotFoundException } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 
 // The test stack's `POST /testing/audit-log/legacy-entries` (issue #142): an
 // audit entry as an earlier version of the app wrote it — a standard BOM's
@@ -57,6 +58,7 @@ describe('legacy audit entries for the test stack', () => {
         PrismaTransactionsModule,
         DomainEventsModule,
         IdentityModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
         AuditLoggingTestingModule,
       ],

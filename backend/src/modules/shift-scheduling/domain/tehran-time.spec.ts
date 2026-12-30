@@ -1,6 +1,7 @@
 import {
   atTehranMinute,
   isCalendarDate,
+  isJalaliDate,
   jalaliDateOf,
   plusTehranDays,
   tehranCalendarDaysBetween,
@@ -65,6 +66,16 @@ describe('Tehran time', () => {
         '1406/01/01',
       );
     });
+  });
+
+  it.each([
+    ['1405/10/16', true],
+    ['1403/12/30', true],
+    ['1405/12/30', false],
+    ['1405/13/45', false],
+    ['1405-10-16', false],
+  ])('the Jalali date %s exists: %p', (text, expected) => {
+    expect(isJalaliDate(text)).toBe(expected);
   });
 
   describe('a Gregorian calendar date', () => {

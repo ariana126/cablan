@@ -46,6 +46,7 @@ import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 import { ProductsExceptionMapper } from '@products/infrastructure/http/exception.mapper';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 import { madeBy, removeMiRows, seedMi } from './support/mi-rows';
@@ -372,6 +373,7 @@ describe('the product tree', () => {
         ProductsModule,
         ManufacturingInstructionsModule,
         BomsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

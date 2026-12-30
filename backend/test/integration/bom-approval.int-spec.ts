@@ -38,6 +38,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // ADR 0007 for the daily-BOM review: approving or rejecting a daily BOM and
@@ -221,6 +222,7 @@ describe('daily BOM review', () => {
         DomainEventsModule,
         IdentityModule,
         BomsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

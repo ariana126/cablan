@@ -2,6 +2,7 @@ import {
   AuditAction,
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
+import { ShiftRef } from '@framework/application';
 import { Role } from '@framework/domain';
 
 // `to`, if given, is the *calendar day* filter's raw upper bound — still an
@@ -18,6 +19,7 @@ export interface ListAuditLogFilters {
   readonly recordId?: string;
   readonly from?: Date;
   readonly to?: Date;
+  readonly shift?: ShiftRef;
 }
 
 // `viewerRole` is the reader's current role: entries of record types hidden

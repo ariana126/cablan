@@ -217,7 +217,7 @@ interface StagedAuditEntry {
   changes: Array<{ field: string; previousValue: string; newValue: string }>;
 }
 
-const StageAnAuditEntry = (entry: StagedAuditEntry): Task =>
+export const StageAnAuditEntry = (entry: StagedAuditEntry): Task =>
   Task.where(
     d`#actor stages an "${entry.action}" audit entry for ${entry.recordType} ${entry.recordId}`,
     Send.a(

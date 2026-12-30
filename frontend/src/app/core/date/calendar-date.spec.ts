@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatJalaliCalendarDate, fromIsoCalendarDate, toIsoCalendarDate } from './calendar-date';
+import {
+  formatJalaliCalendarDate,
+  fromIsoCalendarDate,
+  fromJalaliDate,
+  toIsoCalendarDate,
+} from './calendar-date';
 
 describe('toIsoCalendarDate', () => {
   it('writes the picked day as the API takes a date, from its local calendar fields', () => {
@@ -42,5 +47,11 @@ describe('fromIsoCalendarDate', () => {
   it('answers null for text that is not an ISO date', () => {
     expect(fromIsoCalendarDate('')).toBeNull();
     expect(fromIsoCalendarDate('2026-13-45')).toBeNull();
+  });
+});
+
+describe('fromJalaliDate', () => {
+  it('reads the API’s Jalali date as that day’s local midnight', () => {
+    expect(fromJalaliDate('1405/10/16')).toEqual(new Date(2027, 0, 6));
   });
 });

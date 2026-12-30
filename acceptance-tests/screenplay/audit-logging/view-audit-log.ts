@@ -66,6 +66,12 @@ export type AuditAction =
   | 'Cancelled'
   | 'DayCorrected';
 
+/** A shift of a shift day: «شب» of `1405/10/16` (Jalali). */
+export interface AuditLogShift {
+  date: string;
+  name: string;
+}
+
 export interface AuditLogEntry {
   id: string;
   occurredAt: string;
@@ -73,6 +79,8 @@ export interface AuditLogEntry {
   recordType: AuditRecordType;
   recordId: string;
   action: AuditAction;
+  /** `null` before the first shift program. */
+  shift: AuditLogShift | null;
 }
 
 interface AuditLogListResponse {
@@ -89,6 +97,7 @@ export interface AuditLogFilters {
    * the time-of-day given (per the HTTP contract this automation was written against), so no
    * "expand to end of day" adjustment happens on this side. */
   to?: string;
+  shift?: AuditLogShift;
   page?: number;
   pageSize?: number;
 }
@@ -106,6 +115,7 @@ const wireFiltersFrom = (filters: AuditLogFilters) => ({
   ...(filters.recordId !== undefined ? { recordId: filters.recordId } : {}),
   ...(filters.from !== undefined ? { from: filters.from } : {}),
   ...(filters.to !== undefined ? { to: filters.to } : {}),
+  ...(filters.shift !== undefined ? { shift: filters.shift } : {}),
 });
 
 const hasAnyFilter = (filters: AuditLogFilters): boolean =>
@@ -207,14 +217,24 @@ const TheNormalizedSortedItems = (): QuestionAdapter<string[]> =>
  * narrowing it further) can legitimately also match one of those alongside the row(s) a scenario
  * actually expects. Checking that every expected row is PRESENT — rather than that the actual set
  * equals it exactly — is what keeps the check meaningful without requiring the caller to account
- * for every last one of them. */
+ * for every last one of them.
+ *
+ * `absent` are rows that must not be shown, for a caller whose rows are told apart by a record id of
+ * their own (`audit-log-fixtures.ts#theStagedRowsOtherThan`). */
 export const EnsureOnlyAuditEventsShown = (
   expected: IdentifyingFields[],
+  absent: IdentifyingFields[] = [],
 ): Task =>
   Task.where(
     '#actor ensures the expected audit events are shown',
+    ...(absent.length > 0
+      ? [Ensure.that(LastResponse.status(), equals(200))]
+      : []),
     ...expected.map((row) =>
       Ensure.that(TheNormalizedSortedItems(), contain(normalized(row))),
+    ),
+    ...absent.map((row) =>
+      Ensure.that(TheNormalizedSortedItems(), not(contain(normalized(row)))),
     ),
   );
 

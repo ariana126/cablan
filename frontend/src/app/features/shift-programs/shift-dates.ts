@@ -1,4 +1,4 @@
-import { format, newDate } from 'date-fns-jalali';
+import { format } from 'date-fns-jalali';
 
 import { tehranWallClock } from '../../core/date/tehran-wall-clock';
 import { toPersianDigits } from '../../core/i18n/persian-numerals';
@@ -17,10 +17,4 @@ export function shiftDayName(day: AppShiftDay): string {
 /** «۰۶:۰۰ تا ۱۸:۰۰». */
 export function hours({ from, to }: Pick<AppShift, 'from' | 'to'>): string {
   return toPersianDigits(`${from} تا ${to}`);
-}
-
-/** The API's Jalali `1405/10/16` as that day's local midnight, the shape the pickers write. */
-export function fromJalaliDate(date: string): Date {
-  const [year, month, day] = date.split('/').map(Number);
-  return newDate(year, month - 1, day);
 }

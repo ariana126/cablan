@@ -1,5 +1,6 @@
 import { AuditLogRepository } from '@audit-logging/application/service/audit-log.repository';
 import { recordTypesHiddenFrom } from '@audit-logging/application/service/audit-visibility';
+import { ShiftCalendarReader } from '@framework/application';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { AuditLogEntryItem, AuditLogPage } from './audit-log.read-model';
@@ -23,9 +24,13 @@ export function endOfCalendarDayExclusive(date: Date): Date {
 
 @QueryHandler(ListAuditLogQuery)
 export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
-  constructor(private readonly auditLogRepository: AuditLogRepository) {}
+  constructor(
+    private readonly auditLogRepository: AuditLogRepository,
+    private readonly shiftCalendar: ShiftCalendarReader,
+  ) {}
 
   async execute(query: ListAuditLogQuery): Promise<AuditLogPage> {
+    const { shift } = query.filters;
     const result = await this.auditLogRepository.search({
       page: query.page,
       pageSize: query.pageSize,
@@ -40,12 +45,21 @@ export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
           query.filters.to === undefined
             ? undefined
             : endOfCalendarDayExclusive(query.filters.to),
+        occurredAtWindows: shift && (await this.shiftCalendar.windowsOf(shift)),
       },
     });
 
+    // Asked once for the page, since each call loads the whole calendar.
+    const shifts =
+      result.items.length === 0
+        ? []
+        : await this.shiftCalendar.shiftsAt(
+            result.items.map((item) => item.occurredAt),
+          );
+
     return new AuditLogPage(
       result.items.map(
-        (item) =>
+        (item, index) =>
           new AuditLogEntryItem(
             item.id,
             item.occurredAt.toISOString(),
@@ -53,6 +67,7 @@ export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
             item.recordType,
             item.recordId,
             item.action,
+            shifts[index],
           ),
       ),
       result.total,

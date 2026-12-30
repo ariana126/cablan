@@ -1,5 +1,5 @@
 import { ImmediateUnitOfWork } from '@framework/application/support/immediate-unit-of-work';
-import { ShiftCalendarReader } from '@shift-scheduling/application/service/shift-calendar-reader';
+import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
 import { ShiftDayCorrection } from '@shift-scheduling/domain/shift-day-correction.aggregate';
 import { ShiftProgram } from '@shift-scheduling/domain/shift-program.aggregate';
 
@@ -22,7 +22,7 @@ export function shiftSchedulingWorld(options: {
   return {
     programs,
     corrections,
-    calendar: new ShiftCalendarReader(programs, corrections),
+    calendar: new ShiftCalendarLoader(programs, corrections),
     clock: new FixedClock(options.now),
     unitOfWork: new ImmediateUnitOfWork(),
   };

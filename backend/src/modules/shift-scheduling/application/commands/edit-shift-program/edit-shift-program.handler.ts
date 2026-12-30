@@ -3,8 +3,8 @@ import { Clock } from '@framework/domain';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ShiftProgramStartsTooEarly } from '@shift-scheduling/application/exceptions';
 import { detailsOf } from '@shift-scheduling/application/service/planned-shift-program';
+import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
 import { SHIFT_CALENDAR_LOCK } from '@shift-scheduling/application/service/shift-calendar-lock';
-import { ShiftCalendarReader } from '@shift-scheduling/application/service/shift-calendar-reader';
 import { ShiftProgramRepository } from '@shift-scheduling/domain/service/shift-program.repository';
 
 import { EditShiftProgramCommand } from './edit-shift-program.command';
@@ -16,7 +16,7 @@ export class EditShiftProgramHandler implements ICommandHandler<
 > {
   constructor(
     private readonly programs: ShiftProgramRepository,
-    private readonly calendarReader: ShiftCalendarReader,
+    private readonly calendarLoader: ShiftCalendarLoader,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
   ) {}
@@ -30,7 +30,7 @@ export class EditShiftProgramHandler implements ICommandHandler<
       program.assertNotStarted(now);
 
       const details = detailsOf(command.program);
-      const calendar = await this.calendarReader.read();
+      const calendar = await this.calendarLoader.read();
       // Its own days must not stand in the way of its new start.
       const others = calendar.without(program.id);
       if (!others.canProgramStartAt(details.startsAt, now)) {

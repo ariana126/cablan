@@ -68,6 +68,21 @@ const AuditLogEntrySchema = {
       enum: Object.values(AuditAction),
       example: 'Edited',
     },
+    shift: {
+      type: 'object',
+      nullable: true,
+      description:
+        'The factory shift the entry happened in, by the calendar as it stands now; null where no program covers it',
+      required: ['date', 'name'],
+      properties: {
+        date: {
+          type: 'string',
+          description: 'The Jalali date the shift day started on',
+          example: '1405/10/16',
+        },
+        name: { type: 'string', example: 'شب' },
+      },
+    },
   },
 };
 
@@ -180,6 +195,8 @@ export class AuditLogController {
             body.filters?.to === undefined
               ? undefined
               : new Date(body.filters.to),
+          // `@IsOptional()` lets a `null` through.
+          shift: body.filters?.shift ?? undefined,
         },
         viewerRole,
       ),

@@ -3,8 +3,8 @@ import { Clock, Identity } from '@framework/domain';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ShiftProgramStartsTooEarly } from '@shift-scheduling/application/exceptions';
 import { detailsOf } from '@shift-scheduling/application/service/planned-shift-program';
+import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
 import { SHIFT_CALENDAR_LOCK } from '@shift-scheduling/application/service/shift-calendar-lock';
-import { ShiftCalendarReader } from '@shift-scheduling/application/service/shift-calendar-reader';
 import { ShiftProgramRepository } from '@shift-scheduling/domain/service/shift-program.repository';
 import { ShiftProgram } from '@shift-scheduling/domain/shift-program.aggregate';
 
@@ -17,7 +17,7 @@ export class DefineShiftProgramHandler implements ICommandHandler<
 > {
   constructor(
     private readonly programs: ShiftProgramRepository,
-    private readonly calendarReader: ShiftCalendarReader,
+    private readonly calendarLoader: ShiftCalendarLoader,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
   ) {}
@@ -25,7 +25,7 @@ export class DefineShiftProgramHandler implements ICommandHandler<
   async execute(command: DefineShiftProgramCommand): Promise<{ id: string }> {
     return this.unitOfWork.runExclusively(SHIFT_CALENDAR_LOCK, async () => {
       const details = detailsOf(command.program);
-      const calendar = await this.calendarReader.read();
+      const calendar = await this.calendarLoader.read();
       if (!calendar.canProgramStartAt(details.startsAt, this.clock.now())) {
         throw ShiftProgramStartsTooEarly.at(details.startsAt);
       }

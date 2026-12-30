@@ -1,0 +1,13 @@
+/* 20rem is the design system's filter-dialog width. */
+:host {
+  display: block;
+  inline-size: 20rem;
+  max-inline-size: 100%;
+}
+
+/* What the picked day answered stands between the two fields, clear of the select's label. */
+app-error-banner,
+mat-progress-bar,
+.dialog-notice {
+  margin-block-end: var(--cablan-space-4);
+}

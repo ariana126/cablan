@@ -2235,9 +2235,20 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
             recordType: 'StandardBom',
             recordId: '66666666-6666-6666-6666-666666666666',
             action: 'Edited',
+            shift: { date: '1405/04/01', name: 'صبح' },
+          },
+          // No shift program covers it.
+          {
+            id: '2',
+            occurredAt: '2026-06-21T09:45:00.000Z',
+            actorName: 'کاربر نمونه',
+            recordType: 'User',
+            recordId: '77777777-7777-7777-7777-777777777777',
+            action: 'Registered',
+            shift: null,
           },
         ],
-        total: 1,
+        total: 2,
       },
     }),
   );
@@ -5224,6 +5235,49 @@ async function stubShifts(page: Page): Promise<void> {
   );
 }
 
+/** `/audit-log`'s shift filter, on today: picked from the calendar, since the field takes no typing. */
+async function pickShiftFilterDay(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'فیلتر شیفت' }).click();
+  const dialog = page.getByRole('dialog', { name: 'فیلتر شیفت' });
+  await dialog.getByLabel('روز').click();
+  await page.locator('.mat-calendar-body-active').click();
+  return dialog;
+}
+
+/** Refused for want of a shift. */
+async function openRefusedShiftFilter(page: Page): Promise<void> {
+  const dialog = await pickShiftFilterDay(page);
+  await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
+  await expect(dialog.getByText('شیفت را انتخاب کنید.', { exact: true })).toBeVisible();
+}
+
+async function openShiftFilterOnDayWithout(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/days',
+    (route) => route.fulfill({ json: [] }),
+  );
+  const dialog = await pickShiftFilterDay(page);
+  await expect(dialog.getByRole('status')).toContainText('شیفتی تعریف نشده است');
+}
+
+async function openShiftFilterUnread(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/days',
+    (route) => route.fulfill({ status: 503, json: {} }),
+  );
+  const dialog = await pickShiftFilterDay(page);
+  await expect(dialog.getByRole('alert')).toBeVisible();
+}
+
+/** Applied: the button's count and the chip. */
+async function filterByShift(page: Page): Promise<void> {
+  const dialog = await pickShiftFilterDay(page);
+  await dialog.getByRole('combobox', { name: 'شیفت' }).click();
+  await page.getByRole('option', { name: 'شب', exact: true }).click();
+  await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^حذف فیلتر شیفت: شب/ })).toBeVisible();
+}
+
 /** The program dialog on an edit, a named shift among its rows, refused for what a row lacks. */
 async function openRefusedShiftProgram(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'ویرایش برنامه تعمیرات سالانه', exact: true }).click();
@@ -7833,6 +7887,34 @@ for (const colourScheme of colourSchemes) {
       }) => {
         await seedAuthenticatedPage(page);
         await auditRoute(page, '/shift-programs', colourScheme, reach);
+        await expectNoSidewaysScroll(page);
+      });
+    });
+  }
+}
+
+for (const colourScheme of colourSchemes) {
+  for (const [state, reach] of [
+    ['a shift filter that lacks its shift', openRefusedShiftFilter],
+    ['a shift filter on a day without shifts', openShiftFilterOnDayWithout],
+    ['a shift filter whose day can’t be read', openShiftFilterUnread],
+    ['a shift filter applied', filterByShift],
+  ] as const) {
+    test(`/audit-log with ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/audit-log', colourScheme, reach);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: phone, hasTouch: true });
+
+      test(`/audit-log with ${state} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, '/audit-log', colourScheme, reach);
         await expectNoSidewaysScroll(page);
       });
     });

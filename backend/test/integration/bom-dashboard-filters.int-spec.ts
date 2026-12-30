@@ -30,6 +30,7 @@ import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { ConfigModule } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 
 import {
   MiRow,
@@ -128,6 +129,7 @@ describe('daily-BOM dashboard approval filters', () => {
         DomainEventsModule,
         IdentityModule,
         BomsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

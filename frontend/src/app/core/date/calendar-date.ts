@@ -1,4 +1,4 @@
-import { format } from 'date-fns-jalali';
+import { format, newDate } from 'date-fns-jalali';
 
 import { toPersianDigits } from '../i18n/persian-numerals';
 
@@ -42,4 +42,10 @@ export const formatJalaliCalendarDate = (isoDate: string): string => {
   const [, year, month, day] = match;
   const date = new Date(Number(year), Number(month) - 1, Number(day));
   return Number.isNaN(date.getTime()) ? '—' : toPersianDigits(format(date, 'yyyy/MM/dd'));
+};
+
+/** The API's Jalali `1405/10/16` as that day's local midnight, the shape the pickers write. */
+export const fromJalaliDate = (jalaliDate: string): Date => {
+  const [year, month, day] = jalaliDate.split('/').map(Number);
+  return newDate(year, month - 1, day);
 };

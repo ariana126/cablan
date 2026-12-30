@@ -44,6 +44,7 @@ import { MaterialRepository } from '@products/domain/service/material.repository
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // ADR 0007: an aggregate's change and its audit entry commit or roll back
@@ -266,6 +267,7 @@ describe('transactional audit trail', () => {
         IdentityModule,
         ProductsModule,
         ManufacturingInstructionsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
         // Must stay after AuditLoggingModule; see TripwireModule.
         TripwireModule,

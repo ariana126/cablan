@@ -5,8 +5,8 @@ import {
   CurrentShiftCannotBeCorrected,
   ShiftDayNotFound,
 } from '@shift-scheduling/application/exceptions';
+import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
 import { SHIFT_CALENDAR_LOCK } from '@shift-scheduling/application/service/shift-calendar-lock';
-import { ShiftCalendarReader } from '@shift-scheduling/application/service/shift-calendar-reader';
 import {
   Segment,
   ShiftCalendar,
@@ -27,14 +27,14 @@ export class CorrectShiftDayHandler implements ICommandHandler<
 > {
   constructor(
     private readonly corrections: ShiftDayCorrectionRepository,
-    private readonly calendarReader: ShiftCalendarReader,
+    private readonly calendarLoader: ShiftCalendarLoader,
     private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
   async execute(command: CorrectShiftDayCommand): Promise<void> {
     await this.unitOfWork.runExclusively(SHIFT_CALENDAR_LOCK, async () => {
-      const calendar = await this.calendarReader.read();
+      const calendar = await this.calendarLoader.read();
       const day = dayMeant(calendar, command);
       const shifts = DayShifts.of(
         command.shifts,

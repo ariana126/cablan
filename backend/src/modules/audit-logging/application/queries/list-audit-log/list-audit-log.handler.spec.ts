@@ -3,6 +3,7 @@ import {
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
 import { InMemoryAuditLogRepository } from '@audit-logging/application/support/in-memory-audit-log-repository';
+import { InMemoryShiftCalendarReader } from '@audit-logging/application/support/in-memory-shift-calendar-reader';
 import { Role } from '@framework/domain';
 
 import {
@@ -30,6 +31,36 @@ describe('endOfCalendarDayExclusive', () => {
     ).toEqual(new Date('2026-07-01T00:00:00.000Z'));
   });
 });
+
+/** A clock time in Tehran on 1405/10/16. */
+const tehran = (time: string) => new Date(`2027-01-06T${time}:00+03:30`);
+
+/** One entry per row, on that day. */
+async function entries(
+  ...rows: readonly [time: string, actor: string, type?: AuditRecordType][]
+): Promise<InMemoryAuditLogRepository> {
+  const repository = new InMemoryAuditLogRepository();
+  for (const [time, actorName, recordType] of rows) {
+    await repository.record({
+      occurredAt: tehran(time),
+      actorId: actorName,
+      actorName,
+      recordType: recordType ?? AuditRecordType.User,
+      recordId: `${actorName} ${time}`,
+      action: AuditAction.Registered,
+      changes: [],
+      subject: null,
+    });
+  }
+  return repository;
+}
+
+function makeSut(
+  repository: InMemoryAuditLogRepository,
+  calendar = new InMemoryShiftCalendarReader(),
+): ListAuditLogHandler {
+  return new ListAuditLogHandler(repository, calendar);
+}
 
 // A daily BOM's entry and a pro-forma's, at one instant.
 async function bomAndProformaEntries(): Promise<InMemoryAuditLogRepository> {
@@ -61,7 +92,7 @@ describe('ListAuditLogHandler', () => {
       action: AuditAction.Edited,
       changes: [],
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const result = await sut.execute(
       new ListAuditLogQuery(1, 20, {
@@ -84,7 +115,7 @@ describe('ListAuditLogHandler', () => {
       action: AuditAction.Edited,
       changes: [],
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const result = await sut.execute(
       new ListAuditLogQuery(1, 20, {
@@ -115,7 +146,7 @@ describe('ListAuditLogHandler', () => {
       action: AuditAction.Deleted,
       changes: [],
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const result = await sut.execute(
       new ListAuditLogQuery(1, 20, {
@@ -156,7 +187,7 @@ describe('ListAuditLogHandler', () => {
       recordType: AuditRecordType.Bom,
       action: AuditAction.Deleted,
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const result = await sut.execute(
       new ListAuditLogQuery(1, 20, {
@@ -184,7 +215,7 @@ describe('ListAuditLogHandler', () => {
       action: AuditAction.Edited,
       changes: [],
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const none = await sut.execute(
       new ListAuditLogQuery(1, 20, { actors: [] }),
@@ -206,7 +237,7 @@ describe('ListAuditLogHandler', () => {
       action: AuditAction.Deleted,
       changes: [],
     });
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     const result = await sut.execute(new ListAuditLogQuery(1, 20, {}));
 
@@ -218,12 +249,13 @@ describe('ListAuditLogHandler', () => {
         recordType: AuditRecordType.User,
         recordId: 'user-1',
         action: AuditAction.Deleted,
+        shift: null,
       },
     ]);
   });
 
   it('lists no entries when none match', async () => {
-    const sut = new ListAuditLogHandler(new InMemoryAuditLogRepository());
+    const sut = makeSut(new InMemoryAuditLogRepository());
 
     const result = await sut.execute(new ListAuditLogQuery(1, 20, {}));
 
@@ -232,7 +264,7 @@ describe('ListAuditLogHandler', () => {
 
   it('passes page and pageSize through to the repository unchanged', async () => {
     const auditLogRepository = new InMemoryAuditLogRepository();
-    const sut = new ListAuditLogHandler(auditLogRepository);
+    const sut = makeSut(auditLogRepository);
 
     await sut.execute(new ListAuditLogQuery(2, 10, {}));
 
@@ -242,7 +274,7 @@ describe('ListAuditLogHandler', () => {
 
   describe('pro-forma entries (finance)', () => {
     it('are listed for the System Admin', async () => {
-      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+      const sut = makeSut(await bomAndProformaEntries());
 
       const result = await sut.execute(
         new ListAuditLogQuery(1, 20, {}, Role.SystemAdmin),
@@ -256,7 +288,7 @@ describe('ListAuditLogHandler', () => {
     });
 
     it('are never listed for the Factory Manager, even when filtered for', async () => {
-      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+      const sut = makeSut(await bomAndProformaEntries());
 
       const unfiltered = await sut.execute(
         new ListAuditLogQuery(1, 20, {}, Role.FactoryManager),
@@ -279,10 +311,160 @@ describe('ListAuditLogHandler', () => {
     });
 
     it('are hidden when the reader is not known', async () => {
-      const sut = new ListAuditLogHandler(await bomAndProformaEntries());
+      const sut = makeSut(await bomAndProformaEntries());
 
       const result = await sut.execute(new ListAuditLogQuery(1, 20, {}));
 
+      expect(result.total).toBe(1);
+    });
+  });
+
+  describe('the shift of each entry', () => {
+    // 1405/10/16 (2027-01-06), closed around noon and again after 20:00.
+    const DAY = '1405/10/16';
+    const calendar = () =>
+      new InMemoryShiftCalendarReader([
+        {
+          date: DAY,
+          name: 'صبح',
+          start: tehran('06:00'),
+          end: tehran('12:00'),
+        },
+        {
+          date: DAY,
+          name: 'تعطیل',
+          start: tehran('12:00'),
+          end: tehran('14:00'),
+        },
+        {
+          date: DAY,
+          name: 'عصر',
+          start: tehran('14:00'),
+          end: tehran('20:00'),
+        },
+        {
+          date: DAY,
+          name: 'تعطیل',
+          start: tehran('20:00'),
+          end: tehran('23:00'),
+        },
+      ]);
+
+    it('is given in the order of the list, null where the calendar has none', async () => {
+      const sut = makeSut(
+        await entries(['05:00', 'یاشار'], ['08:00', 'سینا'], ['13:00', 'مینا']),
+        calendar(),
+      );
+
+      const { items } = await sut.execute(new ListAuditLogQuery(1, 20, {}));
+
+      expect(items.map(({ actorName, shift }) => [actorName, shift])).toEqual([
+        ['مینا', { date: DAY, name: 'تعطیل' }],
+        ['سینا', { date: DAY, name: 'صبح' }],
+        ['یاشار', null],
+      ]);
+    });
+
+    it('is asked for once for the whole page, and only for that page', async () => {
+      const reader = calendar();
+      const sut = makeSut(
+        await entries(['07:00', 'یاشار'], ['08:00', 'سینا'], ['13:00', 'مینا']),
+        reader,
+      );
+
+      await sut.execute(new ListAuditLogQuery(1, 2, {}));
+
+      expect(reader.shiftsAskedFor).toEqual([
+        [tehran('13:00'), tehran('08:00')],
+      ]);
+    });
+
+    it('is not asked for when the page is empty', async () => {
+      const reader = calendar();
+
+      await makeSut(new InMemoryAuditLogRepository(), reader).execute(
+        new ListAuditLogQuery(1, 20, {}),
+      );
+
+      expect(reader.shiftsAskedFor).toEqual([]);
+    });
+
+    it('filters together with the user and the date range', async () => {
+      const sut = makeSut(
+        await entries(
+          ['08:00', 'یاشار'],
+          ['09:00', 'سینا'],
+          ['15:00', 'یاشار'],
+        ),
+        calendar(),
+      );
+      const shift = { date: DAY, name: 'صبح' };
+
+      const ofUser = await sut.execute(
+        new ListAuditLogQuery(1, 20, { shift, actors: ['یاشار'] }),
+      );
+      const ofLaterHours = await sut.execute(
+        new ListAuditLogQuery(1, 20, { shift, from: tehran('08:30') }),
+      );
+
+      expect(ofUser.items.map(({ recordId }) => recordId)).toEqual([
+        'یاشار 08:00',
+      ]);
+      expect(ofUser.total).toBe(1);
+      expect(ofLaterHours.items.map(({ recordId }) => recordId)).toEqual([
+        'سینا 09:00',
+      ]);
+      expect(ofLaterHours.total).toBe(1);
+    });
+
+    it('filters by every stretch of the day with that name', async () => {
+      const sut = makeSut(
+        await entries(['13:00', 'یاشار'], ['14:00', 'سینا'], ['21:00', 'مینا']),
+        calendar(),
+      );
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(1, 20, { shift: { date: DAY, name: 'تعطیل' } }),
+      );
+
+      expect(result.items.map(({ actorName }) => actorName)).toEqual([
+        'مینا',
+        'یاشار',
+      ]);
+      expect(result.total).toBe(2);
+    });
+
+    it('filters to an empty list for a shift the calendar does not have', async () => {
+      const sut = makeSut(await entries(['08:00', 'یاشار']), calendar());
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(1, 20, { shift: { date: DAY, name: 'شب' } }),
+      );
+
+      expect(result).toEqual({ items: [], total: 0 });
+    });
+
+    it('never brings finance entries to the Factory Manager when filtered by', async () => {
+      const sut = makeSut(
+        await entries(
+          ['08:00', 'یاشار', AuditRecordType.Bom],
+          ['09:00', 'یاشار', AuditRecordType.Proforma],
+        ),
+        calendar(),
+      );
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(
+          1,
+          20,
+          { shift: { date: DAY, name: 'صبح' } },
+          Role.FactoryManager,
+        ),
+      );
+
+      expect(result.items.map(({ recordType }) => recordType)).toEqual([
+        AuditRecordType.Bom,
+      ]);
       expect(result.total).toBe(1);
     });
   });

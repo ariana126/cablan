@@ -30,6 +30,7 @@ import { IdentityModule } from '@identity/infrastructure/identity.module';
 import { ConfigModule } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 
 // "The latest daily BOM of its tracking number", the fact re-sampling turns
 // on, as Postgres answers it — on the write side (`BomRepository`, which
@@ -109,6 +110,7 @@ describe('daily-BOM re-sampling: the latest daily BOM of a tracking number', () 
         DomainEventsModule,
         IdentityModule,
         BomsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

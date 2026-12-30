@@ -113,6 +113,27 @@ export interface TrackedAuditRow {
 
 let rowsByNumber = new Map<number, TrackedAuditRow>();
 let realIdByPlaceholder = new Map<string, string>();
+let rowsAreStaged = false;
+
+/** Makes entries staged one by one (`audit-log-shifts.ts`) the rows, in place of the ten. */
+export const bindStagedAuditRows = (
+  rows: Map<number, TrackedAuditRow>,
+): void => {
+  rowsByNumber = rows;
+  realIdByPlaceholder = new Map();
+  rowsAreStaged = true;
+};
+
+/** The staged rows a «فقط رویدادهای ردیف …» leaves out, which must not be shown. None for the ten
+ * real changes, of which only presence is checked. */
+export const theStagedRowsOtherThan = (
+  rowNumbers: number[],
+): TrackedAuditRow[] =>
+  rowsAreStaged
+    ? [...rowsByNumber]
+        .filter(([rowNumber]) => !rowNumbers.includes(rowNumber))
+        .map(([, row]) => row)
+    : [];
 
 /** The row's own tracked {actor, recordType, recordId, action} — everything a `Then` step needs
  * to build an expectation against `screenplay/audit-logging/view-audit-log.ts`'s own assertions. */
@@ -161,6 +182,7 @@ export const registerAuditLogFixtures = async (
 ): Promise<void> => {
   rowsByNumber = new Map();
   realIdByPlaceholder = new Map();
+  rowsAreStaged = false;
 
   const admin = actorCalled('یاشار');
   await admin.attemptsTo(FreezeTimeAt(NOISE_INSTANT), LogInAsPersona('یاشار'));

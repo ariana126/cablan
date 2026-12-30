@@ -45,6 +45,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 import {
@@ -249,6 +250,7 @@ describe('manufacturing instructions and their standard BOMs', () => {
         ProductsModule,
         ManufacturingInstructionsModule,
         BomsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

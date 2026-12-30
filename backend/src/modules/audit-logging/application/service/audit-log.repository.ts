@@ -1,3 +1,4 @@
+import { TimeWindow } from '@framework/application';
 import { Identity } from '@framework/domain';
 
 // The finite set this module recognises: every mutating event wired up across
@@ -215,6 +216,8 @@ export interface AuditLogFilters {
   readonly recordId?: string;
   readonly from?: Date;
   readonly to?: Date;
+  // Within any of these, and within `from`/`to` as well.
+  readonly occurredAtWindows?: TimeWindow[];
 }
 
 export interface AuditLogSearchCriteria {

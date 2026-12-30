@@ -61,6 +61,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 import { allocateToSales } from './support/receipt-decisions';
@@ -481,6 +482,7 @@ describe('sales returns against Postgres (finance area 7)', () => {
         PrismaTransactionsModule,
         DomainEventsModule,
         IdentityModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
         FinanceModule.register(
           FinanceSettings.fromEnvironment({

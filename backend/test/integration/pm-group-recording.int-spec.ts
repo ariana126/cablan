@@ -38,6 +38,7 @@ import { ConfigModule } from '@nestjs/config';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // Several PM plan items of one equipment recorded in one submission after a
@@ -166,6 +167,7 @@ describe('PM group recording against Postgres (issue #161)', () => {
         DomainEventsModule,
         IdentityModule,
         MaintenanceModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

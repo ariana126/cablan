@@ -39,8 +39,15 @@ export class InMemoryAuditLogRepository extends AuditLogRepository {
 
   search(criteria: AuditLogSearchCriteria): Promise<AuditLogSearchResult> {
     this.lastSearchCriteria = criteria;
-    const { actors, recordTypes, actions, recordId, from, to } =
-      criteria.filters;
+    const {
+      actors,
+      recordTypes,
+      actions,
+      recordId,
+      from,
+      to,
+      occurredAtWindows,
+    } = criteria.filters;
     const excluded = criteria.filters.excludedRecordTypes ?? [];
     const matching = this.recorded
       .filter((entry) => !excluded.includes(entry.recordType))
@@ -57,6 +64,13 @@ export class InMemoryAuditLogRepository extends AuditLogRepository {
       .filter((entry) => recordId === undefined || entry.recordId === recordId)
       .filter((entry) => from === undefined || entry.occurredAt >= from)
       .filter((entry) => to === undefined || entry.occurredAt < to)
+      .filter(
+        ({ occurredAt }) =>
+          occurredAtWindows === undefined ||
+          occurredAtWindows.some(
+            ({ start, end }) => start <= occurredAt && occurredAt < end,
+          ),
+      )
       // Reversed first, so a stable sort leaves same-instant entries
       // newest-recorded first, as the real repository's tie-breaker does.
       .toReversed()

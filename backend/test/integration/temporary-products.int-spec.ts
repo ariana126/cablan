@@ -29,6 +29,7 @@ import { TemporaryProductRegistrationOff } from '@products/domain/exceptions/tem
 import { TemporaryProductRegistration } from '@products/domain/temporary-product-registration.aggregate';
 import { TemporaryProductName } from '@products/domain/value/temporary-product-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // Temporary products (issue #152) against Postgres, through the app's real
@@ -151,6 +152,7 @@ describe('temporary products', () => {
         DomainEventsModule,
         IdentityModule,
         ProductsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

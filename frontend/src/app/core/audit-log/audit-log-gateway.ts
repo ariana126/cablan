@@ -117,6 +117,12 @@ export type AppAuditAction =
   | 'Cancelled'
   | 'DayCorrected';
 
+/** One shift of one day: the day's Jalali date, `1405/10/16` in Latin digits, and the shift's name. */
+export interface AppShiftRef {
+  readonly date: string;
+  readonly name: string;
+}
+
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {
   readonly id: string;
@@ -125,6 +131,8 @@ export interface AppAuditLogEntry {
   readonly recordType: AppRecordType;
   readonly recordId: string;
   readonly action: AppAuditAction;
+  /** The factory shift it happened in, by the calendar as it is now; `null` where no program covers it. */
+  readonly shift: AppShiftRef | null;
 }
 
 export interface AppAuditLogPage {
@@ -141,6 +149,7 @@ export interface AppAuditLogFilters {
   readonly recordId?: string;
   readonly from?: string;
   readonly to?: string;
+  readonly shift?: AppShiftRef;
 }
 
 /** Every distinct value the log holds for the three list-valued filters, unfiltered. */
@@ -206,6 +215,9 @@ function toListDto(page: number, pageSize: number, filters?: AppAuditLogFilters)
   if (filters.to !== undefined) {
     wire.to = filters.to;
   }
+  if (filters.shift !== undefined) {
+    wire.shift = { date: filters.shift.date, name: filters.shift.name };
+  }
 
   if (Object.keys(wire).length > 0) {
     dto.filters = wire;
@@ -221,6 +233,7 @@ function toAppAuditLogEntry(item: AuditLogControllerList200ItemsItem): AppAuditL
     recordType: (item.recordType ?? 'User') as AppRecordType,
     recordId: item.recordId ?? '',
     action: (item.action ?? 'Registered') as AppAuditAction,
+    shift: item.shift ?? null,
   };
 }
 

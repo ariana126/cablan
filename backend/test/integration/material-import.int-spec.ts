@@ -30,6 +30,7 @@ import { MaterialImportRepository } from '@products/domain/service/material-impo
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 import { Request, Response } from 'express';
 
 // Issue #74 against the test stack's real Postgres (`make
@@ -131,6 +132,7 @@ describe('material import', () => {
         DomainEventsModule,
         IdentityModule,
         ProductsModule,
+        ShiftSchedulingModule,
         AuditLoggingModule,
       ],
     }).compile();

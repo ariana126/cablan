@@ -12,6 +12,7 @@ import {
   cycleOpenOnItsFirstDay,
   EndOfShift,
   ROUTINE_SHIFTS,
+  Shift,
   ShiftProgramSpec,
 } from './shift-program-details';
 
@@ -79,8 +80,9 @@ export const unstartedProgramWasCancelledBy = (
 export const shiftDayWasCorrectedBy = (
   personaName: string,
   date: string,
+  shifts: Shift[] = ROUTINE_SHIFTS,
 ): Promise<void> =>
   asThePersona(
     personaName,
-    accepted(CorrectShiftDay.viaApiUsing(date, ROUTINE_SHIFTS)),
+    accepted(CorrectShiftDay.viaApiUsing(date, shifts)),
   );
