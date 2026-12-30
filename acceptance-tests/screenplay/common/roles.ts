@@ -2,12 +2,12 @@
  * The roles the system recognises, written exactly as the business itself writes them —
  * this is also the literal Persian text repeated across the whole spec suite's authorisation
  * rules (e.g. bom-registration/registring-component.feature's
- * "قانون: فقط مدیریت و مدیر سیستم مجاز به ثبت، ویرایش یا حذف جز هستند").
+ * "قانون: فقط مدیر بازرسی و مدیر سیستم مجاز به ثبت، ویرایش یا حذف جز هستند").
  */
 export type SystemRole =
   | 'مدیر سیستم'
-  | 'مدیریت'
-  | 'بازرس کنترل کیفیت'
+  | 'مدیر بازرسی'
+  | 'بازرس خط'
   | 'گزارشگیر'
   | 'مدیر فنی'
   | 'بازرس PM'
@@ -18,8 +18,8 @@ export type SystemRole =
 
 const allSystemRoles: SystemRole[] = [
   'مدیر سیستم',
-  'مدیریت',
-  'بازرس کنترل کیفیت',
+  'مدیر بازرسی',
+  'بازرس خط',
   'گزارشگیر',
   'مدیر فنی',
   'بازرس PM',
@@ -39,8 +39,8 @@ const allSystemRoles: SystemRole[] = [
  */
 const apiRoleBySystemRole: Record<SystemRole, string> = {
   'مدیر سیستم': 'system_admin',
-  مدیریت: 'management',
-  'بازرس کنترل کیفیت': 'qc_inspector',
+  'مدیر بازرسی': 'management',
+  'بازرس خط': 'qc_inspector',
   گزارشگیر: 'reporter',
   // Maintenance management (issue #69, `docs/superpowers/plans/2026-10-29-maintenance-management.md`).
   'مدیر فنی': 'technical_manager',

@@ -110,7 +110,7 @@ describe('UsersPage', () => {
 
     expect(root.textContent).toContain('Sina Ghadrdan');
     expect(root.textContent).toContain('sina.q');
-    expect(root.textContent).toContain('بازرس کنترل کیفیت');
+    expect(root.textContent).toContain('بازرس خط');
     expect(root.textContent).toContain('مدیر سیستم');
   });
 

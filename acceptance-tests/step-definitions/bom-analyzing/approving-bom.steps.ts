@@ -114,7 +114,7 @@ Given(
     ]),
 );
 
-// «ویرایش مدیریت از صفحه آنالیز های روزانه در توضیحات مدیریت نمی آید» — a reviewer's edit from the
+// «ویرایش مدیر بازرسی از صفحه آنالیز های روزانه در توضیحات مدیریت نمی آید» — a reviewer's edit from the
 // daily BOM list is a correction, whoever makes it.
 Given(
   '{actorName} از لیست آنالیز های روزانه وزن مواد اولیه {string} جز {string} آن را با دلیل {string} به {string} تغییر داده باشد',
@@ -222,7 +222,7 @@ When('{actor} شماره سفارش آن آنالیز روزانه را پاک �
   actor.attemptsTo(AttemptToClearOrderNumberOfDailyBom.viaApi(thatDailyBom())),
 );
 
-// Also daily-bom-edit-details.feature's «ویرایش مدیریت از داشبورد در جزئیات ویرایش نمی آید». API,
+// Also daily-bom-edit-details.feature's «ویرایش مدیر بازرسی از داشبورد در جزئیات ویرایش نمی آید». API,
 // like the rest of this feature: the dashboard's own inline edit is driven by bom-dashboard's and
 // daily-bom-edit-details' «از داشبورد … تغییر می دهد» (without «و سپس … تایید می کند»).
 When(

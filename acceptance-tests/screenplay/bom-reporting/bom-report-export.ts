@@ -232,7 +232,7 @@ const EDIT_HEADING =
 /**
  * The exported «توضیحات مدیریت» cell with its edit heading lines removed — its change lines only,
  * joined by `\n`. Only for this column, and only here: exporting-bom.feature's «توضیحات خودکار
- * ویرایش مدیریت در خروجی اکسل» predates issue #73, which made a heading («کاربر … در … ساعت … به علت
+ * ویرایش مدیر بازرسی در خروجی اکسل» predates issue #73, which made a heading («کاربر … در … ساعت … به علت
  * … تغییرات زیر را انجام داد») a mandatory prefix of every review-edit block, and that older Gherkin
  * states neither the reason nor the time the heading would carry. The stakeholder has been told to
  * update it; until then the export is checked on what the Gherkin does state, the change lines. A

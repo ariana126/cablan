@@ -308,7 +308,7 @@ Then('شماره ردیابی آنالیز مربوط به آن رویداد {st
   ),
 );
 
-// قانون: ویرایش و سپس تایید توسط مدیریت ... / بازگشت به در انتظار تایید در اثر ویرایش ... — the
+// قانون: ویرایش و سپس تایید توسط مدیر بازرسی ... / بازگشت به در انتظار تایید در اثر ویرایش ... — the
 // precondition just before the change takes a baseline of the daily BOM's events, so the `Then`s
 // can name "رویداد ویرایش", "رویداد تایید" and "رویداد بازگشت به در انتظار تایید" without guessing
 // (`approval-audit-fixtures.ts`). The «اکنون … ساعت … باشد» before the edit is shared, in

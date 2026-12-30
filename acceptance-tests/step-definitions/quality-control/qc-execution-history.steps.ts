@@ -250,7 +250,7 @@ Then('تعداد انجام فعالیت ها به صورت زیر باشد', (t
   asTheSystemAdmin(EnsureTheQcRecordCountsAre(table.hashes())),
 );
 
-// قانون: فقط مدیریت و مدیر سیستم سوابق فعالیت های QC را بررسی می کنند
+// قانون: فقط مدیر بازرسی و مدیر سیستم سوابق فعالیت های QC را بررسی می کنند
 
 When('{actor} تلاش می کند سوابق فعالیت های QC را مشاهده کند', (actor: Actor) =>
   performAsTheActor(actor, ViewTheQcRecords.attemptedViaApi()),

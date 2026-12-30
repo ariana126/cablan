@@ -201,7 +201,7 @@ When(
     removeAndConfirmThroughTheBrowser(actor, rowsNamed(row)),
 );
 
-// قانون: فقط مدیریت و مدیر سیستم مجاز به بارگذاری مواد اولیه از اکسل هستند
+// قانون: فقط مدیر بازرسی و مدیر سیستم مجاز به بارگذاری مواد اولیه از اکسل هستند
 // («مواد اولیه جدیدی ثبت نشده باشد» — registring-material.steps.ts; «پیغام خطای عدم دسترسی نشان داده
 // شود» — step-definitions/common.steps.ts. The attempt is remembered for the former.)
 

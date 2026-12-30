@@ -763,7 +763,7 @@ export class BomsPage {
   }
 
   /**
-   * بازرس کنترل کیفیت، مدیریت and مدیر سیستم may register, edit or delete a daily BOM; گزارشگیر
+   * بازرس خط، مدیر بازرسی and مدیر سیستم may register, edit or delete a daily BOM; گزارشگیر
    * may not. `canManageBoms` in `core/identity/permissions.ts` is where that rule lives — note it
    * is a *wider* set than the standard-BOM page's, which excludes the QC inspector. The role comes
    * from `GET /users/me`, already resolved by `guardedRoute` before this page is constructed.

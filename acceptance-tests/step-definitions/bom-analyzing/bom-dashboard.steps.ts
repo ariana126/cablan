@@ -436,7 +436,7 @@ When(
     ),
 );
 
-// قانون: بازرس کنترل کیفیت به داشبورد آنالیز های روزانه دسترسی ندارد (issue #130)
+// قانون: بازرس خط به داشبورد آنالیز های روزانه دسترسی ندارد (issue #130)
 //
 // The refusal is the backend's 403, so the attempt goes over HTTP (`bom-dashboard-access.ts`);
 // «پیغام خطای عدم دسترسی نشان داده شود» is step-definitions/common.steps.ts's.

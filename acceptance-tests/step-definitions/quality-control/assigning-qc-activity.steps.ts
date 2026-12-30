@@ -91,7 +91,7 @@ Then('پیغام خطای تکراری بودن تخصیص نشان داده ش�
   actorInTheSpotlight().attemptsTo(EnsureToldTheActivityIsAlreadyAssigned()),
 );
 
-// قانون: فقط مدیریت و مدیر سیستم فعالیت QC را به تجهیز تخصیص می دهند یا تخصیص آن را برمی دارند
+// قانون: فقط مدیر بازرسی و مدیر سیستم فعالیت QC را به تجهیز تخصیص می دهند یا تخصیص آن را برمی دارند
 // The «<تغییر>» attempts note the equipment's activities first, for «… تغییر نکرده باشد».
 
 Then(

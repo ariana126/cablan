@@ -41,7 +41,7 @@ export interface StandardBomReportDetailDialogData {
   readonly miCode: string;
   /** Whether to offer the two write actions at all — `/standard-boms` passes its own `canManage()`,
    * so the card and the list row hide them together rather than the card offering something the row
-   * does not. A گزارشگیر or a بازرس کنترل کیفیت reads this card and finds only "بستن". */
+   * does not. A گزارشگیر or a بازرس خط reads this card and finds only "بستن". */
   readonly canManage: boolean;
 }
 

@@ -210,7 +210,7 @@ Then(
 // قانون: برای هر ویرایش از لیست آنالیز های روزانه یا از پیش نمایش پس از ثبت … به عنوان جزئیات
 // ویرایش ثبت می شود
 
-// Also approving-bom.feature's «ویرایش مدیریت از صفحه آنالیز های روزانه در توضیحات مدیریت نمی آید».
+// Also approving-bom.feature's «ویرایش مدیر بازرسی از صفحه آنالیز های روزانه در توضیحات مدیریت نمی آید».
 Then('جزئیات ویرایش آن آنالیز روزانه به صورت زیر باشد', (table: DataTable) =>
   actorInTheSpotlight().attemptsTo(
     EnsureEditDetailsOfThatDailyBomAre(linesFrom(table, 'جزئیات ویرایش')),

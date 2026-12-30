@@ -208,8 +208,8 @@ describe('fieldValue', () => {
 
   it.each([
     ['system_admin', 'مدیر سیستم'],
-    ['management', 'مدیریت'],
-    ['qc_inspector', 'بازرس کنترل کیفیت'],
+    ['management', 'مدیر بازرسی'],
+    ['qc_inspector', 'بازرس خط'],
     ['reporter', 'گزارشگیر'],
   ])("translates the role value '%s' with the users page's own role label", (value, label) => {
     expect(fieldValue('role', value)).toBe(label);

@@ -141,7 +141,7 @@ Then(
   orderHoldsExactlyTwo,
 );
 
-// قانون: فقط مدیریت و مدیر سیستم مجاز به تعریف، ویرایش یا حذف سفارش هستند
+// قانون: فقط مدیر بازرسی و مدیر سیستم مجاز به تعریف، ویرایش یا حذف سفارش هستند
 
 /** Every «تلاش …» on an order notes the orders first (as the observer), so «… ویرایش نشده باشد» and
  * «سفارش جدیدی ثبت نشده باشد» can say nothing changed; and records that it went over HTTP. */

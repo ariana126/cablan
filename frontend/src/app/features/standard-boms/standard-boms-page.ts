@@ -572,7 +572,7 @@ export class StandardBomsPage {
   }
 
   /**
-   * Only مدیریت and مدیر سیستم may register, edit or delete a standard BOM — a بازرس کنترل کیفیت
+   * Only مدیر بازرسی and مدیر سیستم may register, edit or delete a standard BOM — a بازرس خط
    * reads them but never writes them, unlike the daily BOMs it owns. `canManageStandardBoms` in
    * `core/identity/permissions.ts` is where that rule lives; the role comes from `GET /users/me`,
    * already resolved by `guardedRoute` before this page is constructed.

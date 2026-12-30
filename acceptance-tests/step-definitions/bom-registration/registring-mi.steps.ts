@@ -142,7 +142,7 @@ import { theMiCodeErrorIsAbout } from '../../screenplay/common/mi-code-error-con
 // `2026-12-07-manufacturing-information.md`, Q1).
 //
 // Doors: every plain active `When` drives `/manufacturing-instructions` (`mi-form.ts`); a «تلاش …»
-// goes through the browser for a role that may write MIs (مدیریت, مدیر کارخانه, مدیر سیستم — the
+// goes through the browser for a role that may write MIs (مدیر بازرسی, مدیر کارخانه, مدیر سیستم — the
 // refusal is the form's or the dialog's alert, `common/refusal-door-context.ts`) and over HTTP for
 // one that may not (the backend's 403). Every attempt notes the MIs first, so «… ویرایش نشده باشد»,
 // «… جدیدی ثبت نشده باشد» and «ترکیب … تغییر نکرده باشد» compare with how they stood. Facts are read
@@ -480,7 +480,7 @@ Then(
 );
 
 // ---------------------------------------------------------------------------------------------
-// قانون: فقط مدیریت، مدیر کارخانه و مدیر سیستم مجاز به ثبت، ویرایش یا حذف روش تولید هستند
+// قانون: فقط مدیر بازرسی، مدیر کارخانه و مدیر سیستم مجاز به ثبت، ویرایش یا حذف روش تولید هستند
 
 When(
   '{actor} تلاش می کند روش تولید {string} را برای محصول {string} ثبت کند',

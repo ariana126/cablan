@@ -53,7 +53,7 @@ Then('فعالیت QC {string} به هیچ تجهیزی تخصیص داده نش
   asTheSystemAdmin(EnsureQcActivityIsAssignedToNoEquipment(name)),
 );
 
-// قانون: فقط مدیریت و مدیر سیستم فعالیت های QC را تعریف و ویرایش می کنند
+// قانون: فقط مدیر بازرسی و مدیر سیستم فعالیت های QC را تعریف و ویرایش می کنند
 
 When('{actor} تلاش می کند فعالیت QC جدیدی تعریف کند', async (actor: Actor) => {
   await noteTheCatalog();

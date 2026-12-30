@@ -263,7 +263,7 @@ const essentialsOf = (mi: ManufacturingInstructionReadModel) => ({
 
 /** The roles that may write MIs — they reach the page; everyone else is tried over HTTP. */
 export const mayWriteMis = (personaName: string): boolean =>
-  ['مدیر سیستم', 'مدیریت', 'مدیر کارخانه'].includes(
+  ['مدیر سیستم', 'مدیر بازرسی', 'مدیر کارخانه'].includes(
     personaIdentity(personaName).role,
   );
 

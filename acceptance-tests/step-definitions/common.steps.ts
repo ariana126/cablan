@@ -438,7 +438,7 @@ Then('پیغام خطای شماره ردیابی نشان داده شود', () 
   ),
 );
 
-// Who sees the list of orders (issue #130) — registring-order's «تلاش بازرس کنترل کیفیت برای
+// Who sees the list of orders (issue #130) — registring-order's «تلاش بازرس خط برای
 // مشاهده سفارشات» and role-based-home-page's «تغییر نقش کاربر بدون ورود دوباره …» rule, two areas
 // saying the same sentence. The rule is the backend's, so both go over HTTP with the session the
 // actor already holds (`planning/order-list.ts`) — the home rule is precisely that a role change

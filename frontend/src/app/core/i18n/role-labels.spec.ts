@@ -9,6 +9,11 @@ describe('ROLE_LABELS', () => {
     expect(ROLE_LABELS[Role.pm_inspector]).toBe('بازرس PM');
   });
 
+  it('names the inspection manager and the line inspector in Persian', () => {
+    expect(ROLE_LABELS[Role.management]).toBe('مدیر بازرسی');
+    expect(ROLE_LABELS[Role.qc_inspector]).toBe('بازرس خط');
+  });
+
   // Issue #130.
   it('names the factory manager in Persian', () => {
     expect(ROLE_LABELS[Role.factory_manager]).toBe('مدیر کارخانه');

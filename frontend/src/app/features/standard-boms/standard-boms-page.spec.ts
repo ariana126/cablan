@@ -88,8 +88,8 @@ const row1 = {
 };
 
 /**
- * Renders the page for a signed-in user of `role`, defaulting to the مدیریت the write actions exist
- * for. The role is resolved *before* the component is created, exactly as `guardedRoute` does it in
+ * Renders the page for a signed-in user of `role`, defaulting to the مدیر بازرسی the write actions
+ * exist for. The role is resolved *before* the component is created, exactly as `guardedRoute` does it in
  * production — the page reads `CurrentUserStore.role()` synchronously to decide what to offer.
  */
 async function setUp(role: Role = Role.management) {
@@ -762,7 +762,7 @@ describe('StandardBomsPage', () => {
     });
   });
 
-  it('offers every write action to a System Admin, as it does to the مدیریت every other test uses', async () => {
+  it('offers every write action to a System Admin, as it does to the مدیر بازرسی every other test uses', async () => {
     const { fixture, httpMock, root } = await setUp(Role.system_admin);
     flushInitial(httpMock);
     await fixture.whenStable();

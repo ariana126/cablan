@@ -119,7 +119,7 @@ When(
     ),
 );
 
-// قانون: بازرس کنترل کیفیت به لیست آنالیز های استاندارد دسترسی ندارد (issue #130)
+// قانون: بازرس خط به لیست آنالیز های استاندارد دسترسی ندارد (issue #130)
 //
 // Both refusals are the backend's 403, so the attempts go over HTTP
 // (`standard-bom-report-access.ts`); «پیغام خطای عدم دسترسی نشان داده شود» is

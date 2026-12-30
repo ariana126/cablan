@@ -9,10 +9,10 @@ import { Role } from '../../api/model';
  * گزارشگیر (Reporter) role's whole purpose. What differs per role is register/edit/delete, and the
  * two domains draw that line in different places:
  *
- * - **Daily BOMs** — بازرس کنترل کیفیت، مدیریت، مدیر کارخانه، مدیر سیستم may write
+ * - **Daily BOMs** — بازرس خط، مدیر بازرسی، مدیر کارخانه، مدیر سیستم may write
  *   (`registring-bom.feature`).
- * - **Standard BOMs** — مدیریت، مدیر کارخانه و مدیر سیستم only; the daily-BOM form still reads them
- *   for a QC inspector, who never edits them (`registring-standard-bom.feature`).
+ * - **Standard BOMs** — مدیر بازرسی، مدیر کارخانه و مدیر سیستم only; the daily-BOM form still reads
+ *   them for a QC inspector, who never edits them (`registring-standard-bom.feature`).
  *
  * گزارشگیر writes in neither. مدیر کارخانه (issue #130) writes wherever Management does, and
  * approves too — but holds none of the System Admin's own powers below.
@@ -44,9 +44,9 @@ export function canManageBoms(role: Role | null): boolean {
   return role !== null && BOM_WRITERS.includes(role);
 }
 
-/** Who may review a daily BOM — approve or reject it — `approving-bom.feature`: «مدیریت و مدیر
- * سیستم». The same two roles that write standard BOMs, but a separate rule: the two happen to
- * agree today, and neither should move when the other does. */
+/** Who may review a daily BOM — approve or reject it — `approving-bom.feature`: «فقط مدیر
+ * بازرسی، مدیر کارخانه و مدیر سیستم». The same roles that write standard BOMs, but a separate
+ * rule: the two happen to agree today, and neither should move when the other does. */
 const BOM_APPROVERS: readonly Role[] = [Role.system_admin, Role.management, Role.factory_manager];
 
 /** Whether this role may approve or reject a daily BOM, or correct it from the dashboard. */

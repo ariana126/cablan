@@ -175,7 +175,7 @@ export const EnsureTemporaryProductRegistrationIs = (
 /** Whether the persona's role may register products: they reach the product form, anyone else is
  * tried over HTTP. */
 export const mayRegisterProducts = (personaName: string): boolean =>
-  ['مدیر سیستم', 'مدیریت', 'مدیر کارخانه'].includes(
+  ['مدیر سیستم', 'مدیر بازرسی', 'مدیر کارخانه'].includes(
     personaIdentity(personaName).role,
   );
 

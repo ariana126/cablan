@@ -272,7 +272,7 @@ When('{actor} نقش خودش را تغییر می دهد', (actor: Actor) =>
   // Any role other than مدیر سیستم itself would do — the backend rejects the attempt purely
   // because the caller is targeting their own id with a role field present, regardless of value
   // (`backend/.../identity/application/commands/update-user/update-user.handler.ts`).
-  actor.attemptsTo(ChangeOwnRole('مدیریت')),
+  actor.attemptsTo(ChangeOwnRole('مدیر بازرسی')),
 );
 
 Then('پیغام خطای عدم امکان تغییر نقش خود نشان داده شود', () =>

@@ -63,11 +63,12 @@ const seededSystemAdmin: Persona = {
  * state about these same names:
  * - مصطفی registers products/components/materials/standard BOMs
  *   (bom-registration/registring-{component,product,material,standard-bom}.feature's
- *   "فقط مدیریت و مدیر سیستم مجاز..." rules) → مدیریت (Management).
+ *   "فقط مدیر بازرسی و مدیر سیستم مجاز..." rules) → مدیر بازرسی
+ *   (Management).
  * - نیکروش registers daily BOM analyses
- *   (bom-registration/registring-bom.feature's "فقط بازرس کنترل کیفیت، مدیریت و مدیر سیستم
- *   مجاز..." rule, with سینا named there as the one role that's *not* allowed) → بازرس کنترل
- *   کیفیت (QC Inspector).
+ *   (bom-registration/registring-bom.feature's "فقط بازرس خط، مدیر بازرسی و مدیر سیستم
+ *   مجاز..." rule, with سینا named there as the one role that's *not* allowed) → بازرس خط
+ *   (QC Inspector).
  * - سینا is that excluded "گزارشگیر" in the same rule's "تلاش گزارشگیر برای ثبت آنالیز روزانه"
  *   example → گزارشگیر (Reporter).
  *
@@ -82,13 +83,13 @@ const personas: Record<string, Persona> = {
     displayName: 'مصطفی',
     username: 'mostafa',
     password: 'Mostafa-P@ss1',
-    role: 'مدیریت',
+    role: 'مدیر بازرسی',
   },
   نیکروش: {
     displayName: 'نیکروش',
     username: 'nikroosh',
     password: 'Nikroosh-P@ss1',
-    role: 'بازرس کنترل کیفیت',
+    role: 'بازرس خط',
   },
   سینا: {
     displayName: 'سینا',
