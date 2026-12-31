@@ -59,6 +59,7 @@ Every stack, checkout and throwaway container on the machine uses the one tag `c
 
 - **ESLint runs Prettier**, so `make lint` fails on formatting and `make fix-lint` reformats. Prettier's own
   target covers only `src/`; nothing formats Markdown.
+- **`fix-lint` can break types**: it rewrites `a > b ? a : b` on two `Date`s into `Math.max(a, b)`.
 - **The rules switched off in `eslint.config.mjs` are decisions, not oversights**; don't "clean them up".
 - **TypeScript is looser than you may assume**: only `strictNullChecks` is on, and `noImplicitAny` and
   `no-explicit-any` are off. The compiler won't catch an implicit `any`.

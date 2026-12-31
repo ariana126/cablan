@@ -43,12 +43,17 @@ stylesheet, so a change to those changes both.
 
 ## Rules
 
-- **QC's times are on Tehran's clock**, the filters' days and the visit chart's axis included (`qc-time.ts`,
-  `tehran-day-bounds.ts`), unlike PM's, which are in the viewer's zone. `/qc-inspection` says how long ago instead.
-- **The API measures two different gaps; don't derive either from the rows on screen.** A record's interval
+- **QC's times are on Tehran's clock**, the visit chart's axis included (`qc-time.ts`), unlike PM's, which are in the
+  viewer's zone. A free range of «بازه زمانی» is in the viewer's zone, as on every page with that dialog.
+  `/qc-inspection` says how long ago instead.
+- **The API measures three different gaps; don't derive any from the rows on screen.** A record's interval
   (`intervalMinutes`, in the history) runs from the previous record of the same activity on the same equipment, over
-  every record, so no filter changes it. The dashboard's gaps between visits (`minutesSincePreviousVisit`) are
-  measured after filtering, within the range, so the filters do change them.
+  every record, so no filter changes it. The dashboard's gaps between visits run from the
+  equipment's previous visit (`minutesSincePreviousVisit`) or the inspector's own, on any equipment
+  (`minutesSinceInspectorsPreviousVisit`). Both are measured after filtering, and only within a run of consecutive
+  shifts, so the filters do change them, and subtracting two rows would bridge shifts that are apart.
+- **The dashboard opens by asking for no time at all, never for `previous-day` by name.** The server then picks «روز
+  قبلی», and falls back to the last 24 hours where no shift program covers now. Asked by name, that is an empty page.
 - **A long gap or no visit is never coloured as a warning.** QC has no schedule, so nothing is late.
 - The QC folder shows the API's own `detail` for `equipment-retired`, since it names the equipment
   (`qc-equipment/server-errors.ts`). Everywhere else in QC the words are this app's.

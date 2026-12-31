@@ -111,13 +111,16 @@ its order of checks.
 
 ## Production QC
 
+- **The QC reads take shifts and presets through framework's `ShiftCalendarReader`**; they are POSTs only because a
+  month of shifts doesn't fit a URL.
 - **An interval is measured over every record of the pair**, whatever the filters, unassignments included
   (`QcExecutionReader.matching`). **The dashboard is the opposite**: it filters first, then measures between what is left.
-  So it reads `visitRecords`, with no window over the whole history.
+  So it reads `visitRecords`, with no window over the whole history. And it never measures across time its
+  `QcSelection` leaves out: each gap lies inside one stretch.
 - **Its `issues` are filtered record by record, never by visit**, so an activity filter drops an issue of the same visit's
   other activity.
-- **A visit is read, never stored**: the records of one submission, or one record without a submission. Only those in the
-  range count, placed at the earliest of them.
+- **A visit is read, never stored**: the records of one submission, or one record without a submission. Only those inside the
+  selection count, placed at the earliest of them.
 - **Order by `performed_at`, then `sequence`**, since the test clock stands still.
 - An activity unassigned but once recorded is still in use.
 - QC routes answer an unknown equipment with `equipment-not-found`, the PM routes with `entity-not-found`.

@@ -70,8 +70,8 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
 
 ## The time filter
 
-- **A page hosts `time-filter-dialog/` with two functions** that read the shift calendar, as
-  `features/audit-log/audit-log-page.ts` does. Every role may read them.
+- **A new page opens `time-filter-dialog/` through `pickTimeFilter`**, and gives it the shift calendar to read. Every
+  role may read that. The audit log and the two BOM pages still open the dialog themselves; don't copy them.
 - **A selection outlives the 31 days shown.** Only a shift that a _shown_ day no longer has is dropped; those of other
   days are kept, listed and sent. So count and send `selected()`, never what the rows hold.
 - **A preset is resolved by the server, never here**: its clock and calendar say what «روز قبلی» is.
