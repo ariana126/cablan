@@ -5,7 +5,7 @@ import { DeleteRequest, LastResponse, Send } from '@serenity-js/rest';
 import { Click, isVisible } from '@serenity-js/web';
 import { PmPlansPage } from '../ui/pm-plans-page';
 import { ChooseRowAction } from '../common/row-actions';
-import { readAsTheSystemAdmin } from '../common/observer';
+import { behindTheScenesAsTheSystemAdmin } from '../common/observer';
 import {
   isoDateToJalaliDate,
   jalaliDateToIsoDate,
@@ -20,14 +20,12 @@ import {
   EquipmentDetailsReadModel,
   isAnExecution,
   MaintenanceExecutionReadModel,
-  MaintenanceHistoryEntryReadModel,
-  maintenanceHistoryResource,
   readEquipment,
   readMaintenanceExecutions,
   readMaintenanceHistory,
   readTheEquipmentNamed,
 } from './maintenance-api';
-import { MaintenanceHistoryRange } from '../common/maintenance-history-view-context';
+import { MaintenanceHistoryView } from '../common/maintenance-history-view-context';
 import {
   theEquipmentNamed,
   theMaintenanceTaskNamed,
@@ -84,9 +82,9 @@ const TheExecutionRoute = (maintenanceTask: string, dueDate: string) =>
     async () => {
       const { equipmentName } = theMaintenanceTaskNamed(maintenanceTask);
       const { id: equipmentId } = theEquipmentNamed(equipmentName);
-      const history = await readAsTheSystemAdmin<
-        MaintenanceHistoryEntryReadModel[]
-      >(maintenanceHistoryResource(equipmentId));
+      const history = await behindTheScenesAsTheSystemAdmin((admin) =>
+        readMaintenanceHistory(admin, equipmentId),
+      );
       const execution = theOneExecution(
         history.filter(isAnExecution),
         maintenanceTask,
@@ -292,18 +290,18 @@ export const EnsureTheHistoryOfTheEquipmentNamedHolds = (
 
 /**
  * «سابقه تعمیرات … خالی باشد» — of the equipment the system has by that name now: no entry at all,
- * neither a recording nor a missed occurrence (issue #114) — of the range given, if any.
+ * neither a recording nor a missed occurrence (issue #114) — of the selection given, if any.
  */
 export const EnsureTheHistoryOfTheEquipmentNamedIsEmpty = (
   equipmentName: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Interaction =>
   Interaction.where(
     d`#actor ensures the maintenance history of ${equipmentName} is empty`,
     async (actor) => {
       const { id } = await readTheEquipmentNamed(actor, equipmentName);
       await Ensure.that(
-        await readMaintenanceHistory(actor, id, range),
+        await readMaintenanceHistory(actor, id, view),
         equals([]),
       ).performAs(actor);
     },

@@ -1,7 +1,7 @@
 import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 
-import { MaintenanceHistoryQueryDto } from './equipment/dto/maintenance-history-query.dto';
+import { MaintenanceHistorySearchDto } from './equipment/dto/maintenance-history-search.dto';
 import { RecordMaintenanceExecutionsDto } from './equipment/dto/record-maintenance-executions.dto';
 import { CompleteMissingSpecialtiesDto } from './maintenance-activity/dto/complete-missing-specialties.dto';
 import { MaintenanceActivityDto } from './maintenance-activity/dto/maintenance-activity.dto';
@@ -347,51 +347,53 @@ describe('maintenance request bodies', () => {
     });
   });
 
-  // Issue #114: both bounds or neither — a validation error otherwise,
-  // unlike the PM schedule's range.
-  describe('an equipment’s PM history range', () => {
-    it('is accepted without bounds', async () => {
-      expect(await invalidFields(MaintenanceHistoryQueryDto, {})).toEqual([]);
+  // Issues #114 and #209: shifts, or both bounds, or nothing.
+  describe('an equipment’s PM history filter', () => {
+    const from = '2026-07-04T20:30:00.000Z';
+    const to = '2026-07-10T20:29:59.999Z';
+    const shift = { date: '1405/07/06', name: 'صبح' };
+
+    it.each([
+      ['nothing', {}],
+      ['a range', { from, to }],
+      ['shifts', { shifts: [shift] }],
+      ['an empty list of shifts', { shifts: [] }],
+      ['400 shifts', { shifts: Array.from({ length: 400 }, () => shift) }],
+      ['nulls', { shifts: null, from: null, to: null }],
+    ])('is accepted with %s', async (_label, body) => {
+      expect(await invalidFields(MaintenanceHistorySearchDto, body)).toEqual(
+        [],
+      );
     });
 
-    // `CalendarDateRange` refuses it, and `DateRangeStartsAfterEnd` is
-    // mapped to the same 400 `validation-error` (exception.mapper.ts).
-    it('leaves a start after the end to the range itself', async () => {
+    // The handler refuses it, with `InvalidPmHistoryRange`.
+    it('leaves a start after the end to the handler', async () => {
       expect(
-        await invalidFields(MaintenanceHistoryQueryDto, {
-          from: '2026-07-11',
-          to: '2026-07-10',
+        await invalidFields(MaintenanceHistorySearchDto, {
+          from: to,
+          to: from,
         }),
       ).toEqual([]);
     });
 
     it.each([
-      ['2026-07-05', '2026-07-10'],
-      ['2026-07-05', '2026-07-05'],
-      ['2000-01-01', '2100-12-31'],
-    ])('is accepted from %p to %p', async (from, to) => {
-      expect(
-        await invalidFields(MaintenanceHistoryQueryDto, { from, to }),
-      ).toEqual([]);
-    });
-
-    it.each([
-      ['only a start', { from: '2026-07-05' }, ['to']],
-      ['only an end', { to: '2026-07-10' }, ['from']],
-      ['an empty start', { from: '', to: '2026-07-10' }, ['from']],
+      ['only a start', { from }, ['to']],
+      ['only an end', { to }, ['from']],
+      ['a week date', { from: '2026-W27-1', to }, ['from']],
+      ['a year of zero', { from: '0000-01-01', to }, ['from']],
       [
-        'a date that does not exist',
-        { from: '2026-02-30', to: '2026-03-01' },
-        ['from'],
+        '401 shifts',
+        { shifts: Array.from({ length: 401 }, () => shift) },
+        ['shifts'],
       ],
-      ['a Jalali date', { from: '2026-07-01', to: '1405/07/10' }, ['to']],
       [
-        'a year out of 2000–2100',
-        { from: '1999-12-31', to: '2026-07-10' },
-        ['from'],
+        'a date written otherwise',
+        { shifts: [{ ...shift, date: '1405-07-06' }] },
+        ['shifts'],
       ],
-    ])('is refused with %s', async (_label, query, fields) => {
-      expect(await invalidFields(MaintenanceHistoryQueryDto, query)).toEqual(
+      ['an empty name', { shifts: [{ ...shift, name: '' }] }, ['shifts']],
+    ])('is refused with %s', async (_label, body, fields) => {
+      expect(await invalidFields(MaintenanceHistorySearchDto, body)).toEqual(
         fields,
       );
     });

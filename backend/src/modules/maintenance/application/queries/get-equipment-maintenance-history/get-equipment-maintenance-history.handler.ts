@@ -1,3 +1,5 @@
+import { ShiftCalendarReader, ShiftRef } from '@framework/application';
+import { InvalidPmHistoryRange } from '@maintenance/application/exceptions/invalid-pm-history-range.exception';
 import { byPersianName } from '@maintenance/application/service/persian-order';
 import {
   PmPlanReader,
@@ -8,10 +10,17 @@ import { EquipmentRepository } from '@maintenance/domain/service/equipment.repos
 import { MaintenanceExecutionRepository } from '@maintenance/domain/service/maintenance-execution.repository';
 import { CalendarDate } from '@maintenance/domain/value/calendar-date.vo';
 import { CalendarDateRange } from '@maintenance/domain/value/calendar-date-range.vo';
+import { calendarDateFromJalaliText } from '@maintenance/domain/value/jalali-date-text';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { GetEquipmentMaintenanceHistoryQuery } from './get-equipment-maintenance-history.query';
 import { MaintenanceHistoryEntryReadModel } from './maintenance-history-entry.read-model';
+import {
+  dueDateSpan,
+  keepsDueDate,
+  keepsJob,
+  PmHistorySelection,
+} from './pm-history-selection';
 
 /** An entry and the day the history places it on. */
 interface DatedEntry {
@@ -35,9 +44,13 @@ interface DatedEntry {
  *
  * Newest first by the history date — a job's Tehran performed day, a missed
  * occurrence's due date; on one day, jobs before missed occurrences, jobs
- * by the time performed, newest first; then by activity name. A range keeps
- * the entries whose history date is in it: the jobs filtered here, the
- * missed occurrences computed for it alone (`occurrencesMissedIn`).
+ * by the time performed, newest first; then by activity name.
+ *
+ * A selection (`PmHistorySelection`) keeps the jobs performed in it, filtered
+ * here, and the missed occurrences due on its days, computed for the span of
+ * those days alone (`occurrencesMissedIn`). Shifts are resolved by the
+ * factory's calendar; a free range given with shifts, or starting after it
+ * ends, is `InvalidPmHistoryRange`.
  *
  * The activity's specialty is the catalog's current one, not a snapshot: it
  * cannot change once a PM plan holds the activity, so it is also the
@@ -50,11 +63,13 @@ export class GetEquipmentMaintenanceHistoryHandler implements IQueryHandler<GetE
     private readonly equipmentRepository: EquipmentRepository,
     private readonly executionRepository: MaintenanceExecutionRepository,
     private readonly planReader: PmPlanReader,
+    private readonly calendar: ShiftCalendarReader,
   ) {}
 
   async execute(
     query: GetEquipmentMaintenanceHistoryQuery,
   ): Promise<MaintenanceHistoryEntryReadModel[]> {
+    const selection = await this.selectionOf(query);
     const equipment = await this.equipmentRepository.get(query.equipmentId);
     const executions = await this.executionRepository.forEquipment(
       equipment.id,
@@ -66,15 +81,57 @@ export class GetEquipmentMaintenanceHistoryHandler implements IQueryHandler<GetE
     );
     const planItems = readable?.planItems ?? [];
     const today = this.planReader.today();
-    const { range } = query;
     const entries = [
       ...executions
-        .map((execution) => executed(execution, planItems))
-        .filter(({ day }) => !range || range.contains(day)),
-      ...planItems.flatMap((planItem) => missedIn(planItem, range, today)),
+        .filter(
+          (execution) =>
+            !selection || keepsJob(selection, execution.performedAt()),
+        )
+        .map((execution) => executed(execution, planItems)),
+      ...planItems.flatMap((planItem) => missedIn(planItem, selection, today)),
     ];
     return entries.toSorted(newestFirst).map(({ entry }) => entry);
   }
+
+  private async selectionOf({
+    shifts,
+    range,
+  }: GetEquipmentMaintenanceHistoryQuery): Promise<PmHistorySelection | null> {
+    if (shifts && range) {
+      throw InvalidPmHistoryRange.shiftsWithRange();
+    }
+    if (shifts) {
+      return {
+        kind: 'windows',
+        windows: shifts.length > 0 ? await this.calendar.windowsOf(shifts) : [],
+        dueDates: datesOf(shifts),
+      };
+    }
+    if (!range) return null;
+    const { from, to } = range;
+    if (from > to) {
+      throw InvalidPmHistoryRange.startingAfterEnd(from, to);
+    }
+    return {
+      kind: 'range',
+      from,
+      to,
+      days: CalendarDateRange.between(
+        CalendarDate.inTehranOf(from),
+        CalendarDate.inTehranOf(to),
+      ),
+    };
+  }
+}
+
+/**
+ * The distinct calendar dates the shifts are dated with. One that names no
+ * date a due date could fall on gives none.
+ */
+function datesOf(shifts: readonly ShiftRef[]): CalendarDate[] {
+  return [...new Set(shifts.map(({ date }) => date))]
+    .map((date) => calendarDateFromJalaliText(date))
+    .filter((date) => date !== null);
 }
 
 function executed(
@@ -96,11 +153,14 @@ function executed(
 
 function missedIn(
   planItem: ReadablePmPlanItem,
-  range: CalendarDateRange | null,
+  selection: PmHistorySelection | null,
   today: CalendarDate,
 ): DatedEntry[] {
+  const span = selection && dueDateSpan(selection);
+  if (selection && !span) return [];
   return planItem.occurrences
-    .occurrencesMissedIn(range, today)
+    .occurrencesMissedIn(span, today)
+    .filter(({ dueDate }) => !selection || keepsDueDate(selection, dueDate))
     .map((occurrence) => ({
       entry: MaintenanceHistoryEntryReadModel.missed(planItem, occurrence),
       day: occurrence.dueDate,

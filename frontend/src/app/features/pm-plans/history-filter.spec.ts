@@ -5,7 +5,7 @@ import {
   AppMaintenanceHistoryEntry,
   AppMissedOccurrence,
 } from '../../core/maintenance/equipment-gateway';
-import { filterHistory, historyRange, NO_HISTORY_FILTER } from './history-filter';
+import { filterHistory, historyTimeFilter, NO_HISTORY_FILTER } from './history-filter';
 
 const execution = (
   id: string,
@@ -81,27 +81,39 @@ describe('filterHistory', () => {
   });
 });
 
-describe('historyRange', () => {
-  it('asks for nothing narrower while neither day is chosen', () => {
-    expect(historyRange(null, null)).toBeUndefined();
+describe('historyTimeFilter', () => {
+  const FROM = new Date(2026, 8, 1, 8, 0).toISOString();
+  const TO = new Date(2026, 8, 30, 20, 0).toISOString();
+  const TO_WHOLE = new Date(2026, 8, 30, 20, 0, 59, 999).toISOString();
+
+  it('asks for nothing narrower without a filter', () => {
+    expect(historyTimeFilter(undefined)).toBeUndefined();
   });
 
-  it('sends the days chosen as ISO calendar dates, both ends included', () => {
-    expect(historyRange(new Date(2026, 8, 1), new Date(2026, 8, 30))).toEqual({
-      from: '2026-09-01',
-      to: '2026-09-30',
+  it('asks for the chosen shifts, whatever preset they came from', () => {
+    const shifts = [{ date: '1405/07/06', name: 'صبح' }];
+
+    expect(historyTimeFilter({ kind: 'shifts', shifts, preset: 'previous-day' })).toEqual({
+      shifts,
     });
   });
 
-  // The API takes both bounds or neither; an open end is the furthest day it accepts.
-  it('closes an open end at the furthest day the API accepts', () => {
-    expect(historyRange(new Date(2026, 8, 1), null)).toEqual({
-      from: '2026-09-01',
-      to: '2100-12-31',
+  it('takes the last minute of a free range whole', () => {
+    expect(historyTimeFilter({ kind: 'range', from: FROM, to: TO })).toEqual({
+      from: FROM,
+      to: TO_WHOLE,
     });
-    expect(historyRange(null, new Date(2026, 8, 30))).toEqual({
-      from: '2000-01-01',
-      to: '2026-09-30',
+  });
+
+  // The API takes both bounds or neither; an open end is the furthest day a date field offers.
+  it('closes an open end at the start of 2000 or the end of 2100', () => {
+    expect(historyTimeFilter({ kind: 'range', from: FROM, to: undefined })).toEqual({
+      from: FROM,
+      to: new Date(2100, 11, 31, 23, 59, 59, 999).toISOString(),
+    });
+    expect(historyTimeFilter({ kind: 'range', from: undefined, to: TO })).toEqual({
+      from: new Date(2000, 0, 1).toISOString(),
+      to: TO_WHOLE,
     });
   });
 });

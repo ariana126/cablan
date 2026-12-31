@@ -1,12 +1,10 @@
 import { SHIFT_PRESETS, type ShiftPreset } from '@framework/application';
+import { blankAsMissing } from '@maintenance/infrastructure/http/blank-as-missing';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsOptional } from 'class-validator';
 
-import {
-  blankAsMissing,
-  QcExecutionSearchDto,
-} from './qc-execution-search.dto';
+import { QcExecutionSearchDto } from './qc-execution-search.dto';
 
 /**
  * What the inspection monitoring dashboard is asked for: the QC records' own

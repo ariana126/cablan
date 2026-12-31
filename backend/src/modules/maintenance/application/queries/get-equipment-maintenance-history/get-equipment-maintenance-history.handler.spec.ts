@@ -1,10 +1,12 @@
+import { ShiftRef, TimeWindow } from '@framework/application';
 import { EntityNotFound, Identity } from '@framework/domain';
+import { InvalidPmHistoryRange } from '@maintenance/application/exceptions/invalid-pm-history-range.exception';
 import { PmPlanReader } from '@maintenance/application/service/pm-plan-reader';
 import { tehranMorningOf } from '@maintenance/application/support/fixed-clock';
 import { MaintenanceWorld } from '@maintenance/application/support/maintenance-world';
+import { StubShiftCalendarReader } from '@maintenance/application/support/stub-shift-calendar-reader';
 import { ActivitySpecialty } from '@maintenance/domain/value/activity-specialty.vo';
 import { CalendarDate } from '@maintenance/domain/value/calendar-date.vo';
-import { CalendarDateRange } from '@maintenance/domain/value/calendar-date-range.vo';
 import { IntervalDays } from '@maintenance/domain/value/interval-days.vo';
 import { MaintenanceActivityName } from '@maintenance/domain/value/maintenance-activity-name.vo';
 import { OperatingHours } from '@maintenance/domain/value/operating-hours.vo';
@@ -13,8 +15,49 @@ import { GetEquipmentMaintenanceHistoryHandler } from './get-equipment-maintenan
 import { GetEquipmentMaintenanceHistoryQuery } from './get-equipment-maintenance-history.query';
 import { MaintenanceHistoryEntryReadModel } from './maintenance-history-entry.read-model';
 
+/** A shift as the calendar gives it, and the window it is. */
+function shift(date: string, name: string, start: string, end: string) {
+  return {
+    ref: { date, name },
+    window: { start: new Date(start), end: new Date(end) },
+  };
+}
+
+// Tehran is UTC+03:30; 1405/07/06 is 2026-09-28.
+const MORNING_0706 = shift(
+  '1405/07/06',
+  'صبح',
+  '2026-09-28T06:00:00+03:30',
+  '2026-09-28T18:00:00+03:30',
+);
+const NIGHT_0706 = shift(
+  '1405/07/06',
+  'شب',
+  '2026-09-28T18:00:00+03:30',
+  '2026-09-29T06:00:00+03:30',
+);
+const NIGHT_0708 = shift(
+  '1405/07/08',
+  'شب',
+  '2026-09-30T18:00:00+03:30',
+  '2026-10-01T06:00:00+03:30',
+);
+
+/** Knows only the three shifts above, as `windowsOf` knows only its own. */
+class CalendarOfThreeShifts extends StubShiftCalendarReader {
+  override async windowsOf(shifts: readonly ShiftRef[]): Promise<TimeWindow[]> {
+    await super.windowsOf(shifts);
+    return [MORNING_0706, NIGHT_0706, NIGHT_0708]
+      .filter(({ ref }) =>
+        shifts.some(({ date, name }) => date === ref.date && name === ref.name),
+      )
+      .map(({ window }) => window);
+  }
+}
+
 function makeSut(today: string) {
   const world = new MaintenanceWorld(today);
+  const calendar = new CalendarOfThreeShifts();
   const sut = new GetEquipmentMaintenanceHistoryHandler(
     world.equipmentRepository,
     world.executionRepository,
@@ -23,8 +66,9 @@ function makeSut(today: string) {
       world.executionRepository,
       world.clock,
     ),
+    calendar,
   );
-  return { world, sut };
+  return { world, sut, calendar };
 }
 
 /** «اکسترودر 1»'s oil change, every 7 days from 07/01. */
@@ -36,6 +80,15 @@ function withWeeklyOilChange(today: string) {
   return { world, sut, extruder, oilChange, item };
 }
 
+/** From the first Tehran instant of the first day to the last of the second. */
+function daysRange([first, last]: [string, string]): { from: Date; to: Date } {
+  const { until } = CalendarDate.fromString(last).instantsInTehran();
+  return {
+    from: CalendarDate.fromString(first).instantsInTehran().from,
+    to: new Date(until.getTime() - 1),
+  };
+}
+
 function historyOf(
   sut: GetEquipmentMaintenanceHistoryHandler,
   equipmentId: Identity,
@@ -44,12 +97,8 @@ function historyOf(
   return sut.execute(
     new GetEquipmentMaintenanceHistoryQuery(
       equipmentId,
-      range
-        ? CalendarDateRange.between(
-            CalendarDate.fromString(range[0]),
-            CalendarDate.fromString(range[1]),
-          )
-        : null,
+      null,
+      range ? daysRange(range) : null,
     ),
   );
 }
@@ -493,6 +542,151 @@ describe('GetEquipmentMaintenanceHistoryHandler', () => {
         ['2026-07-08', 'missed'],
         ['2026-07-01', 'late'],
       ]);
+    });
+  });
+
+  // Issue #209. The weekly oil change from 1405/07/01 (2026-09-23): that
+  // due date done on 07/06 at 10:00, 07/08 missed, today 07/16.
+  describe('a selection of shifts', () => {
+    const jobDone = '2026-09-28T10:00:00+03:30';
+
+    function arrangement() {
+      const made = makeSut('2026-10-08');
+      const extruder = made.world.equipment('اکسترودر 1');
+      const item = made.world.planItem(
+        extruder,
+        made.world.activity('تعویض روغن'),
+        7,
+        '2026-09-23',
+      );
+      made.world.executed(extruder, item, '2026-09-23', new Date(jobDone));
+      const history = async (...shifts: ShiftRef[]) =>
+        rows(
+          await made.sut.execute(
+            new GetEquipmentMaintenanceHistoryQuery(extruder.id, shifts),
+          ),
+        );
+      return { ...made, extruder, item, history };
+    }
+
+    it('keeps the job performed during one of them and the occurrence missed on one of their dates', async () => {
+      const { history } = arrangement();
+
+      expect(await history(NIGHT_0708.ref, MORNING_0706.ref)).toEqual([
+        ['2026-09-30', 'missed'],
+        ['2026-09-23', 'late'],
+      ]);
+    });
+
+    it('leaves out a job performed on the shift’s date but outside its time', async () => {
+      const { history } = arrangement();
+
+      expect(await history(NIGHT_0706.ref)).toEqual([]);
+    });
+
+    it('holds the start of a shift’s time and not its end', async () => {
+      const { world, extruder, item, history } = arrangement();
+      world.executed(extruder, item, '2026-10-07', MORNING_0706.window.end);
+
+      expect(await history(MORNING_0706.ref)).toEqual([['2026-09-23', 'late']]);
+      expect(await history(NIGHT_0706.ref)).toEqual([
+        ['2026-10-07', 'on_time'],
+      ]);
+    });
+
+    it('keeps a night shift’s job after midnight, and only the due date of the day the shift started on', async () => {
+      const { world, extruder, item, history } = arrangement();
+      world.executed(
+        extruder,
+        item,
+        '2026-10-07',
+        new Date('2026-10-01T02:00:00+03:30'),
+      );
+      // Daily from 1405/07/09, so that day's due date is missed by today.
+      world.planItem(extruder, world.activity('بازدید'), 1, '2026-10-01');
+
+      expect(await history(NIGHT_0708.ref)).toEqual([
+        ['2026-10-07', 'on_time'],
+        ['2026-09-30', 'missed'],
+      ]);
+      expect(await history({ date: '1405/07/09', name: 'شب' })).toEqual([
+        ['2026-10-01', 'missed'],
+      ]);
+    });
+
+    it('finds no due date between the chosen ones', async () => {
+      const { history } = arrangement();
+
+      expect(
+        await history(
+          { date: '1405/07/06', name: 'شب' },
+          { date: '1405/07/10', name: 'شب' },
+        ),
+      ).toEqual([]);
+    });
+
+    it('is nothing when empty, without asking the calendar', async () => {
+      const { history, calendar } = arrangement();
+
+      expect(await history()).toEqual([]);
+      expect(calendar.windowsAskedFor).toEqual([]);
+    });
+
+    it.each(['1405/13/40', '0000/01/01', '9999/12/29', '1300/01/01'])(
+      'matches nothing for the date %s',
+      async (date) => {
+        const { history } = arrangement();
+
+        expect(await history({ date, name: 'شب' })).toEqual([]);
+      },
+    );
+  });
+
+  describe('a range of instants', () => {
+    it('keeps a job performed at either bound and drops one a millisecond outside', async () => {
+      const { world, sut, extruder, item } = withWeeklyOilChange('2026-07-16');
+      const done = new Date('2026-07-06T10:00:00.000Z');
+      world.executed(extruder, item, '2026-07-01', done);
+      const jobsWithin = async (from: number, to: number) => {
+        const entries = await sut.execute(
+          new GetEquipmentMaintenanceHistoryQuery(extruder.id, null, {
+            from: new Date(done.getTime() + from),
+            to: new Date(done.getTime() + to),
+          }),
+        );
+        return entries.filter((entry) => entry.kind === 'executed').length;
+      };
+
+      expect(await jobsWithin(0, 0)).toBe(1);
+      expect(await jobsWithin(1, 2)).toBe(0);
+      expect(await jobsWithin(-2, -1)).toBe(0);
+    });
+
+    it('is refused when it starts after it ends, even within one day', async () => {
+      const { sut, extruder } = withWeeklyOilChange('2026-07-16');
+
+      await expect(
+        sut.execute(
+          new GetEquipmentMaintenanceHistoryQuery(extruder.id, null, {
+            from: new Date('2026-07-06T10:00:00.000Z'),
+            to: new Date('2026-07-06T09:00:00.000Z'),
+          }),
+        ),
+      ).rejects.toMatchObject({ field: 'from' });
+    });
+
+    it('is refused together with shifts', async () => {
+      const { sut, extruder } = withWeeklyOilChange('2026-07-16');
+
+      await expect(
+        sut.execute(
+          new GetEquipmentMaintenanceHistoryQuery(
+            extruder.id,
+            [],
+            daysRange(['2026-07-05', '2026-07-10']),
+          ),
+        ),
+      ).rejects.toBeInstanceOf(InvalidPmHistoryRange);
     });
   });
 

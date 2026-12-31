@@ -84,7 +84,7 @@ async function setUp() {
   const whatGoesArrives = async () => {
     httpMock.expectOne({ method: 'GET', url: '/api/equipment/2' }).flush(DETAIL);
     httpMock
-      .expectOne({ method: 'GET', url: '/api/equipment/2/maintenance-history' })
+      .expectOne({ method: 'POST', url: '/api/equipment/2/maintenance-history/search' })
       .flush(HISTORY_WITH_MISSED);
     await fixture.whenStable();
   };

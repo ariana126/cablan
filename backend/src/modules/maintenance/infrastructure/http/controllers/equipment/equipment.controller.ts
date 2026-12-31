@@ -25,7 +25,6 @@ import { MaintenanceHistoryEntryReadModel } from '@maintenance/application/queri
 import { EquipmentReadModel } from '@maintenance/application/queries/list-equipment/equipment.read-model';
 import { ListEquipmentQuery } from '@maintenance/application/queries/list-equipment/list-equipment.query';
 import { CalendarDate } from '@maintenance/domain/value/calendar-date.vo';
-import { CalendarDateRange } from '@maintenance/domain/value/calendar-date-range.vo';
 import { EquipmentName } from '@maintenance/domain/value/equipment-name.vo';
 import {
   MAINTENANCE_PLANNER_ROLES,
@@ -55,7 +54,6 @@ import {
   Param,
   Patch,
   Post,
-  Query,
   UseGuards,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
@@ -74,7 +72,7 @@ import {
 } from '@nestjs/swagger';
 
 import { EquipmentNameDto } from './dto/equipment-name.dto';
-import { MaintenanceHistoryQueryDto } from './dto/maintenance-history-query.dto';
+import { MaintenanceHistorySearchDto } from './dto/maintenance-history-search.dto';
 import { ReactivateEquipmentDto } from './dto/reactivate-equipment.dto';
 import { RecordMaintenanceExecutionsDto } from './dto/record-maintenance-executions.dto';
 import { RenameEquipmentDto } from './dto/rename-equipment.dto';
@@ -215,11 +213,13 @@ export class EquipmentController {
     );
   }
 
-  @Get(':id/maintenance-history')
+  // A POST only because a selection of shifts doesn't fit a URL: it reads.
+  @Post(':id/maintenance-history/search')
   @Roles(...PM_SCHEDULE_ROLES)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'The equipment’s PM history: every execution, plus every occurrence missed as of today (not done by its next due date) — deactivated items’ up to their deactivation day; none due inside a service gap (while the equipment was retired), but those due before a retirement included; newest first by history date (an execution’s Tehran performed day, a missed occurrence’s due date), ties by activity name',
+      'The equipment’s PM history: every execution, plus every occurrence missed as of today (not done by its next due date) — deactivated items’ up to their deactivation day; none due inside a service gap (while the equipment was retired), but those due before a retirement included; newest first by history date (an execution’s Tehran performed day, a missed occurrence’s due date), ties by activity name. Filtered by shifts, or by a from–to range',
   })
   @ApiOkResponse({
     schema: { type: 'array', items: MaintenanceHistoryEntrySchema },
@@ -228,16 +228,17 @@ export class EquipmentController {
   @ApiNotFoundResponse({ schema: EntityNotFoundSchema })
   async maintenanceHistory(
     @Param('id') id: string,
-    @Query() query: MaintenanceHistoryQueryDto,
+    @Body() body: MaintenanceHistorySearchDto,
   ): Promise<MaintenanceHistoryEntryReadModel[]> {
     return this.queryBus.execute(
       new GetEquipmentMaintenanceHistoryQuery(
         Identity.fromString(id),
-        query.from && query.to
-          ? CalendarDateRange.between(
-              CalendarDate.fromString(query.from),
-              CalendarDate.fromString(query.to),
-            )
+        body.shifts?.map((shift) => ({
+          date: shift.date,
+          name: shift.name,
+        })) ?? null,
+        body.from && body.to
+          ? { from: new Date(body.from), to: new Date(body.to) }
           : null,
       ),
     );

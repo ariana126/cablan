@@ -117,7 +117,7 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
     httpMock.expectOne({ method: 'GET', url: `/api/equipment/${detail.id}` }).flush(detail);
     await renderSections();
     httpMock
-      .expectOne({ method: 'GET', url: `/api/equipment/${detail.id}/maintenance-history` })
+      .expectOne({ method: 'POST', url: `/api/equipment/${detail.id}/maintenance-history/search` })
       .flush(history);
     await fixture.whenStable();
   };
@@ -299,7 +299,7 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
         .flush({ ...ACTIVE, planItems: [] });
       await fixture.whenStable();
 
-      httpMock.expectNone('/api/equipment/e1/maintenance-history');
+      httpMock.expectNone('/api/equipment/e1/maintenance-history/search');
       expect(region(root, 'برنامه PM')?.textContent).toContain(
         'هنوز فعالیتی در برنامهٔ این تجهیز نیست.',
       );
@@ -323,7 +323,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       tick();
 
       httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1' }).flush(ACTIVE);
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e1/maintenance-history/search' })
+        .flush([]);
       await fixture.whenStable();
     });
 
@@ -335,7 +337,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       tick();
       httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2' }).flush(OTHER);
       await renderSections();
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e2/maintenance-history/search' })
+        .flush([]);
       await fixture.whenStable();
 
       expect(selectedTab()).toBe('سابقه PM');
@@ -397,7 +401,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       controlNamed(region(root, 'سابقه PM')!, 'حذف سابقه')!.click();
       tick();
 
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e1/maintenance-history/search' })
+        .flush([]);
       httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1' }).flush(ACTIVE);
       await fixture.whenStable();
     });
@@ -415,7 +421,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       httpMock
         .expectOne({ method: 'GET', url: '/api/equipment/e4' })
         .flush({ ...ALL_DEACTIVATED, inactivePlanItems: [] });
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e4/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e4/maintenance-history/search' })
+        .flush([]);
       await fixture.whenStable();
     });
   });
@@ -433,7 +441,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
 
     httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2' }).flush(OTHER);
     await renderSections();
-    httpMock.expectOne({ method: 'GET', url: '/api/equipment/e2/maintenance-history' }).flush([]);
+    httpMock
+      .expectOne({ method: 'POST', url: '/api/equipment/e2/maintenance-history/search' })
+      .flush([]);
     await fixture.whenStable();
 
     expect(texts(root.querySelectorAll('h1'))).toEqual(['اکسترودر 2']);
@@ -459,7 +469,9 @@ describe('EquipmentFolderPage — one equipment’s technical folder', () => {
       tick();
       httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1' }).flush(ACTIVE);
       await renderSections();
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e1/maintenance-history/search' })
+        .flush([]);
       await fixture.whenStable();
 
       expect(texts(root.querySelectorAll('h1'))).toEqual(['اکسترودر 1']);

@@ -1,12 +1,13 @@
 import { d, Interaction, Question, Task } from '@serenity-js/core';
 import { Ensure, equals, isGreaterThan } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
+import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { jalaliDateToIsoDate } from '../common/jalali-datetime';
-import { MaintenanceHistoryRange } from '../common/maintenance-history-view-context';
+import { MaintenanceHistoryView } from '../common/maintenance-history-view-context';
 import {
   ApiReader,
   MaintenanceHistoryEntryReadModel,
   maintenanceHistoryResource,
+  maintenanceHistorySearch,
   occurrenceStatusLabels,
   readMaintenanceHistory,
 } from './maintenance-api';
@@ -18,42 +19,39 @@ import {
 /**
  * Issue #114: an equipment's maintenance history lists, beside every recording, each occurrence
  * nobody recorded before the next one came due — «انجام نشده», with nobody and no time. What the
- * history holds, and which entries a range selects (a recording by its Tehran day, a missed
- * occurrence by its due date), are the backend's rules, so the history is looked at and read over
- * `GET equipment/:id/maintenance-history[?from&to]`.
+ * history holds, and which entries a range or a shift selection keeps (a recording by when it was
+ * done, a missed occurrence by its due date), are the backend's rules, so the history is looked at
+ * and read over `POST equipment/:id/maintenance-history/search`.
  */
 
 export const ViewMaintenanceHistory = {
-  /** As the actor — anyone who works in maintenance may — the whole history or one range. */
-  viaApiUsing: (equipmentName: string, range?: MaintenanceHistoryRange): Task =>
+  /** As the actor — anyone who works in maintenance may — the whole history or a selection. */
+  viaApiUsing: (equipmentName: string, view?: MaintenanceHistoryView): Task =>
     Task.where(
-      d`#actor looks at the maintenance history of ${equipmentName} for ${range ?? 'all time'}`,
+      d`#actor looks at the maintenance history of ${equipmentName} for ${view ?? 'all time'}`,
       Send.a(
-        GetRequest.to(
+        PostRequest.to(
           Question.about(`the maintenance history of ${equipmentName}`, () =>
-            maintenanceHistoryResource(
-              theEquipmentNamed(equipmentName).id,
-              range,
-            ),
+            maintenanceHistoryResource(theEquipmentNamed(equipmentName).id),
           ),
-        ),
+        ).with(maintenanceHistorySearch(view)),
       ),
       Ensure.that(LastResponse.status(), equals(200)),
     ),
 };
 
-/** The entries — of any kind — of `equipmentName` due on `dueDate`, within the range if any. */
+/** The entries — of any kind — of `equipmentName` due on `dueDate`, within the selection if any. */
 const entriesDueOn = async (
   actor: ApiReader,
   equipmentName: string,
   dueDate: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Promise<MaintenanceHistoryEntryReadModel[]> =>
   (
     await readMaintenanceHistory(
       actor,
       theEquipmentNamed(equipmentName).id,
-      range,
+      view,
     )
   ).filter((entry) => entry.dueDate === jalaliDateToIsoDate(dueDate));
 
@@ -66,16 +64,14 @@ export const EnsureHistoryStatusFor = (
   maintenanceTask: string,
   dueDate: string,
   status: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Interaction =>
   Interaction.where(
     d`#actor ensures the history shows ${maintenanceTask} due ${dueDate} as ${status}`,
     async (actor) => {
       const { activityName, equipmentName } =
         theMaintenanceTaskNamed(maintenanceTask);
-      const statuses = (
-        await entriesDueOn(actor, equipmentName, dueDate, range)
-      )
+      const statuses = (await entriesDueOn(actor, equipmentName, dueDate, view))
         .filter((entry) => entry.activityName === activityName)
         .map((entry) => occurrenceStatusLabels[entry.status]);
       await Ensure.that(statuses, equals([status])).performAs(actor);
@@ -89,12 +85,12 @@ export const EnsureHistoryStatusFor = (
 export const EnsureNobodyPerformedInHistory = (
   equipmentName: string,
   dueDate: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Interaction =>
   Interaction.where(
     d`#actor ensures the history of ${equipmentName} names nobody for ${dueDate}`,
     async (actor) => {
-      const entries = await entriesDueOn(actor, equipmentName, dueDate, range);
+      const entries = await entriesDueOn(actor, equipmentName, dueDate, view);
       await Ensure.that(entries.length, isGreaterThan(0)).performAs(actor);
       await Ensure.that(
         entries

@@ -1,14 +1,20 @@
+import { ShiftRef } from '@framework/application';
 import { Identity } from '@framework/domain';
-import { CalendarDateRange } from '@maintenance/domain/value/calendar-date-range.vo';
 
 export class GetEquipmentMaintenanceHistoryQuery {
   constructor(
     public readonly equipmentId: Identity,
     /**
-     * Only the entries whose history date is in it — a job's Tehran
-     * performed day, a missed occurrence's due date — or every entry when
-     * `null`.
+     * Only the jobs performed during one of these shifts and the missed
+     * occurrences due on one of their dates; `[]` is none, `null` is no
+     * filter. Not together with `range`.
      */
-    public readonly range: CalendarDateRange | null = null,
+    public readonly shifts: ShiftRef[] | null = null,
+    /**
+     * Only the jobs performed from `from` through `to`, and the missed
+     * occurrences due from the Tehran day of the one through that of the
+     * other; `null` is no filter.
+     */
+    public readonly range: { from: Date; to: Date } | null = null,
   ) {}
 }

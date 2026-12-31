@@ -74,7 +74,7 @@ import {
   lastPmPlanFolderView,
   lookedAtPmPlanFolder,
 } from '../../screenplay/common/pm-plan-folder-context';
-import { theMaintenanceHistoryRangeLookedAt } from '../../screenplay/common/maintenance-history-view-context';
+import { theMaintenanceHistoryViewLookedAt } from '../../screenplay/common/maintenance-history-view-context';
 import { DataTable } from '@cucumber/cucumber';
 
 // planning-preventive-maintenance.feature. The plain-voice actions — adding to a plan, changing an
@@ -82,11 +82,12 @@ import { DataTable } from '@cucumber/cucumber';
 // equipment — drive `/pm-plans` and `/equipment`; the «تلاش …» attempts (403, the usage-based 400,
 // and the refusals on a deactivated row) go through the API, as do every precondition and every
 // fact (read by the system admin: the plan from `GET equipment/:id` — `planItems` active,
-// `inactivePlanItems` deactivated — the history from `GET equipment/:id/maintenance-history`, the
-// daily list of a named day from `GET pm-schedule/daily` with the clock moved to that day). The one
-// exception is the inactive list right after an action through the folder: it is read off the
-// folder's «فعالیت‌های غیرفعال» sheet (`common/pm-plan-folder-context.ts`). The «اینکه فعالیت … و
-// اولین موعد …» precondition lives in ./common.steps.ts.
+// `inactivePlanItems` deactivated — the history from
+// `POST equipment/:id/maintenance-history/search`, the daily list of a named day from
+// `GET pm-schedule/daily` with the clock moved to that day). The one exception is the inactive list
+// right after an action through the folder: it is read off the folder's «فعالیت‌های غیرفعال» sheet
+// (`common/pm-plan-folder-context.ts`). The «اینکه فعالیت … و اولین موعد …» precondition lives in
+// ./common.steps.ts.
 
 /** «… در فعالیت های غیرفعال تجهیز …»: off the open folder, or over the API. */
 const ensureAmongInactivePlanItems = (
@@ -459,9 +460,10 @@ Given(
 );
 
 // Every entry — recordings and, since issue #114, missed occurrences — compared regardless of order
-// on the columns the table names; for the range the actor last looked at the history for, if any
-// (recording-maintenance-execution's «… سابقه تعمیرات … را با بازه … مشاهده می کند»,
-// `common/maintenance-history-view-context.ts`), the whole history otherwise.
+// on the columns the table names; for the selection the actor last looked at the history with, if any
+// (recording-maintenance-execution's «… سابقه تعمیرات … را با بازه … مشاهده می کند» and «… را با
+// فیلتر شیفت های … مشاهده می کند», `common/maintenance-history-view-context.ts`), the whole history
+// otherwise.
 Then(
   'سابقه تعمیرات {equipmentName} به صورت زیر باشد',
   (equipmentName: string, table: DataTable) =>
@@ -469,7 +471,7 @@ Then(
       EnsureMaintenanceHistoryIs(
         equipmentName,
         table.hashes(),
-        theMaintenanceHistoryRangeLookedAt(),
+        theMaintenanceHistoryViewLookedAt(),
       ),
     ),
 );

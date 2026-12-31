@@ -14,8 +14,9 @@ import {
 } from '../../screenplay/maintenance-management/maintenance-history';
 import {
   lookedAtTheMaintenanceHistoryFor,
-  theMaintenanceHistoryRangeLookedAt,
+  theMaintenanceHistoryViewLookedAt,
 } from '../../screenplay/common/maintenance-history-view-context';
+import { parseShiftRefs } from '../../screenplay/common/time-filter';
 import {
   DeleteAllExecutionsOfTheActivePlanItem,
   DeleteMaintenanceExecution,
@@ -416,16 +417,17 @@ Given(
 
 // قانون: سابقه تعمیرات هر تجهیز موعدهایی را که تا رسیدن موعد بعدی انجام نشده اند با وضعیت انجام نشده نشان می دهد
 // قانون: در بازه زمانی سابقه تعمیرات، موعدهای انجام نشده بر اساس تاریخ موعد و موعدهای انجام شده بر اساس روز انجام انتخاب می شوند
-// (issue #114)
+// قانون: سابقه تعمیرات با یک یا چند شیفت فیلتر می شود …
 //
 // **API throughout.** What the history holds — which occurrences count as missed, and which entries
-// a range selects (a recording by its Tehran day, a missed occurrence by its due date) — is the
-// backend's rule; the folder's «سابقه PM» table only renders what
-// `GET equipment/:id/maintenance-history[?from&to]` answers. So «… سابقه تعمیرات … را (با بازه …)
-// مشاهده می کند» is that read, as the actor (its 200 checked), and it notes the range it asked for
-// (`common/maintenance-history-view-context.ts`); every following fact about the history — the
-// table and «خالی» (planning-preventive-maintenance's and registring-equipment's steps), «وضعیت …
-// در سابقه تعمیرات …», «انجام دهنده ای …» — is read by the system admin for that same range.
+// a range or a shift selection keeps (a recording by when it was done, a missed occurrence by its due
+// date) — is the backend's rule; the folder's «سابقه PM» table only renders what
+// `POST equipment/:id/maintenance-history/search` answers. So «… سابقه تعمیرات … را (با بازه … |
+// با فیلتر شیفت های …) مشاهده می کند» is that read, as the actor (its 200 checked), and it notes
+// what it asked for (`common/maintenance-history-view-context.ts`); every following fact about the
+// history — the table and «خالی» (planning-preventive-maintenance's and registring-equipment's
+// steps), «وضعیت … در سابقه تعمیرات …», «انجام دهنده ای …» — is read by the system admin for that
+// same selection.
 //
 // Reused, defined elsewhere: «هیچ انجامی برای … ثبت نشده باشد» (above — recordings only, so it
 // still holds once missed occurrences are listed), «تجهیز … در … کنار گذاشته شده باشد»
@@ -435,16 +437,13 @@ Given(
 // The background put the activity in the plan with the specialty every unstated activity gets
 // (`maintenance-api.ts#UNSTATED_SPECIALTY`, «مکانیک»), and an activity in a plan can no longer
 // change its specialty (issue #94) — so the precondition is checked, not set.
-Given(
-  'اینکه تخصص فعالیت {string} {string} باشد',
-  (activityName: string, specialty: string) =>
-    asTheSystemAdmin(
-      EnsureMaintenanceActivitySpecialty(
-        activityName,
-        specialtyNamed(specialty),
-      ),
-    ),
-);
+const activityHasTheSpecialty = (activityName: string, specialty: string) =>
+  asTheSystemAdmin(
+    EnsureMaintenanceActivitySpecialty(activityName, specialtyNamed(specialty)),
+  );
+
+Given('اینکه تخصص فعالیت {string} {string} باشد', activityHasTheSpecialty);
+Given('تخصص فعالیت {string} {string} باشد', activityHasTheSpecialty);
 
 const recordedByAt = (
   personaName: string,
@@ -514,6 +513,17 @@ When(
   },
 );
 
+When(
+  '{actor} سابقه تعمیرات {equipmentName} را با فیلتر شیفت های {string} مشاهده می کند',
+  (actor: Actor, equipmentName: string, shiftList: string) => {
+    const view = { shifts: parseShiftRefs(shiftList) };
+    lookedAtTheMaintenanceHistoryFor(view);
+    return actor.attemptsTo(
+      ViewMaintenanceHistory.viaApiUsing(equipmentName, view),
+    );
+  },
+);
+
 Then(
   'وضعیت {maintenanceTask} برای موعد {string} در سابقه تعمیرات {equipmentName} {string} باشد',
   (
@@ -527,7 +537,7 @@ Then(
         maintenanceTask,
         dueDate,
         status,
-        theMaintenanceHistoryRangeLookedAt(),
+        theMaintenanceHistoryViewLookedAt(),
       ),
     ),
 );
@@ -539,7 +549,7 @@ Then(
       EnsureNobodyPerformedInHistory(
         equipmentName,
         dueDate,
-        theMaintenanceHistoryRangeLookedAt(),
+        theMaintenanceHistoryViewLookedAt(),
       ),
     ),
 );

@@ -3,6 +3,7 @@ import {
   EquipmentChangedConcurrently,
   EquipmentNameTaken,
   EquipmentNotFound,
+  InvalidPmHistoryRange,
   InvalidPmScheduleRange,
   InvalidQcExecutionRange,
   MaintenanceActivityNameTaken,
@@ -17,7 +18,6 @@ import {
 } from '@maintenance/application/exceptions';
 import { ActivityAlreadyHasSpecialty } from '@maintenance/domain/exceptions/activity-already-has-specialty.exception';
 import { ActivityAlreadyInPmPlan } from '@maintenance/domain/exceptions/activity-already-in-pm-plan.exception';
-import { DateRangeStartsAfterEnd } from '@maintenance/domain/exceptions/date-range-starts-after-end.exception';
 import { EquipmentIsRetired } from '@maintenance/domain/exceptions/equipment-is-retired.exception';
 import { EquipmentNotRetired } from '@maintenance/domain/exceptions/equipment-not-retired.exception';
 import { InvalidQcDashboardRange } from '@maintenance/domain/exceptions/invalid-qc-dashboard-range.exception';
@@ -53,7 +53,7 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
       exception instanceof PmOccurrenceAlreadyRecorded ||
       exception instanceof EquipmentChangedConcurrently ||
       exception instanceof InvalidPmScheduleRange ||
-      exception instanceof DateRangeStartsAfterEnd ||
+      exception instanceof InvalidPmHistoryRange ||
       exception instanceof SpecialtyAssignmentMismatch ||
       exception instanceof ActivityAlreadyHasSpecialty ||
       exception instanceof PmPlanItemIsActive ||
@@ -157,28 +157,6 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
           exception.reason === 'too-long'
             ? 'بازه تاریخ نمی تواند بیشتر از ده سال باشد.'
             : 'بازه تاریخ باید تاریخ شروع و پایان داشته باشد و تاریخ شروع بعد از تاریخ پایان نباشد.',
-        );
-      }
-
-      // Only the equipment history's `from`/`to` let it through (issue
-      // #114) — the PM schedule's finder turns it into
-      // `InvalidPmScheduleRange` first — so it reads as the request's
-      // validation error on its start, the shape the validation pipe gives.
-      case exception instanceof DateRangeStartsAfterEnd: {
-        return new ProblemDetail(
-          'validation-error',
-          'Validation Error',
-          HttpStatus.BAD_REQUEST,
-          'One or more fields failed validation.',
-          undefined,
-          {
-            errors: [
-              {
-                field: 'from',
-                message: `from must not be after to (${exception.from} – ${exception.to})`,
-              },
-            ],
-          },
         );
       }
 
@@ -347,9 +325,11 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
         );
       }
 
-      // The QC records or the dashboard asked for their time in two ways, half
-      // a range, or one starting after it ends: the request's validation error
-      // on the field at fault, the shape the validation pipe gives.
+      // The PM history, the QC records or the dashboard asked for their time in
+      // two ways, half a range, or one starting after it ends: the request's
+      // validation error on the field at fault, the shape the validation pipe
+      // gives.
+      case exception instanceof InvalidPmHistoryRange:
       case exception instanceof InvalidQcExecutionRange:
       case exception instanceof InvalidQcDashboardRange: {
         return new ProblemDetail(

@@ -1,3 +1,4 @@
+import { blankAsMissing } from '@maintenance/infrastructure/http/blank-as-missing';
 import { MaintenanceShiftFilterDto } from '@maintenance/infrastructure/http/shift-filter.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -11,11 +12,6 @@ import {
   IsUUID,
   ValidateNested,
 } from 'class-validator';
-
-/** An empty or `null` value is no filter, as an absent one. */
-export function blankAsMissing({ value }: { value: unknown }): unknown {
-  return value === '' || value === null ? undefined : value;
-}
 
 /**
  * The QC records' filters (issue #119), each optional and combinable, but

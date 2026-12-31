@@ -2596,10 +2596,10 @@ async function stubMaintenance(page: Page): Promise<void> {
         folders[new URL(route.request().url()).pathname.split('/').pop() ?? ''] ?? folders['e1'],
     }),
   );
-  // A predicate, not a glob: a chosen range adds `?from&to` (issue #114). The history holds a
+  // The history is a POST (issue #209), answered the same whatever time it asks for. It holds a
   // missed due date too, so its row (stripe, «انجام نشده», «-» cells) is graded.
   await page.route(
-    (url) => /^\/api\/equipment\/[^/]+\/maintenance-history$/.test(url.pathname),
+    (url) => /^\/api\/equipment\/[^/]+\/maintenance-history\/search$/.test(url.pathname),
     (route) =>
       route.fulfill({
         json: [
@@ -5223,7 +5223,13 @@ for (const colourScheme of colourSchemes) {
 }
 
 /** The pages that host «بازه زمانی»'s dialog and open without a time; `/qc-executions` opens on one. */
-const TIME_FILTER_ROUTES = ['/audit-log', '/boms', '/boms/dashboard', '/qc-equipment/e1'];
+const TIME_FILTER_ROUTES = [
+  '/audit-log',
+  '/boms',
+  '/boms/dashboard',
+  '/qc-equipment/e1',
+  '/pm-plans/e1',
+];
 
 async function openTimeFilter(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'فیلتر بازه زمانی', exact: true }).click();
@@ -7384,7 +7390,7 @@ for (const [route, tab] of folderTabs) {
 /** A technical folder's history pages 10 rows at a time (issue #157); its second page is graded. */
 async function stubLongMaintenanceHistory(page: Page): Promise<void> {
   await page.route(
-    (url) => /^\/api\/equipment\/[^/]+\/maintenance-history$/.test(url.pathname),
+    (url) => /^\/api\/equipment\/[^/]+\/maintenance-history\/search$/.test(url.pathname),
     (route) =>
       route.fulfill({
         json: Array.from({ length: 25 }, (_, index) => ({

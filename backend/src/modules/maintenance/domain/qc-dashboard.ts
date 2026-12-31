@@ -52,7 +52,7 @@ export interface QcDashboardSummary {
   readonly inspectorCount: number;
 }
 
-/** Whole minutes; both `null` with fewer than two moments to measure between. */
+/** Whole minutes; both `null` when no stretch holds two. */
 interface Intervals {
   readonly averageIntervalMinutes: number | null;
   readonly maxIntervalMinutes: number | null;

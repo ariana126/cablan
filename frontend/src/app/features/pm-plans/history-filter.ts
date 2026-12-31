@@ -1,16 +1,16 @@
-import { toIsoCalendarDate } from '../../core/date/calendar-date';
 import { ActivitySpecialty } from '../../core/i18n/specialty-labels';
 import { matchesSearch } from '../../core/i18n/search-normalizer';
 import {
+  AppMaintenanceHistoryCriteria,
   AppMaintenanceHistoryEntry,
-  MaintenanceHistoryRange,
 } from '../../core/maintenance/equipment-gateway';
+import { AppTimeFilter, inclusiveTimeCriteria } from '../../ui/time-filter-dialog/time-filter';
 
 /**
  * «سابقه PM»'s name search and «تخصص» (issue #112), applied in the browser over the history the
- * section read — to work done and missed due dates alike. `''` specialty is «همه». The date range
- * is not here: since issue #114 it goes to the API (`historyRange`), which alone knows that work
- * is placed by the day it was done and a missed occurrence by its due date.
+ * section read — to work done and missed due dates alike. `''` specialty is «همه». The time is not
+ * filtered here: «بازه زمانی» goes to the API (`historyTimeFilter`), which alone knows that work is
+ * placed by when it was done and a missed occurrence by its due date.
  */
 export interface HistoryFilter {
   readonly query: string;
@@ -30,24 +30,25 @@ export const filterHistory = (
       (filter.specialty === '' || entry.activitySpecialty === filter.specialty),
   );
 
-/** The earliest and latest days the API accepts as a bound. */
-const EARLIEST_DAY = '2000-01-01';
-const LATEST_DAY = '2100-12-31';
+/** The furthest instants a date field offers, on the viewer's clock. */
+const earliest = (): string => new Date(2000, 0, 1).toISOString();
+const latest = (): string => new Date(2100, 11, 31, 23, 59, 59, 999).toISOString();
 
 /**
- * The range to ask the API for, from «از تاریخ» / «تا تاریخ» (local midnights, as the date-only
- * fields write them): `undefined` while neither is chosen. The API takes both bounds or neither,
- * so an open end is closed at the furthest day it accepts.
+ * «بازه زمانی» as the history's read takes it. Its `to` is inclusive, and it takes both bounds or
+ * neither, so an open end is closed at the furthest instant a date field offers.
  */
-export function historyRange(
-  from: Date | null,
-  to: Date | null,
-): MaintenanceHistoryRange | undefined {
-  if (from === null && to === null) {
-    return undefined;
+export function historyTimeFilter(
+  filter: AppTimeFilter | undefined,
+): AppMaintenanceHistoryCriteria | undefined {
+  switch (filter?.kind) {
+    case 'shifts':
+      return { shifts: filter.shifts };
+    case 'range': {
+      const { from = earliest(), to = latest() } = inclusiveTimeCriteria(filter);
+      return { from, to };
+    }
+    case undefined:
+      return undefined;
   }
-  return {
-    from: from === null ? EARLIEST_DAY : toIsoCalendarDate(from),
-    to: to === null ? LATEST_DAY : toIsoCalendarDate(to),
-  };
 }

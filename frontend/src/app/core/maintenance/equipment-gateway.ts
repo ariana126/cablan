@@ -9,8 +9,10 @@ import {
   EquipmentControllerList200Item,
   EquipmentControllerMaintenanceHistory200Item,
   EquipmentControllerMaintenanceHistory200ItemStatus,
+  MaintenanceHistorySearchDto,
 } from '../../api/model';
 import { ActivitySpecialty } from '../i18n/specialty-labels';
+import { AppShiftRef } from '../shift-scheduling/shift-scheduling-gateway';
 import { toActivitySpecialty } from './specialty-groups';
 
 /** What every view of a piece of equipment carries. */
@@ -116,11 +118,9 @@ export interface AppMissedOccurrence extends AppMaintenanceHistoryEntryBase {
 /** One line of an equipment's «سابقه PM»: work done, or a due date missed. */
 export type AppMaintenanceHistoryEntry = AppMaintenanceExecution | AppMissedOccurrence;
 
-/** The days a history read covers, ISO `YYYY-MM-DD`, both included — both bounds or none. */
-export interface MaintenanceHistoryRange {
-  readonly from: string;
-  readonly to: string;
-}
+/** The part of a history asked for: shifts, or a range with both bounds as inclusive ISO instants. */
+export type AppMaintenanceHistoryCriteria =
+  { readonly shifts: readonly AppShiftRef[] } | { readonly from: string; readonly to: string };
 
 const toAppEquipment = (item: EquipmentControllerList200Item): AppEquipment => ({
   id: item.id ?? '',
@@ -158,6 +158,17 @@ const toAppEquipmentDetail = (detail: EquipmentControllerGet200): AppEquipmentDe
   planItems: (detail.planItems ?? []).map(toAppPmPlanItem),
   inactivePlanItems: (detail.inactivePlanItems ?? []).map(toAppInactivePmPlanItem),
 });
+
+const toHistorySearch = (
+  criteria: AppMaintenanceHistoryCriteria | undefined,
+): MaintenanceHistorySearchDto => {
+  if (criteria === undefined) {
+    return {};
+  }
+  return 'shifts' in criteria
+    ? { shifts: criteria.shifts.map(({ date, name }) => ({ date, name })) }
+    : { from: criteria.from, to: criteria.to };
+};
 
 /** A number, or `null` — a decimal the API ever sent as text («1250.50») reads as the same amount. */
 const toOperatingHours = (value: unknown): number | null => {
@@ -253,15 +264,16 @@ export class EquipmentGateway {
 
   /**
    * Newest first, executions of deactivated items and of a retired equipment included, and — since
-   * issue #114 — the due dates missed, each placed by the API. A `range` keeps work done on those
-   * (Tehran) days and missed due dates falling in them; the API owns that rule.
+   * issue #114 — the due dates missed, each placed by the API. `criteria` keep the work done in their
+   * shifts or between their instants, and the missed due dates of those days; the API owns that
+   * rule.
    */
   maintenanceHistory(
     id: string,
-    range?: MaintenanceHistoryRange,
+    criteria?: AppMaintenanceHistoryCriteria,
   ): Observable<AppMaintenanceHistoryEntry[]> {
     return this.api
-      .equipmentControllerMaintenanceHistory(id, range ? { from: range.from, to: range.to } : {})
+      .equipmentControllerMaintenanceHistory(id, toHistorySearch(criteria))
       .pipe(map((items) => items.map(toAppMaintenanceHistoryEntry)));
   }
 }

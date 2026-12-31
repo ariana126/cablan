@@ -16948,8 +16948,8 @@
         ]
       }
     },
-    "/api/equipment/{id}/maintenance-history": {
-      "get": {
+    "/api/equipment/{id}/maintenance-history/search": {
+      "post": {
         "operationId": "EquipmentController_maintenanceHistory",
         "parameters": [
           {
@@ -16959,28 +16959,18 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "from",
-            "required": false,
-            "in": "query",
-            "description": "ISO date, inclusive, years 2000–2100; given together with `to`, not after it. Otherwise → 400 validation-error",
-            "schema": {
-              "example": "2026-10-23",
-              "type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "required": false,
-            "in": "query",
-            "description": "ISO date, inclusive, years 2000–2100; given together with `from`. Otherwise → 400 validation-error",
-            "schema": {
-              "example": "2026-11-21",
-              "type": "string"
-            }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceHistorySearchDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -17197,7 +17187,7 @@
             "bearer": []
           }
         ],
-        "summary": "The equipment’s PM history: every execution, plus every occurrence missed as of today (not done by its next due date) — deactivated items’ up to their deactivation day; none due inside a service gap (while the equipment was retired), but those due before a retirement included; newest first by history date (an execution’s Tehran performed day, a missed occurrence’s due date), ties by activity name",
+        "summary": "The equipment’s PM history: every execution, plus every occurrence missed as of today (not done by its next due date) — deactivated items’ up to their deactivation day; none due inside a service gap (while the equipment was retired), but those due before a retirement included; newest first by history date (an execution’s Tehran performed day, a missed occurrence’s due date), ties by activity name. Filtered by shifts, or by a from–to range",
         "tags": [
           "Equipment"
         ]
@@ -38292,6 +38282,47 @@
           }
         }
       },
+      "MaintenanceShiftFilterDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}/\\d{2}/\\d{2}$",
+            "example": "1405/10/16"
+          },
+          "name": {
+            "type": "string",
+            "example": "شب"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ]
+      },
+      "MaintenanceHistorySearchDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "example": "2026-09-23T20:30:00.000Z",
+            "description": "ISO instant, inclusive, given together with `to` and not after it: jobs performed at or after it, and due dates from its Tehran day"
+          },
+          "to": {
+            "type": "string",
+            "example": "2026-09-25T20:29:00.000Z",
+            "description": "ISO instant, inclusive, given together with `from`: jobs performed at or before it, and due dates to its Tehran day"
+          },
+          "shifts": {
+            "maxItems": 400,
+            "description": "Jobs performed during any of these shifts, and missed occurrences due on any of their dates; `[]` matches nothing. Not together with from or to",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MaintenanceShiftFilterDto"
+            }
+          }
+        }
+      },
       "PmItemToRecordDto": {
         "type": "object",
         "properties": {
@@ -38900,24 +38931,6 @@
           "submissionId",
           "trackingNumber",
           "activities"
-        ]
-      },
-      "MaintenanceShiftFilterDto": {
-        "type": "object",
-        "properties": {
-          "date": {
-            "type": "string",
-            "pattern": "^\\d{4}/\\d{2}/\\d{2}$",
-            "example": "1405/10/16"
-          },
-          "name": {
-            "type": "string",
-            "example": "شب"
-          }
-        },
-        "required": [
-          "date",
-          "name"
         ]
       },
       "QcExecutionSearchDto": {

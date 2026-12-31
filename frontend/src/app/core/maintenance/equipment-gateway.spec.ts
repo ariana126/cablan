@@ -228,30 +228,32 @@ describe('EquipmentGateway', () => {
     let history: unknown;
     gateway.maintenanceHistory('1').subscribe((value) => (history = value));
 
-    httpMock.expectOne({ method: 'GET', url: '/api/equipment/1/maintenance-history' }).flush([
-      {
-        id: 'e2',
-        planItemId: 'p1',
-        activityName: 'تعویض روغن',
-        dueDate: '2026-10-23',
-        performedAt: '2026-10-25T07:00:00.000Z',
-        performedBy: 'مسلمی',
-        status: 'late',
-        notes: null,
-        daysLate: 2,
-        activitySpecialty: 'mechanical',
-        operatingHours: 1250.5,
-      },
-      {
-        id: 'e1',
-        activityName: 'تعویض روغن',
-        dueDate: '2026-09-23',
-        performedAt: '2026-09-23T07:00:00.000Z',
-        performedBy: 'مسلمی',
-        status: 'on_time',
-        notes: 'فیلتر هم عوض شد',
-      },
-    ]);
+    httpMock
+      .expectOne({ method: 'POST', url: '/api/equipment/1/maintenance-history/search' })
+      .flush([
+        {
+          id: 'e2',
+          planItemId: 'p1',
+          activityName: 'تعویض روغن',
+          dueDate: '2026-10-23',
+          performedAt: '2026-10-25T07:00:00.000Z',
+          performedBy: 'مسلمی',
+          status: 'late',
+          notes: null,
+          daysLate: 2,
+          activitySpecialty: 'mechanical',
+          operatingHours: 1250.5,
+        },
+        {
+          id: 'e1',
+          activityName: 'تعویض روغن',
+          dueDate: '2026-09-23',
+          performedAt: '2026-09-23T07:00:00.000Z',
+          performedBy: 'مسلمی',
+          status: 'on_time',
+          notes: 'فیلتر هم عوض شد',
+        },
+      ]);
 
     expect(history).toEqual([
       {
@@ -289,22 +291,24 @@ describe('EquipmentGateway', () => {
     let history: unknown;
     gateway.maintenanceHistory('1').subscribe((value) => (history = value));
 
-    httpMock.expectOne({ method: 'GET', url: '/api/equipment/1/maintenance-history' }).flush([
-      {
-        kind: 'missed',
-        id: null,
-        planItemId: 'p1',
-        activityName: 'تعویض روغن',
-        activitySpecialty: 'mechanical',
-        dueDate: '2026-09-23',
-        performedAt: null,
-        performedBy: null,
-        status: 'missed',
-        notes: null,
-        daysLate: null,
-        operatingHours: null,
-      },
-    ]);
+    httpMock
+      .expectOne({ method: 'POST', url: '/api/equipment/1/maintenance-history/search' })
+      .flush([
+        {
+          kind: 'missed',
+          id: null,
+          planItemId: 'p1',
+          activityName: 'تعویض روغن',
+          activitySpecialty: 'mechanical',
+          dueDate: '2026-09-23',
+          performedAt: null,
+          performedBy: null,
+          status: 'missed',
+          notes: null,
+          daysLate: null,
+          operatingHours: null,
+        },
+      ]);
 
     expect(history).toEqual([
       {
@@ -318,24 +322,40 @@ describe('EquipmentGateway', () => {
     ]);
   });
 
-  it('asks the history of a range of days, both bounds as ISO dates', () => {
-    gateway.maintenanceHistory('1', { from: '2026-09-01', to: '2026-09-30' }).subscribe();
+  const search = () =>
+    httpMock.expectOne({ method: 'POST', url: '/api/equipment/1/maintenance-history/search' });
 
-    const request = httpMock.expectOne(
-      (candidate) => candidate.url === '/api/equipment/1/maintenance-history',
-    );
-    expect(request.request.params.get('from')).toBe('2026-09-01');
-    expect(request.request.params.get('to')).toBe('2026-09-30');
+  it('asks the whole history when given no time', () => {
+    gateway.maintenanceHistory('1').subscribe();
+
+    const request = search();
+    expect(request.request.body).toEqual({});
     request.flush([]);
   });
 
-  it('asks the whole history when given no range', () => {
-    gateway.maintenanceHistory('1').subscribe();
+  it('asks the history of the chosen shifts, with nothing but their date and name (issue #209)', () => {
+    const shifts = [
+      { date: '1405/07/06', name: 'صبح' },
+      { date: '1405/07/08', name: 'شب' },
+    ];
 
-    const request = httpMock.expectOne(
-      (candidate) => candidate.url === '/api/equipment/1/maintenance-history',
-    );
-    expect(request.request.params.keys()).toEqual([]);
+    const picked = shifts.map((shift) => ({ ...shift, chosen: true }));
+
+    gateway.maintenanceHistory('1', { shifts: picked }).subscribe();
+
+    const request = search();
+    expect(request.request.body).toEqual({ shifts });
+    request.flush([]);
+  });
+
+  it('asks the history of a free range by its two instants', () => {
+    const from = '2026-09-22T20:30:00.000Z';
+    const to = '2026-09-23T20:29:59.999Z';
+
+    gateway.maintenanceHistory('1', { from, to }).subscribe();
+
+    const request = search();
+    expect(request.request.body).toEqual({ from, to });
     request.flush([]);
   });
 });

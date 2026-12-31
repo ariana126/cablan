@@ -4,9 +4,18 @@ import {
   UsesAbilities,
 } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
-import { jalaliDateToIsoDate } from '../common/jalali-datetime';
-import { MaintenanceHistoryRange } from '../common/maintenance-history-view-context';
+import {
+  GetRequest,
+  HTTPRequest,
+  LastResponse,
+  PostRequest,
+  Send,
+} from '@serenity-js/rest';
+import {
+  jalaliDateToIsoDate,
+  tehranWallClockInstant,
+} from '../common/jalali-datetime';
+import { MaintenanceHistoryView } from '../common/maintenance-history-view-context';
 
 /**
  * The maintenance API's read side, as `docs/superpowers/plans/2026-10-29-maintenance-management.md`
@@ -153,8 +162,8 @@ export const pmOverviewResource = ({ from, to }: PmScheduleRange): string => {
 };
 
 /**
- * One entry of `GET equipment/:id/maintenance-history` — since issue #114 either a recording
- * (`kind: 'executed'`) or an occurrence that went undone until the next one came due
+ * One entry of `POST equipment/:id/maintenance-history/search` — since issue #114 either a
+ * recording (`kind: 'executed'`) or an occurrence that went undone until the next one came due
  * (`kind: 'missed'`, computed, never stored), as `docs/superpowers/plans/2026-11-10-orders-and-pm-
  * history-ux.md` pins it. Newest first by the entry's history date (a recording's Tehran day, a
  * missed occurrence's due date).
@@ -207,24 +216,32 @@ export const isAnExecution = (
   entry: MaintenanceHistoryEntryReadModel,
 ): entry is MaintenanceExecutionReadModel => entry.kind === 'executed';
 
+/** `POST equipment/:id/maintenance-history/search` — the one read of a history. */
+export const maintenanceHistoryResource = (equipmentId: string): string =>
+  `equipment/${equipmentId}/maintenance-history/search`;
+
+/** What takes «23:59» to «23:59:59.999», so that a range holds the whole of its last minute. */
+const REST_OF_THE_LAST_MINUTE_MS = 59_999;
+
 /**
- * `equipment/:id/maintenance-history[?from=…&to=…]`, the bounds as ISO dates — both or neither,
- * inclusive (issue #114): a recording is selected by its Tehran day, a missed occurrence by its due
- * date.
+ * The body of that read. A range of days goes as instants, from the Tehran start of its first day to
+ * the end of its last: a recording is selected by when it was done, a missed occurrence by its due
+ * date. No selection is `{}`, the whole history.
  */
-export const maintenanceHistoryResource = (
-  equipmentId: string,
-  range?: MaintenanceHistoryRange,
-): string => {
-  const resource = `equipment/${equipmentId}/maintenance-history`;
-  if (range === undefined) {
-    return resource;
+export const maintenanceHistorySearch = (view: MaintenanceHistoryView) => {
+  if (view === undefined) {
+    return {};
   }
-  const query = new URLSearchParams({
-    from: jalaliDateToIsoDate(range.from),
-    to: jalaliDateToIsoDate(range.to),
-  });
-  return `${resource}?${query.toString()}`;
+  if ('shifts' in view) {
+    return { shifts: view.shifts };
+  }
+  return {
+    from: tehranWallClockInstant(view.from, '00:00').toISOString(),
+    to: new Date(
+      tehranWallClockInstant(view.to, '23:59').getTime() +
+        REST_OF_THE_LAST_MINUTE_MS,
+    ).toISOString(),
+  };
 };
 
 /** A delay amount as the business writes it — «6 روز», or «-» when there is none. */
@@ -252,43 +269,54 @@ export const occurrenceStatusLabels: Record<OccurrenceStatus, string> = {
 
 export type ApiReader = UsesAbilities & AnswersQuestions & CollectsArtifacts;
 
-const read = async <T>(actor: ApiReader, resource: string): Promise<T> => {
-  await Send.a(GetRequest.to(resource)).performAs(actor);
+/** Sends `request` as `actor`, and answers the body of its 200. */
+export const read = async <T>(
+  actor: ApiReader,
+  request: HTTPRequest,
+): Promise<T> => {
+  await Send.a(request).performAs(actor);
   await Ensure.that(LastResponse.status(), equals(200)).performAs(actor);
   return actor.answer(LastResponse.body<T>());
 };
 
 export const readEquipmentList = (
   actor: ApiReader,
-): Promise<EquipmentReadModel[]> => read(actor, 'equipment');
+): Promise<EquipmentReadModel[]> => read(actor, GetRequest.to('equipment'));
 
 export const readEquipment = (
   actor: ApiReader,
   equipmentId: string,
 ): Promise<EquipmentDetailsReadModel> =>
-  read(actor, `equipment/${equipmentId}`);
+  read(actor, GetRequest.to(`equipment/${equipmentId}`));
 
 export const readMaintenanceActivities = (
   actor: ApiReader,
 ): Promise<MaintenanceActivityReadModel[]> =>
-  read(actor, 'maintenance-activities');
+  read(actor, GetRequest.to('maintenance-activities'));
 
 export const readDailyPmSchedule = (
   actor: ApiReader,
-): Promise<DailyPmTaskReadModel[]> => read(actor, 'pm-schedule/daily');
+): Promise<DailyPmTaskReadModel[]> =>
+  read(actor, GetRequest.to('pm-schedule/daily'));
 
 export const readPmOverview = (
   actor: ApiReader,
   range: Required<PmScheduleRange>,
-): Promise<PmOccurrenceReadModel[]> => read(actor, pmOverviewResource(range));
+): Promise<PmOccurrenceReadModel[]> =>
+  read(actor, GetRequest.to(pmOverviewResource(range)));
 
-/** Every entry — recordings and missed occurrences — of the whole history, or of a range. */
+/** Every entry — recordings and missed occurrences — of the whole history, or of a selection. */
 export const readMaintenanceHistory = (
   actor: ApiReader,
   equipmentId: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Promise<MaintenanceHistoryEntryReadModel[]> =>
-  read(actor, maintenanceHistoryResource(equipmentId, range));
+  read(
+    actor,
+    PostRequest.to(maintenanceHistoryResource(equipmentId)).with(
+      maintenanceHistorySearch(view),
+    ),
+  );
 
 /** The recordings alone, newest first — the history as it was before issue #114. */
 export const readMaintenanceExecutions = async (

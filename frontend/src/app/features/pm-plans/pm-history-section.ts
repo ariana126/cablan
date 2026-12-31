@@ -9,7 +9,6 @@ import {
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -28,12 +27,7 @@ import {
   MatTable,
 } from '@angular/material/table';
 
-import { formatJalaliCalendarDate, toIsoCalendarDate } from '../../core/date/calendar-date';
-import {
-  dateRangeSchema,
-  DateRangeFormModel,
-  EMPTY_DATE_RANGE,
-} from '../../core/date/date-range-form';
+import { formatJalaliCalendarDate } from '../../core/date/calendar-date';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import { ActivitySpecialty, SPECIALTY_LABELS } from '../../core/i18n/specialty-labels';
 import {
@@ -41,18 +35,26 @@ import {
   AppMaintenanceHistoryEntry,
   EquipmentGateway,
 } from '../../core/maintenance/equipment-gateway';
+import { ShiftSchedulingGateway } from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { ActiveFilterChip } from '../../ui/active-filters/active-filter-chips';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
+import { FilterButton } from '../../ui/filter-button/filter-button';
 import { Icon } from '../../ui/icon/icon';
-import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PmStatusBadge } from '../../ui/pm-status-badge/pm-status-badge';
 import { TableSearch } from '../../ui/table-search/table-search';
-import { filterHistory, historyRange } from './history-filter';
+import {
+  AppTimeFilter,
+  TIME_FILTER_FIELD,
+  timeFilterChip,
+  timeFilterCount,
+} from '../../ui/time-filter-dialog/time-filter';
+import { pickTimeFilter } from '../../ui/time-filter-dialog/time-filter-dialog';
+import { filterHistory, historyTimeFilter } from './history-filter';
 import { ConfirmDeletePmExecutionDialog } from './confirm-delete-pm-execution-dialog';
 import { PmExecutionDetailsDialog } from './pm-execution-details-dialog';
 
@@ -64,7 +66,7 @@ const SPECIALTY_CHOICES = (Object.keys(SPECIALTY_LABELS) as ActivitySpecialty[])
   label: SPECIALTY_LABELS[value],
 }));
 
-type HistoryChipKey = 'query' | 'specialty' | 'from' | 'to';
+type HistoryChipKey = 'query' | 'specialty' | typeof TIME_FILTER_FIELD.key;
 
 /** What a cell shows for a value that is not there, as the other report pages do. */
 const NONE = '—';
@@ -84,10 +86,10 @@ const NOT_DONE = '-';
  * Issue #112 added filters, ANDed, each active one a removable chip, with «پاک کردن همه»; the count
  * is what is left. Issue #114 added the due dates nobody did: a missed row reads «انجام نشده», «-»
  * for who and when, an error stripe on its start edge, and offers neither «جزئیات» nor «حذف
- * سابقه». «جستجوی فعالیت» and «تخصص» narrow both kinds in the browser (`filterHistory`); «از
- * تاریخ» / «تا تاریخ» go to the API as `from`/`to` (`historyRange`), which places work by the day
- * it was done and a missed occurrence by its due date. The rows last read stay on screen while a
- * new range is read.
+ * سابقه». «جستجوی فعالیت» and «تخصص» narrow both kinds in the browser (`filterHistory`); «بازه
+ * زمانی» (issue #209: shifts or a free range) goes to the API, which places work by when it was done
+ * and a missed occurrence by its due date. The rows last read stay on screen while a new time is
+ * read.
  *
  * The rows left are shown 10 at a time (issue #157); a changed filter starts from the first page, a
  * history read again after a deletion keeps the page. The count and the empty states read them all.
@@ -99,8 +101,8 @@ const NOT_DONE = '-';
     DataSheet,
     EmptyState,
     ErrorBanner,
+    FilterButton,
     Icon,
-    JalaliDatetimeField,
     MatButton,
     MatFormField,
     MatLabel,
@@ -149,27 +151,11 @@ const NOT_DONE = '-';
               }
             </mat-select>
           </mat-form-field>
-          <form
-            novalidate
-            class="history-filters__range"
-            aria-label="بازهٔ زمانی سابقه"
-            (submit)="$event.preventDefault()"
-          >
-            <app-jalali-datetime-field
-              [field]="rangeForm.from"
-              dateLabel="از تاریخ"
-              boundName="از تاریخ"
-              [withTime]="false"
-              subscriptSizing="dynamic"
-            />
-            <app-jalali-datetime-field
-              [field]="rangeForm.to"
-              dateLabel="تا تاریخ"
-              boundName="تا تاریخ"
-              [withTime]="false"
-              subscriptSizing="dynamic"
-            />
-          </form>
+          <app-filter-button
+            [label]="timeFilterField.label"
+            [selectedCount]="timeFilterCount()"
+            (pressed)="openTimeFilterDialog()"
+          />
         </div>
       }
       @if (filtersShown()) {
@@ -188,8 +174,8 @@ const NOT_DONE = '-';
           (retry)="historyResource.reload()"
         />
       } @else if (shown() === undefined) {
-        <!-- The first read: the sheet's progress bar says it. A new range keeps the rows on screen. -->
-      } @else if (history().length === 0 && !rangeChosen()) {
+        <!-- The first read: the sheet's progress bar says it. A new time keeps the rows on screen. -->
+      } @else if (history().length === 0 && timeFilter() === undefined) {
         <app-empty-state message="هنوز انجامی برای این تجهیز ثبت نشده است." />
       } @else if (rows().length === 0) {
         <app-empty-state
@@ -297,6 +283,7 @@ const NOT_DONE = '-';
 })
 export class PmHistorySection {
   private readonly gateway = inject(EquipmentGateway);
+  private readonly shiftCalendar = inject(ShiftSchedulingGateway);
   private readonly dialog = inject(MatDialog);
 
   readonly equipmentId = input.required<string>();
@@ -320,31 +307,23 @@ export class PmHistorySection {
   protected readonly query = signal('');
   /** `''` is «همه». */
   protected readonly specialty = signal<ActivitySpecialty | ''>('');
-  private readonly rangeModel = signal<DateRangeFormModel>(EMPTY_DATE_RANGE);
-  protected readonly rangeForm = form(this.rangeModel, dateRangeSchema);
+  protected readonly timeFilterField = TIME_FILTER_FIELD;
+  protected readonly timeFilter = signal<AppTimeFilter | undefined>(undefined);
+  protected readonly timeFilterCount = computed(() => timeFilterCount(this.timeFilter()));
 
-  /**
-   * The days asked of the API (issue #114) — none while no day is chosen, and none while a
-   * back-to-front range is on screen (its error says why), so the whole history shows meanwhile.
-   */
-  private readonly range = computed(() => {
-    const { from, to } = this.rangeModel();
-    return this.rangeForm().valid() ? historyRange(from, to) : undefined;
-  });
-
-  /** Whether a day of the range is chosen — a narrowed history, even when nothing fell in it. */
-  protected readonly rangeChosen = computed(() => {
-    const { from, to } = this.rangeModel();
-    return from !== null || to !== null;
-  });
-
+  /** Counts the reads that a deletion made worthless while they were in flight. */
+  private readonly outdatedReads = signal(0);
   protected readonly historyResource = rxResource({
-    params: () => ({ id: this.equipmentId(), range: this.range() }),
-    stream: ({ params }) => this.gateway.maintenanceHistory(params.id, params.range),
+    params: () => ({
+      id: this.equipmentId(),
+      criteria: historyTimeFilter(this.timeFilter()),
+      outdatedReads: this.outdatedReads(),
+    }),
+    stream: ({ params }) => this.gateway.maintenanceHistory(params.id, params.criteria),
   });
 
   /**
-   * The history last read for this equipment: kept on screen while a new range is being read, so
+   * The history last read for this equipment: kept on screen while a new time is being read, so
    * the filters stay put, and `undefined` only until the equipment's first answer.
    */
   protected readonly shown = linkedSignal<
@@ -362,8 +341,10 @@ export class PmHistorySection {
 
   protected readonly history = computed<AppMaintenanceHistoryEntry[]>(() => this.shown() ?? []);
 
-  /** The filters show while there is a history to narrow — or a range that left none. */
-  protected readonly filtersShown = computed(() => this.history().length > 0 || this.rangeChosen());
+  /** The filters show while there is a history to narrow — or a time that left none. */
+  protected readonly filtersShown = computed(
+    () => this.history().length > 0 || this.timeFilter() !== undefined,
+  );
 
   /** What the name search and «تخصص» leave of the history read, done and missed alike. */
   protected readonly rows = computed<AppMaintenanceHistoryEntry[]>(() =>
@@ -373,14 +354,18 @@ export class PmHistorySection {
   /** Ten rows at a time: the history shares its folder with the other sections (issue #157). */
   protected readonly paged = new PagedRows(
     this.rows,
-    computed(() => ({ query: this.query(), specialty: this.specialty(), range: this.range() })),
+    computed(() => ({
+      query: this.query(),
+      specialty: this.specialty(),
+      time: this.timeFilter(),
+    })),
     10,
   );
 
   protected readonly chips = computed<ActiveFilterChip[]>(() => {
     const query = this.query().trim();
     const specialty = this.specialty();
-    const { from, to } = this.rangeModel();
+    const timeFilter = this.timeFilter();
     const chips: ActiveFilterChip[] = [];
     if (query !== '') {
       chips.push(historyChip('query', 'جستجو', query));
@@ -388,11 +373,8 @@ export class PmHistorySection {
     if (specialty !== '') {
       chips.push(historyChip('specialty', 'تخصص', SPECIALTY_LABELS[specialty]));
     }
-    if (from !== null) {
-      chips.push(historyChip('from', 'از تاریخ', jalaliDay(from)));
-    }
-    if (to !== null) {
-      chips.push(historyChip('to', 'تا تاریخ', jalaliDay(to)));
+    if (timeFilter !== undefined) {
+      chips.push(timeFilterChip(timeFilter));
     }
     return chips;
   });
@@ -405,11 +387,8 @@ export class PmHistorySection {
       case 'specialty':
         this.specialty.set('');
         break;
-      case 'from':
-        this.rangeModel.update((range) => ({ ...range, from: null }));
-        break;
-      case 'to':
-        this.rangeModel.update((range) => ({ ...range, to: null }));
+      case TIME_FILTER_FIELD.key:
+        this.timeFilter.set(undefined);
         break;
     }
   }
@@ -417,7 +396,13 @@ export class PmHistorySection {
   protected clearFilters(): void {
     this.query.set('');
     this.specialty.set('');
-    this.rangeModel.set(EMPTY_DATE_RANGE);
+    this.timeFilter.set(undefined);
+  }
+
+  protected openTimeFilterDialog(): void {
+    pickTimeFilter(this.dialog, this.shiftCalendar, { current: this.timeFilter() }).subscribe(
+      (filter) => this.timeFilter.set(filter),
+    );
   }
 
   /** In the viewer's own time zone, like every other instant the app shows; «-» when missed. */
@@ -429,9 +414,15 @@ export class PmHistorySection {
     return Number.isNaN(performed.getTime()) ? NONE : formatJalaliDateTime(performed);
   }
 
-  /** Re-reads the history — after the plan section deleted executions with their row. */
+  /**
+   * After a deletion, here or in the plan section. A resource does not reload while it loads, as it
+   * does when the time was changed meanwhile, and that read may be older than the deletion: it is
+   * replaced. Otherwise `reload()`.
+   */
   reload(): void {
-    this.historyResource.reload();
+    if (!this.historyResource.reload()) {
+      this.outdatedReads.update((count) => count + 1);
+    }
   }
 
   /** Unique per row: a missed entry has no id, but a plan row's due date occurs once. */
@@ -449,7 +440,7 @@ export class PmHistorySection {
       .afterClosed()
       .subscribe((deleted) => {
         if (deleted === true) {
-          this.historyResource.reload();
+          this.reload();
           this.changed.emit();
         }
       });
@@ -462,8 +453,6 @@ export class PmHistorySection {
     });
   }
 }
-
-const jalaliDay = (day: Date): string => formatJalaliCalendarDate(toIsoCalendarDate(day));
 
 function historyChip(key: HistoryChipKey, column: string, value: string): ActiveFilterChip {
   return {

@@ -2,17 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ApplicationRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import {
-  MatCalendarHarness,
-  MatDatepickerToggleHarness,
-} from '@angular/material/datepicker/testing';
 import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { toIsoCalendarDate } from '../../core/date/calendar-date';
-import { JalaliMonth } from '../../core/date/jalali-month';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import {
   columnTexts,
@@ -25,6 +18,11 @@ import {
   searchFor,
 } from '../../ui/paged-rows/testing/paged-list';
 import { endAlignedColumns } from '../../ui/testing/end-aligned-columns';
+import { AppTimeFilter } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { ConfirmDeletePmExecutionDialog } from './confirm-delete-pm-execution-dialog';
 import { PmExecutionDetailsDialog } from './pm-execution-details-dialog';
 import { PmHistorySection } from './pm-history-section';
@@ -75,12 +73,12 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
     fixture.componentRef.setInput('equipmentId', equipment.id);
     fixture.componentRef.setInput('equipmentName', equipment.name);
     tick();
-    answer(
-      httpMock.expectOne({
-        method: 'GET',
-        url: `/api/equipment/${equipment.id}/maintenance-history`,
-      }),
-    );
+    const request = httpMock.expectOne({
+      method: 'POST',
+      url: `/api/equipment/${equipment.id}/maintenance-history/search`,
+    });
+    expect(request.request.body).toEqual({});
+    answer(request);
     await fixture.whenStable();
   };
 
@@ -165,7 +163,7 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
       expect(open).toHaveBeenCalledWith(ConfirmDeletePmExecutionDialog, {
         data: { equipmentId: 'e1', execution: { ...HISTORY[0], notes: '' } },
       });
-      httpMock.expectOne('/api/equipment/e1/maintenance-history').flush([]);
+      httpMock.expectOne('/api/equipment/e1/maintenance-history/search').flush([]);
       await fixture.whenStable();
       expect(changes).toBe(1);
     });
@@ -221,12 +219,10 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
     const labels = () =>
       texts(history()!.querySelectorAll('mat-label')).map((label) => label.replace(' *', ''));
 
-    it('offers a name search, «تخصص» and a range of «از تاریخ» to «تا تاریخ»', async () => {
+    it('offers a name search and «تخصص»', async () => {
       await render(undefined, (request) => request.flush(MIXED));
 
-      expect(labels()).toEqual(
-        expect.arrayContaining(['جستجوی فعالیت', 'تخصص', 'از تاریخ', 'تا تاریخ']),
-      );
+      expect(labels()).toEqual(expect.arrayContaining(['جستجوی فعالیت', 'تخصص']));
     });
 
     it('narrows by name and by specialty together, and counts what is left', async () => {
@@ -340,57 +336,178 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
     });
   });
 
-  describe('its date range, asked of the API (issue #114)', () => {
-    const pickDay = async (label: string, day: string) => {
-      const loader = TestbedHarnessEnvironment.documentRootLoader(fixture);
-      const toggles = await loader.getAllHarnesses(MatDatepickerToggleHarness);
-      const index = label === 'از تاریخ' ? 0 : 1;
-      await toggles[index].openCalendar();
-      await loader.getHarness(MatCalendarHarness);
-      // Clicked directly, not through the harness: the harness waits for the page to settle, and
-      // the read the pick starts stays pending until the spec flushes it.
-      Array.from(document.body.querySelectorAll<HTMLElement>('.mat-calendar-body-cell'))
-        .find((cell) => squeeze(cell.textContent) === day)
-        ?.click();
+  describe('«بازه زمانی», asked of the API (issue #209)', () => {
+    const SHIFTS = [
+      { date: '1405/07/06', name: 'صبح' },
+      { date: '1405/07/08', name: 'شب' },
+    ];
+    const TWO_SHIFTS: AppTimeFilter = { kind: 'shifts', shifts: SHIFTS };
+
+    const timeButton = () =>
+      history()!.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر بازه زمانی"]');
+
+    const historyRequest = () => httpMock.expectOne('/api/equipment/e1/maintenance-history/search');
+
+    /** Opens its dialog, which answers with `result` at once. */
+    function chooseTime(result: AppTimeFilter | undefined): TimeFilterDialogData {
+      const open = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(result) } as MatDialogRef<unknown, unknown>);
+      timeButton()!.click();
       tick();
-    };
+      expect(open).toHaveBeenLastCalledWith(TimeFilterDialog, expect.anything());
+      return open.mock.lastCall?.[1]?.data as TimeFilterDialogData;
+    }
 
-    const historyRequest = () =>
-      httpMock.expectOne((request) => request.url === '/api/equipment/e1/maintenance-history');
+    async function answer(entries: object[] = HISTORY): Promise<unknown> {
+      const request = historyRequest();
+      request.flush(entries);
+      await fixture.whenStable();
+      return request.request.body;
+    }
 
-    it('re-reads the history from the chosen day, the open end as far as the API goes', async () => {
+    const chips = () =>
+      Array.from(
+        history()!.querySelectorAll('[aria-label="فیلترهای فعال"] button[aria-label^="حذف فیلتر"]'),
+      ).map((button) => button.getAttribute('aria-label'));
+
+    it('is one idle button in place of the two dates, on a history read whole', async () => {
       await render();
 
-      await pickDay('از تاریخ', '۱');
-      tick();
-
-      const request = historyRequest();
-      // The calendar opens on the browser's own month; «۱» is its first Jalali day.
-      expect(request.request.params.get('from')).toBe(
-        toIsoCalendarDate(JalaliMonth.containing(new Date()).firstDay),
-      );
-      expect(request.request.params.get('to')).toBe('2100-12-31');
-      request.flush([]);
-      await fixture.whenStable();
+      expect(timeButton()?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
+      expect(history()!.textContent).not.toContain('از تاریخ');
+      expect(history()!.textContent).not.toContain('تا تاریخ');
+      expect(chips()).toEqual([]);
     });
 
-    it('keeps the filters on screen when the range finds nothing, offering to clear them', async () => {
+    it('reads the history of the chosen shifts, and whole again once its chip is removed', async () => {
       await render();
-      await pickDay('از تاریخ', '۱');
-      tick();
-      historyRequest().flush([]);
-      await fixture.whenStable();
 
-      expect(history()!.querySelector('.history-filters')).not.toBeNull();
+      expect(chooseTime(TWO_SHIFTS).current).toBeUndefined();
+
+      expect(await answer()).toEqual({ shifts: SHIFTS });
+      expect(timeButton()?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی، ۲ مقدار انتخاب شده');
+      expect(chips()).toEqual(['حذف فیلتر بازه زمانی: صبح ۱۴۰۵/۰۷/۰۶، شب ۱۴۰۵/۰۷/۰۸']);
+
+      history()!.querySelector<HTMLButtonElement>('button[aria-label^="حذف فیلتر"]')!.click();
+      tick();
+      expect(await answer()).toEqual({});
+      expect(timeButton()?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
+    });
+
+    it('opens the dialog on the filter in use', async () => {
+      await render();
+      chooseTime(TWO_SHIFTS);
+      await answer();
+
+      expect(chooseTime(undefined).current).toEqual(TWO_SHIFTS);
+    });
+
+    it('takes a free range with one bound, its chip naming that bound alone', async () => {
+      await render();
+      const from = new Date(2026, 8, 1, 8, 0).toISOString();
+
+      chooseTime({ kind: 'range', from, to: undefined });
+
+      expect(await answer()).toEqual({
+        from,
+        to: new Date(2100, 11, 31, 23, 59, 59, 999).toISOString(),
+      });
+      expect(chips()).toEqual(['حذف فیلتر بازه زمانی: از ۱۴۰۵/۰۶/۱۰ ۰۸:۰۰']);
+    });
+
+    it('keeps the filters on screen when the time finds nothing, offering to clear them', async () => {
+      await render();
+      chooseTime(TWO_SHIFTS);
+      await answer([]);
+
+      expect(timeButton()).not.toBeNull();
       expect(squeeze(history()!.textContent)).toContain('سابقه‌ای با این فیلترها یافت نشد.');
       expect(squeeze(history()!.textContent)).not.toContain('هنوز انجامی');
 
       controlNamed(history()!, 'پاک کردن فیلترها')!.click();
       tick();
-      const request = historyRequest();
-      expect(request.request.params.keys()).toEqual([]);
-      request.flush(HISTORY);
-      await fixture.whenStable();
+      expect(await answer()).toEqual({});
+    });
+
+    it('lifts the time filter with every other one', async () => {
+      await render();
+      chooseTime(TWO_SHIFTS);
+      await answer();
+
+      controlNamed(history()!, 'پاک کردن همه')!.click();
+      tick();
+
+      expect(await answer()).toEqual({});
+      expect(chips()).toEqual([]);
+    });
+
+    it('keeps the search narrowing what the shifts found', async () => {
+      await render();
+      chooseTime(TWO_SHIFTS);
+      await answer([HISTORY[0], { ...HISTORY[0], id: 'x3', activityName: 'گریسکاری' }]);
+
+      await searchFor(fixture, root, 'گریس');
+
+      expect(columnTexts(root, 'activity')).toEqual(['گریسکاری']);
+    });
+
+    it('drops the read of an earlier filter for the newer one', async () => {
+      await render();
+      chooseTime(TWO_SHIFTS);
+      const earlier = historyRequest();
+
+      chooseTime({ kind: 'shifts', shifts: [SHIFTS[1]] });
+
+      expect(earlier.cancelled).toBe(true);
+      expect(await answer()).toEqual({ shifts: [SHIFTS[1]] });
+    });
+
+    it('reads again with the same filter after a deletion', async () => {
+      fixture.componentRef.setInput('canDelete', true);
+      await render();
+      chooseTime(TWO_SHIFTS);
+      await answer();
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, unknown>);
+
+      controlNamed(history()!, 'حذف سابقه')!.click();
+      tick();
+
+      expect(await answer([])).toEqual({ shifts: SHIFTS });
+    });
+
+    // A read that left before the deletion may still hold the deleted row.
+    it('replaces a read still pending when a deletion ends', async () => {
+      fixture.componentRef.setInput('canDelete', true);
+      await render();
+      chooseTime(TWO_SHIFTS);
+      const overtaken = historyRequest();
+      vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of(true),
+      } as MatDialogRef<unknown, unknown>);
+
+      controlNamed(history()!, 'حذف سابقه')!.click();
+      tick();
+
+      expect(overtaken.cancelled).toBe(true);
+      expect(await answer([])).toEqual({ shifts: SHIFTS });
+    });
+
+    it('starts from the first page when the time changes', async () => {
+      const many = manyRecords((n) => ({
+        ...HISTORY[0],
+        id: `x${n}`,
+        activityName: `فعالیت ${n}`,
+      }));
+      await render(undefined, (request) => request.flush(many));
+      await nextPage(fixture, root);
+
+      chooseTime(TWO_SHIFTS);
+      await answer(many);
+
+      expect(columnTexts(root, 'activity')[0]).toBe('فعالیت 001');
     });
   });
 
@@ -432,7 +549,7 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
       fixture.componentInstance.reload();
       tick();
       httpMock
-        .expectOne('/api/equipment/e1/maintenance-history')
+        .expectOne('/api/equipment/e1/maintenance-history/search')
         .flush(null, { status: 500, statusText: 'Server Error' });
       await fixture.whenStable();
 
@@ -461,7 +578,7 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
       tick();
       const answer = MANY_EXECUTIONS.slice(1);
       expect(answer).toHaveLength(MANY - 1);
-      httpMock.expectOne('/api/equipment/e1/maintenance-history').flush(answer);
+      httpMock.expectOne('/api/equipment/e1/maintenance-history/search').flush(answer);
       await fixture.whenStable();
 
       expect(activities()).toEqual(answer.slice(10, 20).map((entry) => entry.activityName));
@@ -485,7 +602,7 @@ describe('PmHistorySection — «سابقه PM» in an equipment’s folder', ()
     );
     controlNamed(root, 'تلاش دوباره')!.click();
     tick();
-    httpMock.expectOne('/api/equipment/e1/maintenance-history').flush(HISTORY);
+    httpMock.expectOne('/api/equipment/e1/maintenance-history/search').flush(HISTORY);
     await fixture.whenStable();
 
     expect(history()?.querySelector('table')).not.toBeNull();

@@ -298,7 +298,9 @@ describe('routes', () => {
       // Not `whenStable()`: it would wait for the history read the folder's sections now start.
       await new Promise((resolve) => setTimeout(resolve, 0));
       TestBed.inject(ApplicationRef).tick();
-      httpMock.expectOne({ method: 'GET', url: '/api/equipment/e1/maintenance-history' }).flush([]);
+      httpMock
+        .expectOne({ method: 'POST', url: '/api/equipment/e1/maintenance-history/search' })
+        .flush([]);
       await harness.fixture.whenStable();
 
       expect(harness.routeDebugElement?.componentInstance).toBeInstanceOf(EquipmentFolderPage);

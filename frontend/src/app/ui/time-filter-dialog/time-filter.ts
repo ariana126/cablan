@@ -1,3 +1,5 @@
+import { endOfMinute } from 'date-fns';
+
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { AppShiftPreset, AppShiftRef } from '../../core/shift-scheduling/shift-scheduling-gateway';
@@ -60,6 +62,19 @@ export const timeFilterCriteria = (
     case undefined:
       return {};
   }
+};
+
+/**
+ * The same for a read whose `to` is inclusive. A time is picked to the minute, so the last minute is
+ * sent whole: what happened at 23:59:30 is in a range that ends at 23:59.
+ */
+export const inclusiveTimeCriteria = (
+  filter: AppTimeFilter | undefined,
+): ReturnType<typeof timeFilterCriteria> => {
+  const criteria = timeFilterCriteria(filter);
+  return criteria.to === undefined
+    ? criteria
+    : { ...criteria, to: endOfMinute(new Date(criteria.to)).toISOString() };
 };
 
 /** What the filter's button counts: its shifts, or one for a range; 0 without a filter. */

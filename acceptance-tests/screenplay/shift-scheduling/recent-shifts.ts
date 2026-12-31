@@ -1,7 +1,7 @@
 import { d, notes, QuestionAdapter, Task } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
 import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
-import { AuditLogShift } from '../audit-logging/view-audit-log';
+import { ShiftRef } from '../common/time-filter';
 
 /** The presets «بازه آماده», which the server resolves against its own clock. */
 
@@ -28,7 +28,7 @@ export const recentShiftsPresetNamed = (label: string): RecentShiftsPreset => {
 };
 
 interface RecentShiftsNotes {
-  recentShifts: AuditLogShift[];
+  recentShifts: ShiftRef[];
 }
 
 export const ResolveRecentShifts = {
@@ -39,11 +39,11 @@ export const ResolveRecentShifts = {
       Ensure.that(LastResponse.status(), equals(200)),
       notes<RecentShiftsNotes>().set(
         'recentShifts',
-        LastResponse.body<AuditLogShift[]>(),
+        LastResponse.body<ShiftRef[]>(),
       ),
     ),
 };
 
 /** What `ResolveRecentShifts` last answered the actor. */
-export const TheRecentShifts = (): QuestionAdapter<AuditLogShift[]> =>
+export const TheRecentShifts = (): QuestionAdapter<ShiftRef[]> =>
   notes<RecentShiftsNotes>().get('recentShifts');

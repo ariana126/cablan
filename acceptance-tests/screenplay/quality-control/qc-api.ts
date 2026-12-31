@@ -1,8 +1,7 @@
-import { Ensure, equals } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
+import { GetRequest, PostRequest } from '@serenity-js/rest';
 import { tehranWallClockInstant } from '../common/jalali-datetime';
 import type { ShiftRef } from '../common/time-filter';
-import { ApiReader } from '../maintenance-management/maintenance-api';
+import { ApiReader, read } from '../maintenance-management/maintenance-api';
 
 /**
  * Production QC's HTTP contract (issue #119), as `docs/superpowers/plans/2026-11-16-production-qc.md`
@@ -180,26 +179,19 @@ export const equipmentIdInQrPayload = (payload: string): string => {
   return match[1];
 };
 
-const read = async <T>(actor: ApiReader, resource: string): Promise<T> => {
-  await Send.a(GetRequest.to(resource)).performAs(actor);
-  await Ensure.that(LastResponse.status(), equals(200)).performAs(actor);
-  return actor.answer(LastResponse.body<T>());
-};
-
 export const readQcActivities = (
   actor: ApiReader,
-): Promise<QcActivityReadModel[]> => read(actor, 'qc-activities');
+): Promise<QcActivityReadModel[]> =>
+  read(actor, GetRequest.to('qc-activities'));
 
 export const readQcEquipment = (
   actor: ApiReader,
   equipmentId: string,
-): Promise<QcEquipmentReadModel> => read(actor, `qc-equipment/${equipmentId}`);
+): Promise<QcEquipmentReadModel> =>
+  read(actor, GetRequest.to(`qc-equipment/${equipmentId}`));
 
-export const readQcExecutionHistory = async (
+export const readQcExecutionHistory = (
   actor: ApiReader,
   filters: QcExecutionFilters = {},
-): Promise<QcExecutionHistoryReadModel> => {
-  await Send.a(searchQcExecutions(filters)).performAs(actor);
-  await Ensure.that(LastResponse.status(), equals(200)).performAs(actor);
-  return actor.answer(LastResponse.body<QcExecutionHistoryReadModel>());
-};
+): Promise<QcExecutionHistoryReadModel> =>
+  read(actor, searchQcExecutions(filters));

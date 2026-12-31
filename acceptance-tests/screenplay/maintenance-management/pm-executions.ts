@@ -25,7 +25,7 @@ import {
   readMaintenanceHistory,
   specialtyLabels,
 } from './maintenance-api';
-import { MaintenanceHistoryRange } from '../common/maintenance-history-view-context';
+import { MaintenanceHistoryView } from '../common/maintenance-history-view-context';
 import {
   asPersonaOn,
   theEquipmentNamed,
@@ -41,7 +41,7 @@ import { RecordPmWorkTogether } from './pm-scan';
  * states. A recording is always "now", by whoever is signed in
  * (`POST equipment/:id/pm-plan-items/:itemId/executions`, `{ notes?, operatingHours? }`); which
  * occurrence it lands on is the backend's rule. The history is
- * `GET equipment/:id/maintenance-history`, newest first.
+ * `POST equipment/:id/maintenance-history/search`, newest first.
  */
 
 /**
@@ -192,13 +192,13 @@ export const recordedByOnAsAPrecondition = (
     RecordAsAPrecondition(maintenanceTask, forDueDate, details),
   );
 
-/** Every entry — recordings and missed occurrences (issue #114) — of the whole history or a range. */
+/** Every entry — recordings and missed occurrences (issue #114) — whole or of a selection. */
 const historyOf = (
   actor: ApiReader,
   equipmentName: string,
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Promise<MaintenanceHistoryEntryReadModel[]> =>
-  readMaintenanceHistory(actor, theEquipmentNamed(equipmentName).id, range);
+  readMaintenanceHistory(actor, theEquipmentNamed(equipmentName).id, view);
 
 /** The recordings alone — what every fact phrased about «انجام» speaks of. */
 const executionsOf = (
@@ -246,7 +246,7 @@ const inHistoryOrder = (rows: ListRow[]): ListRow[] => {
 };
 
 /**
- * «سابقه تعمیرات اکسترودر 1 به صورت زیر باشد» — the history (of the range given, if any) holds
+ * «سابقه تعمیرات اکسترودر 1 به صورت زیر باشد» — the history (of the selection, if any) holds
  * exactly the rows given, compared on the columns the Gherkin names, in any order. «انجام دهنده»
  * names a persona; the history shows the name the backend stores (`personas.ts#realNameFor`). «-»
  * under «انجام دهنده» / «زمان انجام» is a missed occurrence's nothing.
@@ -254,7 +254,7 @@ const inHistoryOrder = (rows: ListRow[]): ListRow[] => {
 export const EnsureMaintenanceHistoryIs = (
   equipmentName: string,
   expected: ListRow[],
-  range?: MaintenanceHistoryRange,
+  view?: MaintenanceHistoryView,
 ): Interaction =>
   Interaction.where(
     d`#actor ensures the maintenance history of ${equipmentName} is ${expected}`,
@@ -275,7 +275,7 @@ export const EnsureMaintenanceHistoryIs = (
           ]),
         ),
       );
-      const actual = (await historyOf(actor, equipmentName, range)).map(
+      const actual = (await historyOf(actor, equipmentName, view)).map(
         (entry) =>
           Object.fromEntries(
             columns.map((column) => [column, historyColumns[column](entry)]),

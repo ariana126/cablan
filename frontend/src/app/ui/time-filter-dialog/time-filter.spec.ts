@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { AppShiftRef } from '../../core/shift-scheduling/shift-scheduling-gateway';
-import { AppTimeFilter, timeFilterChip, timeFilterChipLabel, timeFilterCount } from './time-filter';
+import {
+  AppTimeFilter,
+  inclusiveTimeCriteria,
+  timeFilterChip,
+  timeFilterChipLabel,
+  timeFilterCount,
+} from './time-filter';
 
 const night = (day: number): AppShiftRef => ({ date: `1405/10/${day}`, name: 'شب' });
 
@@ -75,5 +81,26 @@ describe('timeFilterChip', () => {
 
     expect(`${chip.column}: ${chip.value}`).toBe(timeFilterChipLabel(filter));
     expect(chip.removeLabel).toBe('حذف فیلتر بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸');
+  });
+});
+
+describe('inclusiveTimeCriteria', () => {
+  const SHIFTS = [night(16)];
+  const WHOLE_TO = TO.replace(':00.000Z', ':59.999Z');
+
+  it('takes the last minute of a free range whole, both its bounds being inclusive', () => {
+    expect(inclusiveTimeCriteria(range(FROM, TO))).toEqual({ from: FROM, to: WHOLE_TO });
+  });
+
+  it('leaves an open bound open', () => {
+    expect(inclusiveTimeCriteria(range(FROM))).toEqual({ from: FROM });
+    expect(inclusiveTimeCriteria(range(undefined, TO))).toEqual({ to: WHOLE_TO });
+  });
+
+  it('is the shifts, whatever preset they came from, or nothing', () => {
+    expect(
+      inclusiveTimeCriteria({ kind: 'shifts', shifts: SHIFTS, preset: 'previous-day' }),
+    ).toEqual({ shifts: SHIFTS });
+    expect(inclusiveTimeCriteria(undefined)).toEqual({});
   });
 });

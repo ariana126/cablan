@@ -10,32 +10,22 @@ table {
 }
 
 /*
- * The filters in the sheet's bar (issues #112, #114): «تخصص», then the two days, wrapping on a phone.
- * Every control is one height and top-aligned, so nothing sits up or down from its neighbour: one
- * density step tighter (40px, the bar's search box beside them is the same), and no subscript row
- * reserved under the date fields until a range error needs one.
+ * The filters in the sheet's bar (issues #112, #209): «تخصص» at the height of the search box beside
+ * it (40px, one density step tighter), and the time filter's smaller button, wrapping on a phone.
  */
 .history-filters {
   @include mat.form-field-density(-3);
-}
 
-.history-filters,
-.history-filters__range {
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--cablan-space-3);
   min-inline-size: 0;
 }
 
 .history-filters__specialty {
   flex: 0 1 10rem;
-  min-inline-size: 0;
-}
-
-.history-filters__range app-jalali-datetime-field {
-  flex: 1 1 11rem;
   min-inline-size: 0;
 }
 

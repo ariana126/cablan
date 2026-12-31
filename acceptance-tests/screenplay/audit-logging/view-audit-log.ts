@@ -7,6 +7,7 @@ import {
   not,
 } from '@serenity-js/assertions';
 import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
+import { ShiftRef } from '../common/time-filter';
 
 /**
  * Domain layer for "مشاهده گزارش رویدادهای سیستم" (`viewing-audit-log.feature`) — the list/filter
@@ -68,12 +69,6 @@ export type AuditAction =
   | 'Cancelled'
   | 'DayCorrected';
 
-/** A shift of a shift day: «شب» of `1405/10/16` (Jalali). */
-export interface AuditLogShift {
-  date: string;
-  name: string;
-}
-
 export interface AuditLogEntry {
   id: string;
   occurredAt: string;
@@ -82,7 +77,7 @@ export interface AuditLogEntry {
   recordId: string;
   action: AuditAction;
   /** `null` before the first shift program. */
-  shift: AuditLogShift | null;
+  shift: ShiftRef | null;
 }
 
 interface AuditLogListResponse {
@@ -100,7 +95,7 @@ export interface AuditLogFilters {
    * "expand to end of day" adjustment happens on this side. */
   to?: string;
   /** An empty list matches nothing. */
-  shifts?: AuditLogShift[];
+  shifts?: ShiftRef[];
   page?: number;
   pageSize?: number;
 }

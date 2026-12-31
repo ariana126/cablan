@@ -1,6 +1,5 @@
 import { AppQcExecutionFilters } from '../../core/qc/qc-executions-gateway';
-import { AppTimeFilter } from '../../ui/time-filter-dialog/time-filter';
-import { qcTimeCriteria } from './qc-time-criteria';
+import { AppTimeFilter, inclusiveTimeCriteria } from '../../ui/time-filter-dialog/time-filter';
 
 /** What the QC records' filters hold (issue #119). `''` is «همه» for the three pickers. */
 export interface QcHistoryFilter {
@@ -26,7 +25,7 @@ export function toQcExecutionFilters({
   ...ids
 }: QcHistoryFilter): AppQcExecutionFilters {
   const entries = Object.entries({
-    ...qcTimeCriteria(timeFilter),
+    ...inclusiveTimeCriteria(timeFilter),
     ...ids,
     trackingNumber: trackingNumber.trim(),
   });

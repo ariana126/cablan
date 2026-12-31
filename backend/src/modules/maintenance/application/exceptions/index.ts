@@ -1,6 +1,7 @@
 export { EquipmentChangedConcurrently } from './equipment-changed-concurrently.exception';
 export { EquipmentNameTaken } from './equipment-name-taken.exception';
 export { EquipmentNotFound } from './equipment-not-found.exception';
+export { InvalidPmHistoryRange } from './invalid-pm-history-range.exception';
 export { InvalidPmScheduleRange } from './invalid-pm-schedule-range.exception';
 export { InvalidQcExecutionRange } from './invalid-qc-execution-range.exception';
 export { MaintenanceActivityNameTaken } from './maintenance-activity-name-taken.exception';
