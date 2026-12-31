@@ -1,4 +1,4 @@
-# Finance («مالی»): `features/finance/`, `core/finance/`
+# Finance («فروش», «خزانه», «مالی»): `features/finance/`, `core/finance/`
 
 The sales side of management's cash plan, read live from Nosa, the office's accounting system. It was built
 one area at a time, and comments cite an area's design by its number and section (§). **Read the design of
@@ -38,7 +38,7 @@ account.
 - **Trap: `canReach`, `navigationFor` and `shortcutsFor` take the features, and default to all off.** Asked
   about a finance page without them, `canReach` always says no.
 - Known gap: the not-found catch-all doesn't read the features, so after a hard reload on an unknown URL the
-  drawer lacks «مالی» until a real page opens.
+  drawer lacks «فروش», «خزانه» and «مالی» until a real page opens.
 
 ## Reading
 

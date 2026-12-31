@@ -77,7 +77,7 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
   mark. Don't add one.
 - **The glyphs are drawn for RTL already**: don't mirror one.
 - **A new entry in `navigation.ts` needs a line in `navigation-icon/navigation-icon.ts`**, or its spec fails. Icons are
-  unique there, except for the «گزارشات» folders.
+  unique there.
 
 ## The shell
 

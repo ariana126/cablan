@@ -264,8 +264,8 @@ deploy) → `make promote-production` → `production` (the same images). Read
 
 ## Finance and Nosa
 
-The «مالی» area (ADR 0012) reads **Nosa**, the office's live accounting database, read-only. Its rules are
-in `backend/src/modules/finance/CLAUDE.md`. What every session must know:
+The finance area (ADR 0012; «فروش», «خزانه» and «مالی» in the menu) reads **Nosa**, the office's live
+accounting database, read-only. Its rules are in `backend/src/modules/finance/CLAUDE.md`. What every session must know:
 
 - **`FINANCE_ENABLED` turns the whole area on, at startup.** Dev, test and staging run it on; **production
   stays off until the business publishes it.** Images fit any environment, so it is never a build flag.
