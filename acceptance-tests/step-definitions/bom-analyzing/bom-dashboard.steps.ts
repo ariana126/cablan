@@ -75,7 +75,7 @@ When(
   },
 );
 
-// The approval-filter rule: «وضعیت تایید» / «تایید/رد کننده» sit beside «زمان» and filter the
+// The approval-filter rule: «وضعیت تایید» / «تایید/رد کننده» sit beside «بازه زمانی» and filter the
 // whole dashboard — the product list and a selected product's panel alone. A comma-separated cell
 // is a list of values, any of which matches (`ApprovalFilter.of`).
 When(
@@ -144,9 +144,9 @@ When(
     ),
 );
 
-// The number-search rule: «شماره سفارش» / «شماره ردیابی» are two free-text fields beside «زمان»,
-// each matching any daily BOM whose number contains the typed text. One or two of them, after
-// the date range, for the product list and for a selected product's panel alike.
+// The number-search rule: «شماره سفارش» / «شماره ردیابی» are two free-text fields beside
+// «بازه زمانی», each matching any daily BOM whose number contains the typed text. One or two of
+// them, after the date range, for the product list and for a selected product's panel alike.
 When(
   '{actor} داشبورد آنالیز های روزانه را با تاریخ و زمان ثبت بین {string} و {string} و جست و جوی {string} در فیلتر {string} مشاهده می کند',
   (actor: Actor, from: string, to: string, text: string, field: string) =>

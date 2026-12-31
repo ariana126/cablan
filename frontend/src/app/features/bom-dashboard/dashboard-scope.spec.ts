@@ -44,7 +44,7 @@ describe('dashboardScope', () => {
     ).toEqual([
       {
         label: 'بازهٔ زمانی',
-        value: timeFilterChipLabel(timeFilter).replace('زمان: ', ''),
+        value: timeFilterChipLabel(timeFilter).replace('بازه زمانی: ', ''),
       },
       { label: 'وضعیت تایید', value: 'تایید، عدم تایید' },
       { label: 'تایید/رد کننده', value: 'مصطفی، بدون تایید/رد کننده' },

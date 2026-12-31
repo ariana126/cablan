@@ -8,7 +8,7 @@ import { PickJalaliDateTime } from './pick-jalali-date-time';
 import { WaitUntil } from './polling';
 
 /**
- * Sets a page's «زمان» filter on the page the actor is on. Both tasks end when the dialog has
+ * Sets a page's «بازه زمانی» filter on the page the actor is on. Both tasks end when the dialog has
  * closed; waiting for the filtered list is the caller's, which knows its page.
  */
 

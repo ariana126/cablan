@@ -6,14 +6,14 @@ import { AuditLogShift } from '../audit-logging/view-audit-log';
 /** The presets «بازه آماده», which the server resolves against its own clock. */
 
 export type RecentShiftsPreset =
-  'current' | 'previous' | 'today' | 'last-7-days' | 'last-30-days';
+  'current' | 'previous' | 'previous-day' | 'previous-week' | 'previous-month';
 
 const PRESET_BY_LABEL: Record<string, RecentShiftsPreset> = {
   'شیفت جاری': 'current',
-  'شیفت قبل': 'previous',
-  امروز: 'today',
-  '۷ روز گذشته': 'last-7-days',
-  '۳۰ روز گذشته': 'last-30-days',
+  'شیفت قبلی': 'previous',
+  'روز قبلی': 'previous-day',
+  'هفته قبلی': 'previous-week',
+  'ماه قبلی': 'previous-month',
 };
 
 export const recentShiftsPresetNamed = (label: string): RecentShiftsPreset => {

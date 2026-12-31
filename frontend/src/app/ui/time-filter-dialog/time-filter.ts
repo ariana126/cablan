@@ -3,7 +3,7 @@ import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { AppShiftPreset, AppShiftRef } from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { ActiveFilterChip } from '../active-filters/active-filter-chips';
 
-/** What «زمان» filters by: a set of shifts, or a free range. */
+/** What «بازه زمانی» filters by: a set of shifts, or a free range. */
 export type AppTimeFilter =
   | {
       readonly kind: 'shifts';
@@ -19,14 +19,14 @@ export type AppTimeFilter =
     };
 
 /** The filter's button and chip on the page that hosts it. */
-export const TIME_FILTER_FIELD = { key: 'time', label: 'زمان' } as const;
+export const TIME_FILTER_FIELD = { key: 'time', label: 'بازه زمانی' } as const;
 
 export const SHIFT_PRESET_LABELS: Readonly<Record<AppShiftPreset, string>> = {
   current: 'شیفت جاری',
-  previous: 'شیفت قبل',
-  today: 'امروز',
-  'last-7-days': '۷ روز گذشته',
-  'last-30-days': '۳۰ روز گذشته',
+  previous: 'شیفت قبلی',
+  'previous-day': 'روز قبلی',
+  'previous-week': 'هفته قبلی',
+  'previous-month': 'ماه قبلی',
 };
 
 /** More shifts than this are counted rather than named. */
@@ -66,7 +66,7 @@ export const timeFilterCriteria = (
 export const timeFilterCount = (filter: AppTimeFilter): number =>
   filter.kind === 'shifts' ? filter.shifts.length : 1;
 
-/** «زمان: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸», the filter in words. */
+/** «بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸», the filter in words. */
 export const timeFilterChipLabel = (filter: AppTimeFilter): string =>
   `${TIME_FILTER_FIELD.label}: ${valueLabel(filter)}`;
 

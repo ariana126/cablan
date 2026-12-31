@@ -282,7 +282,7 @@ describe('AuditLogPage', () => {
     expect(alert?.textContent).toContain('دسترسی لازم');
     expect(root.querySelector('table')).toBeNull();
     expect(filterButton(root, 'کاربر')).toBeUndefined();
-    expect(filterButton(root, 'زمان')).toBeUndefined();
+    expect(filterButton(root, 'بازه زمانی')).toBeUndefined();
   });
 
   it('requests a later page with the paginator-chosen page size', async () => {
@@ -533,7 +533,7 @@ describe('AuditLogPage', () => {
     /** Opens the time dialog, which answers with `result` at once. */
     function chooseTime(root: HTMLElement, result: unknown) {
       const openSpy = stubDialogResult(result);
-      filterButton(root, 'زمان')?.click();
+      filterButton(root, 'بازه زمانی')?.click();
       tick();
       return openSpy;
     }
@@ -557,11 +557,11 @@ describe('AuditLogPage', () => {
     it('is one idle button, with nothing else of it on the page', async () => {
       const { root } = await openPage();
 
-      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      expect(filterButton(root, 'بازه زمانی')?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
       expect(filterButton(root, 'شیفت')).toBeUndefined();
       expect(root.querySelector('form')).toBeNull();
       expect(findButton(root, 'اعمال بازه')).toBeUndefined();
-      expect(findButton(root, 'امروز')).toBeUndefined();
+      expect(findButton(root, 'روز قبلی')).toBeUndefined();
       expect(removeFilterLabels(root)).toEqual([]);
     });
 
@@ -594,8 +594,8 @@ describe('AuditLogPage', () => {
       bodyOfNextList(httpMock);
       await fixture.whenStable();
 
-      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
-        'فیلتر زمان، ۲ مقدار انتخاب شده',
+      expect(filterButton(root, 'بازه زمانی')?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۲ مقدار انتخاب شده',
       );
       expect(removeFilterLabels(root)).toEqual([chipOf(TWO_NIGHTS)]);
     });
@@ -610,8 +610,8 @@ describe('AuditLogPage', () => {
         filters: { from: '2027-01-06T04:30:00.000Z', to: '2027-01-07T16:30:00.000Z' },
       });
       await fixture.whenStable();
-      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
-        'فیلتر زمان، ۱ مقدار انتخاب شده',
+      expect(filterButton(root, 'بازه زمانی')?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۱ مقدار انتخاب شده',
       );
       expect(removeFilterLabels(root)).toEqual([chipOf(RANGE)]);
     });

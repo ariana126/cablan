@@ -64,15 +64,15 @@ const LocateBomReportsPage = (): Task =>
  * signal that the report has re-fetched and re-rendered against the newly applied filter. Mirrors
  * this suite's "submitting means clicking *and* waiting for the answer" convention
  * (`acceptance-tests/CLAUDE.md`), applied to a `MatDialog` rather than a form. Only for the
- * checkbox-filterable fields — «زمان» has its own dialog (`common/time-filter.ts`), followed by
- * `WaitForTheReportToSettle` below.
+ * checkbox-filterable fields — «بازه زمانی» has its own dialog (`common/time-filter.ts`),
+ * followed by `WaitForTheReportToSettle` below.
  */
 const WaitForTheFilterPanelToClose = () =>
   WaitUntil(BomReportsPage.applyFilterButton(), not(isVisible()));
 
 /**
- * Polls until the report's own loading indicator has cleared — the signal «زمان»'s apply has been
- * answered. A brief settle delay precedes the poll: `reportResource`'s loading state flips
+ * Polls until the report's own loading indicator has cleared — the signal «بازه زمانی»'s apply
+ * has been answered. A brief settle delay precedes the poll: `reportResource`'s loading state flips
  * reactively but not necessarily perfectly synchronously with the click that triggered it, and
  * polling from the very first tick risks reading "not loading" from BEFORE the request even started
  * rather than after it finished. An answer that came within the delay leaves no bar, and the poll
@@ -109,10 +109,10 @@ const TickEveryValueInTheOpenFilter = (): Task =>
     WaitUntil(BomReportsPage.filterSelectAllCheckbox(), isSelected()),
   );
 
-/** The one field with no checkbox filter dialog: «زمان» filters it. */
+/** The one field with no checkbox filter dialog: «بازه زمانی» filters it. */
 const REGISTERED_AT_FIELD = 'تاریخ و زمان ثبت';
 
-/** «زمان»'s free range, then the report's answer. */
+/** «بازه زمانی»'s free range, then the report's answer. */
 const FilterTheReportByRange = (from: string, to: string | null): Task =>
   Task.where(
     d`#actor filters "${REGISTERED_AT_FIELD}" from "${from}" to "${to ?? 'now'}"`,
@@ -121,8 +121,8 @@ const FilterTheReportByRange = (from: string, to: string | null): Task =>
   );
 
 /** "تاریخ و زمان ثبت"'s own "با انتخاب مقادیر ... برای فیلتر ..." step: the field carries no
- * checkbox panel to select values from, only «زمان» — so a single exact value is a free range of
- * that one instant (the backend's `registeredAtFrom`/`registeredAtTo` are both inclusive). Every
+ * checkbox panel to select values from, only «بازه زمانی» — so a single exact value is a free
+ * range of that one instant (the backend's `registeredAtFrom`/`registeredAtTo` are both inclusive). Every
  * value the scenario outline exercises for this field is a single one; sorting before taking the
  * first/last keeps this correct if that ever changes. */
 const SelectRegisteredAtExactly = (values: string[]): Task => {
@@ -224,7 +224,7 @@ export const ViewBomReportList = {
       WaitForTheFilterPanelToClose(),
     ),
 
-  /** "بین دو تاریخ و زمان" — «زمان»'s free range. */
+  /** "بین دو تاریخ و زمان" — «بازه زمانی»'s free range. */
   filteredByDateRangeBetween: (from: string, to: string): Task =>
     Task.where(
       d`#actor views the daily BOM report list, filtering "تاریخ و زمان ثبت" between "${from}" and "${to}"`,

@@ -14,6 +14,10 @@ import { ShiftCalendar } from './shift-calendar';
 const weekly = () => new ShiftCalendar([weeklyProgram()], []);
 
 const ref = (day: number, name: string) => ({ date: `1405/10/${day}`, name });
+const bahman = (day: string, name: string) => ({
+  date: `1405/11/${day}`,
+  name,
+});
 
 /** 1405/10/16 with a closed stretch written into its afternoon. */
 function afternoonClosed(): ShiftCalendar {
@@ -40,6 +44,43 @@ function mostlyClosed(): ShiftCalendar {
     days: [WORKDAY, [], [], [], [], [], [], [], [], []],
   });
   return new ShiftCalendar([rarely], []);
+}
+
+/** Work on 1405/10/12, then nothing but closed days. */
+function shutDown(): ShiftCalendar {
+  const lastDay = program({
+    name: 'روز آخر',
+    kind: 'one_time',
+    startsAt: dey(12, '06:00'),
+    days: [WORKDAY],
+  });
+  const closed = program({
+    name: 'تعطیلی',
+    kind: 'repeating',
+    startsAt: dey(13, '06:00'),
+    days: [[]],
+  });
+  return new ShiftCalendar([lastDay, closed], []);
+}
+
+/**
+ * A day of repairs from noon of 1405/10/15, which cuts the weekly day before it
+ * and the one after, and is itself a second shift day of the 15th.
+ */
+function repairsFromNoon(): ShiftCalendar {
+  const repairs = program({
+    name: 'تعمیرات',
+    kind: 'one_time',
+    startsAt: dey(15, '12:00'),
+    dayStart: '12:00',
+    days: [
+      [
+        ['صبح', '12:00', '16:00'],
+        ['شب', '22:00', '04:00'],
+      ],
+    ],
+  });
+  return new ShiftCalendar([weeklyProgram(), repairs], []);
 }
 
 /** Takes over at 18:00, so a second shift day starts on that date. */
@@ -137,52 +178,117 @@ describe('recentShifts', () => {
     expect(recentShifts(weekly(), 'previous', dey(12, '10:00'))).toEqual([]);
   });
 
-  it('today is every shift of the running shift day', () => {
-    expect(recentShifts(weekly(), 'today', dey(17, '15:00'))).toEqual([
+  it('previous-day is the day of work before the running shift', () => {
+    expect(recentShifts(weekly(), 'previous-day', dey(16, '20:00'))).toEqual([
+      ref(15, 'شب'),
+      ref(16, 'صبح'),
+    ]);
+  });
+
+  it.each([
+    ['in the first shift after a closed day', dey(19, '08:00')],
+    ['during the closed day itself', dey(18, '10:00')],
+  ])('previous-day skips closed gaps, asked %s', (_, now) => {
+    expect(recentShifts(weekly(), 'previous-day', now)).toEqual([
       ref(17, 'صبح'),
       ref(17, 'عصر'),
       ref(17, 'شب'),
     ]);
   });
 
-  it('last-7-days is every shift of those shift days, closed time too', () => {
-    expect(recentShifts(weekly(), 'last-7-days', dey(18, '10:00'))).toEqual([
-      ...[12, 13, 14, 15, 16].flatMap((day) => [
-        ref(day, 'صبح'),
-        ref(day, 'شب'),
-      ]),
-      ref(17, 'صبح'),
-      ref(17, 'عصر'),
-      ref(17, 'شب'),
-      ref(18, 'تعطیل'),
+  it('previous-day skips a written «تعطیل» and keeps whole the shift that fills the day', () => {
+    expect(
+      recentShifts(afternoonClosed(), 'previous-day', dey(16, '20:00')),
+    ).toEqual([ref(15, 'صبح'), ref(15, 'شب'), ref(16, 'صبح')]);
+  });
+
+  it('previous-day is nothing in the first shift of the first program', () => {
+    expect(recentShifts(weekly(), 'previous-day', dey(12, '08:00'))).toEqual(
+      [],
+    );
+  });
+
+  it('previous-day is what there is when less than a day of work exists', () => {
+    expect(recentShifts(weekly(), 'previous-day', dey(12, '20:00'))).toEqual([
+      ref(12, 'صبح'),
     ]);
   });
 
-  it.each<[RecentShiftsPreset, string]>([
-    ['last-7-days', '1405/11/14'],
-    ['last-30-days', '1405/10/21'],
-  ])('%s counts calendar dates back from today', (preset, first) => {
-    // 1405/11/20: Dey has 30 days.
-    const refs = recentShifts(weekly(), preset, dey(50, '10:00'));
+  it('previous-day looks back over 31 shift days and no more', () => {
+    const calendar = shutDown();
 
-    expect(refs[0].date).toBe(first);
-    expect(refs.at(-1)?.date).toBe('1405/11/20');
+    // 1405/11/13 and 1405/11/14.
+    expect(recentShifts(calendar, 'previous-day', dey(43, '10:00'))).toEqual([
+      ref(12, 'صبح'),
+      ref(12, 'شب'),
+    ]);
+    expect(recentShifts(calendar, 'previous-day', dey(44, '10:00'))).toEqual(
+      [],
+    );
+  });
+
+  // dey(47) is 1405/11/17, the first day of the program's cycle.
+  it('previous-week is every shift of the 7 days before the running one, closed time too', () => {
+    const refs = recentShifts(weekly(), 'previous-week', dey(47, '08:00'));
+
+    expect(refs[0]).toEqual(bahman('10', 'صبح'));
+    expect(refs.at(-1)).toEqual(bahman('16', 'تعطیل'));
+    expect(refs.map(({ date }) => date)).not.toContain('1405/11/09');
+  });
+
+  it('previous-month is every shift of the 30 days before the running one', () => {
+    const refs = recentShifts(weekly(), 'previous-month', dey(47, '08:00'));
+
+    expect(refs[0]).toEqual(ref(17, 'صبح'));
+    expect(refs.at(-1)).toEqual(bahman('16', 'تعطیل'));
+    expect(refs).toContainEqual(bahman('09', 'تعطیل'));
+    expect(refs).not.toContainEqual(ref(16, 'شب'));
+  });
+
+  it('previous-week leaves out a shift that started before the window', () => {
+    const refs = recentShifts(weekly(), 'previous-week', dey(26, '20:00'));
+
+    expect(refs[0]).toEqual(ref(19, 'شب'));
+    expect(refs.at(-1)).toEqual(ref(26, 'صبح'));
+    expect(refs).not.toContainEqual(ref(19, 'صبح'));
+  });
+
+  // Uncut, the two clipped mornings would fill the day without the night of the 14th.
+  it('previous-day counts only what is left of a shift that a program change clipped', () => {
+    expect(
+      recentShifts(repairsFromNoon(), 'previous-day', dey(16, '20:00')),
+    ).toEqual([ref(14, 'شب'), ref(15, 'صبح'), ref(15, 'شب'), ref(16, 'صبح')]);
+  });
+
+  it('previous-week names each shift once across a program change, in time order', () => {
+    expect(
+      recentShifts(repairsFromNoon(), 'previous-week', dey(16, '20:00')),
+    ).toEqual([
+      ...[12, 13, 14].flatMap((day) => [ref(day, 'صبح'), ref(day, 'شب')]),
+      ref(15, 'صبح'),
+      ref(15, 'تعطیل'),
+      ref(15, 'شب'),
+      ref(16, 'صبح'),
+    ]);
   });
 
   it.each<RecentShiftsPreset>([
     'current',
     'previous',
-    'today',
-    'last-7-days',
-    'last-30-days',
+    'previous-day',
+    'previous-week',
+    'previous-month',
   ])('%s is nothing where no program covers now', (preset) => {
     expect(recentShifts(weekly(), preset, dey(12, '05:59'))).toEqual([]);
+    expect(
+      recentShifts(new ShiftCalendar([], []), preset, dey(12, '10:00')),
+    ).toEqual([]);
   });
 
   it('names each shift of a date once, though two days start on it', () => {
     const calendar = new ShiftCalendar([weeklyProgram(), nightsFrom(12)], []);
 
-    expect(recentShifts(calendar, 'last-7-days', dey(12, '20:00'))).toEqual([
+    expect(recentShifts(calendar, 'previous-week', dey(13, '20:00'))).toEqual([
       ref(12, 'صبح'),
       ref(12, 'شب'),
     ]);

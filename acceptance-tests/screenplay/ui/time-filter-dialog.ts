@@ -3,7 +3,7 @@ import { JalaliDateTimeField } from './jalali-datetime-field';
 
 const dialog = () =>
   PageElement.located(
-    By.role('dialog', { name: 'فیلتر زمان', exact: true }),
+    By.role('dialog', { name: 'فیلتر بازه زمانی', exact: true }),
   ).describedAs('time filter dialog');
 
 /** The chips of one date, a listbox labelled by that date as the page prints it. Scoping to it
@@ -15,15 +15,16 @@ const chipsOf = (printedDate: string) =>
     .describedAs(`shifts of ${printedDate}`);
 
 /**
- * Lean Page Object for the «زمان» filter: its button on a page's filter bar and the shared dialog
- * it opens (`frontend/src/app/ui/time-filter-dialog/`).
+ * Lean Page Object for the «بازه زمانی» filter: its button on a page's filter bar and the shared
+ * dialog it opens (`frontend/src/app/ui/time-filter-dialog/`).
  */
 export const TimeFilterDialog = {
-  /** «فیلتر زمان», or «فیلتر زمان، N مقدار انتخاب شده» once active, so matched by prefix. */
+  /** «فیلتر بازه زمانی», or «فیلتر بازه زمانی، N مقدار انتخاب شده» once active, so matched
+   * by prefix. */
   openButton: () =>
-    PageElement.located(By.css('button[aria-label^="فیلتر زمان"]')).describedAs(
-      'time filter button',
-    ),
+    PageElement.located(
+      By.css('button[aria-label^="فیلتر بازه زمانی"]'),
+    ).describedAs('time filter button'),
 
   dialog,
 

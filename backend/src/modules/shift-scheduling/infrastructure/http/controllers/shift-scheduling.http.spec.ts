@@ -457,6 +457,20 @@ describe('the shift-scheduling routes', () => {
     });
 
     it.each([
+      ['previous-day', '1404/10/10'],
+      ['previous-week', '1404/10/04'],
+      ['previous-month', '1404/09/29'],
+    ])('for %s reach back to %s', async (preset, first) => {
+      await start(everyDay());
+
+      const { status, body } = await recent(`?preset=${preset}`);
+
+      expect(status).toBe(200);
+      expect((body as object[])[0]).toEqual({ date: first, name: 'صبح' });
+    });
+
+    it.each([
+      ['a preset that was removed', '?preset=today'],
       ['an unknown preset', '?preset=tomorrow'],
       ['no preset', ''],
     ])('with %s is a validation error on preset', async (_, query) => {

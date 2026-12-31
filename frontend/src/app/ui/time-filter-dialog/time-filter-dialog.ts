@@ -84,9 +84,9 @@ const MAX_SHIFTS = 400;
 const PRESETS: readonly { readonly value: AppShiftPreset; readonly icon: IconName }[] = [
   { value: 'current', icon: 'clock' },
   { value: 'previous', icon: 'history' },
-  { value: 'today', icon: 'calendar' },
-  { value: 'last-7-days', icon: 'calendar' },
-  { value: 'last-30-days', icon: 'calendar' },
+  { value: 'previous-day', icon: 'calendar' },
+  { value: 'previous-week', icon: 'calendar' },
+  { value: 'previous-month', icon: 'calendar' },
 ];
 
 const QUICK_NAMES = ['صبح', 'عصر', 'شب'] as const;
@@ -136,7 +136,7 @@ const keysByDate = (shifts: readonly AppShiftRef[]): readonly string[] =>
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog-head heading="فیلتر زمان" />
+    <app-dialog-head heading="فیلتر بازه زمانی" />
 
     <form
       [appRevealFormErrors]="activeForm()"
@@ -180,7 +180,7 @@ const keysByDate = (shifts: readonly AppShiftRef[]): readonly string[] =>
 
           <mat-button-toggle-group
             class="mode"
-            aria-label="نوع فیلتر زمان"
+            aria-label="نوع فیلتر بازه زمانی"
             hideSingleSelectionIndicator
             [value]="mode()"
             (change)="mode.set($event.value)"

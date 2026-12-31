@@ -329,7 +329,7 @@ describe('TimeFilterDialog', () => {
 
     it('starts from the shifts in use, and forgets the preset they came from', async () => {
       const shifts = [ref(18, 'شب'), ref(16, 'صبح')];
-      await open({ kind: 'shifts', shifts, preset: 'last-7-days' });
+      await open({ kind: 'shifts', shifts, preset: 'previous-week' });
 
       expect(loadDays).toHaveBeenCalledExactlyOnceWith('2027-01-06', '2027-01-08');
       expect(selected()).toEqual(['صبح ۱۴۰۵/۱۰/۱۶', 'شب ۱۴۰۵/۱۰/۱۸']);
@@ -535,12 +535,29 @@ describe('TimeFilterDialog', () => {
   });
 
   describe('a preset', () => {
+    it('is one of five, under the filter’s heading and name', async () => {
+      await open();
+
+      expect(text(root.querySelector('h2'))).toBe('فیلتر بازه زمانی');
+      const group = root.querySelector('[aria-labelledby="time-filter-presets"]');
+      expect([...(group?.querySelectorAll('button') ?? [])].map(text)).toEqual([
+        'شیفت جاری',
+        'شیفت قبلی',
+        'روز قبلی',
+        'هفته قبلی',
+        'ماه قبلی',
+      ]);
+      expect(root.querySelector('mat-button-toggle-group')?.getAttribute('aria-label')).toBe(
+        'نوع فیلتر بازه زمانی',
+      );
+    });
+
     it.each<[string, AppShiftPreset]>([
       ['شیفت جاری', 'current'],
-      ['شیفت قبل', 'previous'],
-      ['امروز', 'today'],
-      ['۷ روز گذشته', 'last-7-days'],
-      ['۳۰ روز گذشته', 'last-30-days'],
+      ['شیفت قبلی', 'previous'],
+      ['روز قبلی', 'previous-day'],
+      ['هفته قبلی', 'previous-week'],
+      ['ماه قبلی', 'previous-month'],
     ])('«%s» closes with what it resolves to', async (label, preset) => {
       const shifts = [ref(16, 'شب')];
       loadPreset.mockReturnValue(of(shifts));
@@ -559,26 +576,26 @@ describe('TimeFilterDialog', () => {
       stayedOpen();
 
       loadPreset.mockReturnValue(of([ref(15, 'شب')]));
-      await press('شیفت قبل');
+      await press('شیفت قبلی');
       expect(await result()).toMatchObject({ preset: 'previous' });
     });
 
     it('that fails says so, and can be pressed again', async () => {
       loadPreset.mockReturnValueOnce(throwError(() => new Error('x')));
       await open();
-      await press('امروز');
+      await press('روز قبلی');
       expect(alerts()).toEqual([PRESET_ERROR]);
       stayedOpen();
 
       loadPreset.mockReturnValue(of([ref(16, 'شب')]));
-      await press('امروز');
-      expect(await result()).toMatchObject({ preset: 'today' });
+      await press('روز قبلی');
+      expect(await result()).toMatchObject({ preset: 'previous-day' });
     });
 
     it('gives way to a refused «اعمال», whose alert is then the only one', async () => {
       loadPreset.mockReturnValueOnce(throwError(() => new Error('x')));
       await open();
-      await press('امروز');
+      await press('روز قبلی');
       await press('اعمال');
 
       expect(alerts()).toEqual([NOTHING_SELECTED]);
@@ -589,24 +606,24 @@ describe('TimeFilterDialog', () => {
       loadPreset.mockReturnValue(answer);
       await open();
 
-      button('امروز').click();
-      button('امروز').click();
+      button('روز قبلی').click();
+      button('روز قبلی').click();
       tick();
-      button('شیفت قبل').click();
+      button('شیفت قبلی').click();
       tick();
-      expect(loadPreset).toHaveBeenCalledExactlyOnceWith('today');
+      expect(loadPreset).toHaveBeenCalledExactlyOnceWith('previous-day');
 
       answer.next([ref(16, 'شب')]);
       answer.complete();
       await settle();
-      expect(await result()).toMatchObject({ preset: 'today' });
+      expect(await result()).toMatchObject({ preset: 'previous-day' });
     });
 
     it('is dropped once the range changes', async () => {
       const answer = new Subject<AppShiftRef[]>();
       loadPreset.mockReturnValue(answer);
       await open();
-      button('امروز').click();
+      button('روز قبلی').click();
       tick();
 
       pickDay('تا روز', '۱۸');
@@ -619,7 +636,7 @@ describe('TimeFilterDialog', () => {
       const answer = new Subject<AppShiftRef[]>();
       loadPreset.mockReturnValue(answer);
       await open();
-      button('امروز').click();
+      button('روز قبلی').click();
       tick();
 
       button('بازهٔ دلخواه').click();
@@ -638,7 +655,7 @@ describe('TimeFilterDialog', () => {
       loadPreset.mockReturnValue(answer);
       loadDays.mockReturnValue(of([dayOf(16, 'صبح', 'شب')]));
       await open();
-      button('امروز').click();
+      button('روز قبلی').click();
       tick();
 
       pick();
@@ -654,7 +671,7 @@ describe('TimeFilterDialog', () => {
       loadDays.mockReturnValue(days);
       loadPreset.mockReturnValue(answer);
       openPending({ kind: 'shifts', shifts: [ref(16, 'عصر')] });
-      button('امروز').click();
+      button('روز قبلی').click();
       tick();
 
       days.next([dayOf(16, 'صبح')]);
@@ -667,14 +684,14 @@ describe('TimeFilterDialog', () => {
       expect(answer.observed).toBe(true);
       answer.next([ref(16, 'صبح')]);
       answer.complete();
-      expect(await result()).toMatchObject({ preset: 'today' });
+      expect(await result()).toMatchObject({ preset: 'previous-day' });
     });
 
     it('changes nothing when it answers after «انصراف»', async () => {
       const answer = new Subject<AppShiftRef[]>();
       loadPreset.mockReturnValue(answer);
       await open();
-      button('امروز').click();
+      button('روز قبلی').click();
       tick();
 
       button('انصراف').click();

@@ -14,10 +14,10 @@ const range = (from?: string, to?: string): AppTimeFilter => ({ kind: 'range', f
 describe('timeFilterChipLabel', () => {
   it('names up to three shifts', () => {
     expect(timeFilterChipLabel({ kind: 'shifts', shifts: [night(16), night(18)] })).toBe(
-      'زمان: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸',
+      'بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸',
     );
     expect(timeFilterChipLabel({ kind: 'shifts', shifts: [night(16), night(17), night(18)] })).toBe(
-      'زمان: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۷، شب ۱۴۰۵/۱۰/۱۸',
+      'بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۷، شب ۱۴۰۵/۱۰/۱۸',
     );
   });
 
@@ -25,32 +25,34 @@ describe('timeFilterChipLabel', () => {
     const shifts = [night(18), night(16), night(20), night(17)];
 
     expect(timeFilterChipLabel({ kind: 'shifts', shifts })).toBe(
-      'زمان: ۴ شیفت از ۱۴۰۵/۱۰/۱۶ تا ۱۴۰۵/۱۰/۲۰',
+      'بازه زمانی: ۴ شیفت از ۱۴۰۵/۱۰/۱۶ تا ۱۴۰۵/۱۰/۲۰',
     );
   });
 
   it('says what a one-shift preset resolved to', () => {
     expect(timeFilterChipLabel({ kind: 'shifts', shifts: [night(16)], preset: 'current' })).toBe(
-      'زمان: شیفت جاری (شب ۱۴۰۵/۱۰/۱۶)',
+      'بازه زمانی: شیفت جاری (شب ۱۴۰۵/۱۰/۱۶)',
     );
     expect(timeFilterChipLabel({ kind: 'shifts', shifts: [night(15)], preset: 'previous' })).toBe(
-      'زمان: شیفت قبل (شب ۱۴۰۵/۱۰/۱۵)',
+      'بازه زمانی: شیفت قبلی (شب ۱۴۰۵/۱۰/۱۵)',
     );
   });
 
   it('names a preset of days alone', () => {
-    const label = (preset: 'today' | 'last-7-days' | 'last-30-days') =>
+    const label = (preset: 'previous-day' | 'previous-week' | 'previous-month') =>
       timeFilterChipLabel({ kind: 'shifts', shifts: [night(16)], preset });
 
-    expect(label('today')).toBe('زمان: امروز');
-    expect(label('last-7-days')).toBe('زمان: ۷ روز گذشته');
-    expect(label('last-30-days')).toBe('زمان: ۳۰ روز گذشته');
+    expect(label('previous-day')).toBe('بازه زمانی: روز قبلی');
+    expect(label('previous-week')).toBe('بازه زمانی: هفته قبلی');
+    expect(label('previous-month')).toBe('بازه زمانی: ماه قبلی');
   });
 
   it('writes the bounds a range has', () => {
-    expect(timeFilterChipLabel(range(FROM, TO))).toBe('زمان: ۱۴۰۵/۱۰/۱۶ ۰۸:۰۰ تا ۱۴۰۵/۱۰/۱۷ ۲۰:۰۰');
-    expect(timeFilterChipLabel(range(FROM))).toBe('زمان: از ۱۴۰۵/۱۰/۱۶ ۰۸:۰۰');
-    expect(timeFilterChipLabel(range(undefined, TO))).toBe('زمان: تا ۱۴۰۵/۱۰/۱۷ ۲۰:۰۰');
+    expect(timeFilterChipLabel(range(FROM, TO))).toBe(
+      'بازه زمانی: ۱۴۰۵/۱۰/۱۶ ۰۸:۰۰ تا ۱۴۰۵/۱۰/۱۷ ۲۰:۰۰',
+    );
+    expect(timeFilterChipLabel(range(FROM))).toBe('بازه زمانی: از ۱۴۰۵/۱۰/۱۶ ۰۸:۰۰');
+    expect(timeFilterChipLabel(range(undefined, TO))).toBe('بازه زمانی: تا ۱۴۰۵/۱۰/۱۷ ۲۰:۰۰');
   });
 });
 
@@ -68,6 +70,6 @@ describe('timeFilterChip', () => {
     const chip = timeFilterChip(filter);
 
     expect(`${chip.column}: ${chip.value}`).toBe(timeFilterChipLabel(filter));
-    expect(chip.removeLabel).toBe('حذف فیلتر زمان: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸');
+    expect(chip.removeLabel).toBe('حذف فیلتر بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸');
   });
 });

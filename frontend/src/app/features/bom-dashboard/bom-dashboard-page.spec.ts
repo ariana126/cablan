@@ -850,7 +850,7 @@ describe('BomDashboardPage', () => {
     const chipOf = (filter: AppTimeFilter) => `حذف فیلتر ${timeFilterChipLabel(filter)}`;
 
     const timeButton = (root: HTMLElement) =>
-      root.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر زمان"]');
+      root.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر بازه زمانی"]');
     const chips = (root: HTMLElement) =>
       Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-label^="حذف فیلتر"]'));
     const clearButtons = (root: HTMLElement) =>
@@ -895,7 +895,7 @@ describe('BomDashboardPage', () => {
     it('is one button in the filter band, with no date range on the page', async () => {
       const { root } = await openPage();
 
-      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
       expect(timeButton(root)?.closest('.filter-bar')).not.toBeNull();
       expect(root.querySelector('form')).toBeNull();
       expect(root.querySelector('[role="group"][aria-label="بازهٔ زمانی"]')).toBeNull();
@@ -943,7 +943,9 @@ describe('BomDashboardPage', () => {
       bodyOfNextProducts(httpMock);
       await fixture.whenStable();
 
-      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر زمان، ۲ مقدار انتخاب شده');
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۲ مقدار انتخاب شده',
+      );
       expect(chips(root).map((chip) => chip.getAttribute('aria-label'))).toEqual([
         chipOf(TWO_MORNINGS),
       ]);

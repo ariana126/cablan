@@ -5208,12 +5208,12 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
-/** The pages that host «زمان»'s dialog. */
+/** The pages that host «بازه زمانی»'s dialog. */
 const TIME_FILTER_ROUTES = ['/audit-log', '/boms', '/boms/dashboard'];
 
 async function openTimeFilter(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'فیلتر زمان', exact: true }).click();
-  return page.getByRole('dialog', { name: 'فیلتر زمان' });
+  await page.getByRole('button', { name: 'فیلتر بازه زمانی', exact: true }).click();
+  return page.getByRole('dialog', { name: 'فیلتر بازه زمانی' });
 }
 
 /** The same dialog on whatever `answer` the shift calendar gives. */
@@ -5228,7 +5228,7 @@ async function openTimeFilterAnswered(
   return openTimeFilter(page);
 }
 
-/** «زمان»'s dialog, which any page can host, and what it leaves on the page that does. */
+/** «بازه زمانی»'s dialog, which any page can host, and what it leaves on the page that does. */
 const TIME_FILTER_STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
   'with shifts chosen': async (page) => {
     const dialog = await openTimeFilter(page);
@@ -5272,9 +5272,9 @@ const TIME_FILTER_STATES: Readonly<Record<string, (page: Page) => Promise<void>>
     const dialog = await openTimeFilter(page);
     await dialog.getByRole('button', { name: 'فقط صبح', exact: true }).click();
     await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^حذف فیلتر زمان: صبح/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^حذف فیلتر بازه زمانی: صبح/ })).toBeVisible();
     await expect(
-      page.getByRole('button', { name: 'فیلتر زمان، ۳ مقدار انتخاب شده' }),
+      page.getByRole('button', { name: 'فیلتر بازه زمانی، ۳ مقدار انتخاب شده' }),
     ).toBeVisible();
   },
 };
@@ -5864,7 +5864,7 @@ test.describe('on a wide screen, a list’s bar and the page’s actions stay in
       const register = button(page, 'افزودن آنالیز روزانه');
       await expectHitAtCentre(register, '«افزودن آنالیز روزانه»');
       await expectHitAtCentre(
-        stuckBar(page).getByRole('button', { name: 'فیلتر زمان', exact: true }),
+        stuckBar(page).getByRole('button', { name: 'فیلتر بازه زمانی', exact: true }),
         'the last filter',
       );
 

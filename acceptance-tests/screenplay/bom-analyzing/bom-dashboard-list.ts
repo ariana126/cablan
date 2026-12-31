@@ -35,7 +35,7 @@ import { FilterByFreeRange, FilterByShifts } from '../common/time-filter';
  * `bom-dashboard-product-details.ts`.)
  *
  * Mirrors `screenplay/bom-reporting/bom-report-list.ts` exactly: same `EstablishBrowserSession` →
- * `Locate…Page` chain, same `WaitForTheReportToSettle` for «زمان», same
+ * `Locate…Page` chain, same `WaitForTheReportToSettle` for «بازه زمانی», same
  * `anonymousVisitorActorName` for the unauthenticated rule. The dashboard's per-product
  * selection is implemented on the dispatch's "fetch each product's boms with their details when
  * the user selects that product" — the product list itself comes back with only id/name/count
@@ -115,7 +115,7 @@ const SortedProductNameCells = (): QuestionAdapter<string[]> =>
     },
   );
 
-/** The two Excel-style filters beside «زمان», by the name the page gives them. */
+/** The two Excel-style filters beside «بازه زمانی», by the name the page gives them. */
 export type ApprovalFilterField = 'وضعیت تایید' | 'تایید/رد کننده';
 
 /** One approval filter as the visitor sets it: the field, and the values ticked in its dialog —
@@ -168,7 +168,7 @@ export const ApprovalFilter = {
   }),
 };
 
-/** The two free-text fields beside «زمان», by the name the page gives them. */
+/** The two free-text fields beside «بازه زمانی», by the name the page gives them. */
 export type NumberSearchField = 'شماره سفارش' | 'شماره ردیابی';
 
 /** One number search as the visitor types it: the field, and all or part of a number — a daily BOM
@@ -196,7 +196,8 @@ export const NumberSearch = {
   },
 };
 
-/** Sets the dashboard's «زمان» to a free range and waits for the product list to be re-fetched. */
+/** Sets the dashboard's «بازه زمانی» to a free range and waits for the product list to be
+ * re-fetched. */
 const ApplyTheDateRange = (from: string, to: string): Task =>
   Task.where(
     d`#actor applies the dashboard date range "${from}" to "${to}"`,

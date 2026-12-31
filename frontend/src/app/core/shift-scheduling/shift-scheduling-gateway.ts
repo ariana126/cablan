@@ -72,7 +72,8 @@ export interface AppShiftRef {
 }
 
 /** A time asked for by name. Only the server knows which shifts it means, by its own clock. */
-export type AppShiftPreset = 'current' | 'previous' | 'today' | 'last-7-days' | 'last-30-days';
+export type AppShiftPreset =
+  'current' | 'previous' | 'previous-day' | 'previous-week' | 'previous-month';
 
 /** The segment running now, and the date of its day. */
 export interface AppCurrentShift extends AppShift {

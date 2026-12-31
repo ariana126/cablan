@@ -562,7 +562,7 @@ describe('BomsPage', () => {
       'فیلتر کنترلگر',
       'فیلتر وضعیت تایید',
       'فیلتر تایید/رد کننده',
-      'فیلتر زمان',
+      'فیلتر بازه زمانی',
     ]);
   });
 
@@ -880,12 +880,12 @@ describe('BomsPage', () => {
     it('is one button beside the other filters, with no date band on the page', async () => {
       const { root } = await openPage();
 
-      const button = filterButton(root, 'زمان');
-      expect(button?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      const button = filterButton(root, 'بازه زمانی');
+      expect(button?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
       expect(button?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('فیلترهای گزارش');
       expect(root.querySelector('form')).toBeNull();
       expect(findButton(root, 'اعمال بازه')).toBeUndefined();
-      expect(findButton(root, 'امروز')).toBeUndefined();
+      expect(findButton(root, 'روز قبلی')).toBeUndefined();
     });
 
     it('lists the daily BOMs of the chosen shifts from the first page, and exports the same', async () => {
@@ -899,7 +899,7 @@ describe('BomsPage', () => {
       expect(bodyOfNextReport(httpMock)).toMatchObject({ page: 2 });
       await fixture.whenStable();
 
-      const openSpy = choose(root, 'زمان', TWO_MORNINGS);
+      const openSpy = choose(root, 'بازه زمانی', TWO_MORNINGS);
 
       expect(openSpy).toHaveBeenCalledWith(TimeFilterDialog, expect.anything());
       expect(dataOf(openSpy).current).toBeUndefined();
@@ -917,7 +917,7 @@ describe('BomsPage', () => {
 
     it('counts its shifts on the button and has one chip, which lifts it from the first page', async () => {
       const { fixture, httpMock, root } = await openPage();
-      choose(root, 'زمان', TWO_MORNINGS);
+      choose(root, 'بازه زمانی', TWO_MORNINGS);
       bodyOfNextReport(httpMock);
       await fixture.whenStable();
       root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
@@ -925,8 +925,8 @@ describe('BomsPage', () => {
       bodyOfNextReport(httpMock);
       await fixture.whenStable();
 
-      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
-        'فیلتر زمان، ۲ مقدار انتخاب شده',
+      expect(filterButton(root, 'بازه زمانی')?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۲ مقدار انتخاب شده',
       );
       expect(removeFilterLabels(root)).toEqual([chipOf(TWO_MORNINGS)]);
       root.querySelector<HTMLButtonElement>(`[aria-label="${chipOf(TWO_MORNINGS)}"]`)?.click();
@@ -939,9 +939,9 @@ describe('BomsPage', () => {
 
     it('lists a free range by its bounds, in place of the shifts before it', async () => {
       const { httpMock, root } = await openPage();
-      choose(root, 'زمان', TWO_MORNINGS);
+      choose(root, 'بازه زمانی', TWO_MORNINGS);
       bodyOfNextReport(httpMock);
-      choose(root, 'زمان', RANGE);
+      choose(root, 'بازه زمانی', RANGE);
 
       expect(bodyOfNextReport(httpMock)).toEqual({
         page: 1,
@@ -952,17 +952,17 @@ describe('BomsPage', () => {
 
     it('reopens on the filter in use, and a cancel keeps it', async () => {
       const { httpMock, root } = await openPage();
-      choose(root, 'زمان', TWO_MORNINGS);
+      choose(root, 'بازه زمانی', TWO_MORNINGS);
       bodyOfNextReport(httpMock);
 
       // «انصراف» closes with an empty string, Escape with nothing.
-      expect(dataOf(choose(root, 'زمان', '')).current).toEqual(TWO_MORNINGS);
+      expect(dataOf(choose(root, 'بازه زمانی', '')).current).toEqual(TWO_MORNINGS);
       httpMock.expectNone({ method: 'POST', url: '/api/boms/report' });
     });
 
     it('is cleared with every other filter from an empty list', async () => {
       const { fixture, httpMock, root } = await openPage();
-      choose(root, 'زمان', TWO_MORNINGS);
+      choose(root, 'بازه زمانی', TWO_MORNINGS);
       expectReportRequest(httpMock).flush({ items: [], total: 0 });
       await fixture.whenStable();
 
@@ -974,7 +974,7 @@ describe('BomsPage', () => {
 
     it('gives its dialog the shift calendar to read', async () => {
       const { httpMock, root } = await openPage();
-      const { loadDays, loadPreset } = dataOf(choose(root, 'زمان', undefined));
+      const { loadDays, loadPreset } = dataOf(choose(root, 'بازه زمانی', undefined));
 
       loadDays('2024-06-21', '2024-07-21').subscribe();
       httpMock.expectOne('/api/shift-calendar/days?from=2024-06-21&to=2024-07-21').flush([]);

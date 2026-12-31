@@ -155,7 +155,7 @@ const EMPTY_DAILY_BOM_LIST: AppBomDashboardDailyBom[] = [];
  *
  * **«وضعیت تایید» and «تایید/رد کننده» filter the whole dashboard, server-side** — Excel-style, with the
  * same filter buttons and checkbox dialog as the daily-BOM report, in a «فیلتر تایید» group beside
- * «زمان», the shared time filter. All three narrow the product list (its counts and newest
+ * «بازه زمانی», the shared time filter. All three narrow the product list (its counts and newest
  * registration included) and a selected product's analyses alike, so both requests carry them; the
  * two approval filters' values come from the report's own `filter-options`. A dialog's «اعمال»
  * applies at once. A product the filters leave out of the list closes its panel for good rather than

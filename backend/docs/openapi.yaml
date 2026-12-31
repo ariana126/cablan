@@ -17767,9 +17767,9 @@ paths:
             enum:
               - current
               - previous
-              - today
-              - last-7-days
-              - last-30-days
+              - previous-day
+              - previous-week
+              - previous-month
       responses:
         '200':
           description: ''

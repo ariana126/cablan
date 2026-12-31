@@ -123,7 +123,7 @@ const BOM_EXPORT_FORMATS: readonly { key: BomExportFormat; label: string }[] = [
 ];
 
 /** The eight Excel-style checkbox filters, keyed exactly as `AppBomReportFilters`/`BomReportFiltersDto`
- * shape them. The registration time is not one of them: «زمان» has a dialog of its own. */
+ * shape them. The registration time is not one of them: «بازه زمانی» has a dialog of its own. */
 type CheckboxFilterKey =
   | 'orderNumbers'
   | 'trackingNumbers'
@@ -218,7 +218,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
  *
  * **Filterable fields do not mirror the list's columns 1:1, on purpose**: "نام جز" is filterable but
  * never a column (components only ever appear in the detail dialog), and "تاریخ و زمان ثبت" is a
- * column filtered by «زمان»: shifts, or a free range, picked in the shared `TimeFilterDialog`. The
+ * column filtered by «بازه زمانی»: shifts, or a free range, picked in the shared `TimeFilterDialog`. The
  * filter buttons below live in their own toolbar rather than inside a column header for exactly that
  * reason.
  *

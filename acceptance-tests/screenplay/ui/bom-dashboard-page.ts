@@ -63,7 +63,7 @@ const inPanel = (productName: string, selector: string): string =>
  * `screenplay/bom-analyzing/bom-dashboard-list.ts` and `bom-dashboard-product-details.ts`.
  *
  * ASSUMPTION: this page is the closest visual analogue of `bom-reports-page.ts`/`boms-page.ts` —
- * a filter bar («زمان» is `ui/time-filter-dialog.ts`'s) above a list of
+ * a filter bar («بازه زمانی» is `ui/time-filter-dialog.ts`'s) above a list of
  * products that have daily BOMs matching it, with the per-product daily BOM rows loaded lazily
  * on selection (mirrors the dispatch's "fetch each product's boms with their details when the user
  * selects that product" instruction). The exact container element the per-product panel renders
@@ -420,7 +420,7 @@ export const BomDashboardPage = {
     PageElements.located(By.role('listitem')).describedAs('edit details lines'),
 
   /**
-   * The group holding the dashboard's two Excel-style approval filters, beside «زمان» — they filter
+   * The group holding the dashboard's two Excel-style approval filters, beside «بازه زمانی» — they filter
    * the whole dashboard (the product list and a selected product's panel), server-side.
    *
    * ASSUMPTION (not built yet): a wrapper with `role="group"` and accessible name «فیلتر تایید».
@@ -452,7 +452,7 @@ export const BomDashboardPage = {
    * One of the two free-text number searches in the dashboard's filter bar, «شماره سفارش» or
    * «شماره ردیابی» — a daily BOM matches when its number contains the typed text. They filter the
    * whole dashboard (the product list and a selected product's panel), server-side, alongside
-   * «زمان» and the approval filters.
+   * «بازه زمانی» and the approval filters.
    *
    * ASSUMPTION (not built yet): a Material text field (`mat-form-field` + `<mat-label>`) whose
    * label is exactly the field's name, so its `<input>` is a textbox of that accessible name —

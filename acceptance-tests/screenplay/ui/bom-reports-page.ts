@@ -21,7 +21,7 @@ import { By, PageElement, PageElements, Text } from '@serenity-js/web';
  *   (`app-data-sheet`) rather than in column headers. Where they sit is a layout decision the
  *   frontend is free to revisit; the accessible name is the contract.
  * - **"تاریخ و زمان ثبت" carries NO checkbox filter panel** — `columnFilterButton('تاریخ و زمان
- *   ثبت')` matches nothing; «زمان» filters it (`ui/time-filter-dialog.ts`). The domain layer
+ *   ثبت')` matches nothing; «بازه زمانی» filters it (`ui/time-filter-dialog.ts`). The domain layer
  *   (`bom-report-list.ts`) routes that field's "single value selected" step through its free range
  *   (from = to = the one value), never through `columnFilterButton`.
  * - **The checkbox filter panel is a real `MatDialog`** (the shared `CheckboxFilterDialog`, the
