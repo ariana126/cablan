@@ -30,7 +30,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -
 
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev
+# npm's download cache stays in a build mount, out of the layer: it was half of every push.
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
 
 COPY --from=build /app/dist ./dist
 
