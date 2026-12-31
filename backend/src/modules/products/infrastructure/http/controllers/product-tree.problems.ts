@@ -54,3 +54,17 @@ export const ProductFullNameTakenSchema = domainErrorSchema(
   'Another product\'s full name is already "شبکه UTP مس"',
   { fullName: { type: 'string', example: 'شبکه UTP مس' } },
 );
+
+// Only a product without a family is classified.
+export const ProductAlreadyClassifiedSchema = domainErrorSchema(
+  'product-already-classified',
+  'Product Already Classified',
+  409,
+  'Product 550e8400-e29b-41d4-a716-446655440000 already has a family',
+  {
+    productId: {
+      type: 'string',
+      example: '550e8400-e29b-41d4-a716-446655440000',
+    },
+  },
+);

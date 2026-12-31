@@ -13,7 +13,7 @@ import { TreeNodeCode } from '@products/domain/value/tree-node-code.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 import { TreePath } from '@products/domain/value/tree-path.vo';
 
-/** A place in the tree for a new product, and the folders it still lacks. */
+/** A place in the tree for a product, and the folders it still lacks. */
 export interface PlaceInTree {
   readonly location: TreePath;
   readonly code: TreeNodeCode;

@@ -68,6 +68,17 @@ describe('fieldLabel', () => {
     expect(fieldLabel('standardBomMiCode')).toBe('کد MI آنالیز استاندارد');
   });
 
+  // The lines of a classified product's entry.
+  it.each([
+    ['name', 'نام'],
+    ['code', 'کد'],
+    ['naming', 'نحوه نام‌گذاری'],
+    ['fullName', 'نام کامل'],
+    ['fullCode', 'کد کامل'],
+  ])("names a classified product's '%s' line", (field, label) => {
+    expect(fieldLabel(field)).toBe(label);
+  });
+
   it("translates a material's code key", () => {
     expect(fieldLabel('code')).toBe('کد');
   });

@@ -172,6 +172,7 @@ describe('AuditLogChangesDialog', () => {
     ['Moved', 'منتقل‌شده توسط مصطفی'],
     ['Activated', 'فعال‌شده توسط مصطفی'],
     ['RegisteredTemporarily', 'موقتاً ثبت‌شده توسط مصطفی'],
+    ['Classified', 'طبقه‌بندی‌شده توسط مصطفی'],
     ['ChequeReturnedToUnpaid', 'چک به پرداخت‌نشده برگشته توسط مصطفی'],
     ['ChequeAwaitingCollection', 'چک در انتظار وصول گذاشته‌شده توسط مصطفی'],
     ['InvoiceTermsRegistered', 'شرایط تسویه ثبت‌شده توسط مصطفی'],

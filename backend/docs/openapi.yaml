@@ -2216,6 +2216,361 @@ paths:
       summary: Delete a product
       tags:
         - Products
+  /api/products/{id}/classification:
+    post:
+      operationId: ProductController_classify
+      parameters:
+        - name: id
+          required: true
+          in: path
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassifyProductDto'
+      responses:
+        '200':
+          description: Product classified successfully
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                    example: 550e8400-e29b-41d4-a716-446655440000
+                  name:
+                    type: string
+                    description: Empty when named automatically, else the full name
+                    example: ''
+                  naming:
+                    type: string
+                    enum:
+                      - automatic
+                      - manual
+                    example: automatic
+                  code:
+                    type: string
+                    nullable: true
+                    example: '07'
+                  folderId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440003
+                  fullName:
+                    type: string
+                    example: کابل شبکه مس 0.52
+                  fullCode:
+                    type: string
+                    nullable: true
+                    example: 01/01/02/01
+                  familyId:
+                    type: string
+                    nullable: true
+                    example: 550e8400-e29b-41d4-a716-446655440004
+                  familyName:
+                    type: string
+                    nullable: true
+                    example: کابل شبکه
+                  attributes:
+                    type: array
+                    description: Its values, in the order the product tree branches by
+                    items:
+                      type: object
+                      required:
+                        - attributeId
+                        - attributeName
+                        - valueId
+                        - valueName
+                      properties:
+                        attributeId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440001
+                        attributeName:
+                          type: string
+                          example: جنس هادی
+                        valueId:
+                          type: string
+                          example: 550e8400-e29b-41d4-a716-446655440002
+                        valueName:
+                          type: string
+                          example: مس
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/validation-error
+                      title:
+                        type: string
+                        example: Validation Error
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: One or more fields failed validation.
+                      errors:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            field:
+                              type: string
+                              example: email
+                            message:
+                              type: string
+                              example: email must be an email
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-missing
+                      title:
+                        type: string
+                        example: Product Attribute Value Missing
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: No value is given for the attribute "مارک"
+                      attributeName:
+                        type: string
+                        example: مارک
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-attribute-value-not-allowed
+                      title:
+                        type: string
+                        example: Product Attribute Value Not Allowed
+                      status:
+                        type: number
+                        example: 400
+                      detail:
+                        type: string
+                        example: '"0.60" is not allowed for "مقطع هادی" in this branch'
+                      attributeName:
+                        type: string
+                        example: مقطع هادی
+                      valueName:
+                        type: string
+                        example: '0.60'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                properties:
+                  type:
+                    type: string
+                    example: about:blank
+                  title:
+                    type: string
+                    example: Unauthorized
+                  status:
+                    type: number
+                    example: 401
+        '403':
+          description: Not a System Admin, Management or Factory Manager user
+          content:
+            application/json:
+              schema:
+                properties:
+                  title:
+                    type: string
+                    example: Forbidden
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/entity-not-found
+                      title:
+                        type: string
+                        example: Entity not found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          Entity not found with id
+                          550e8400-e29b-41d4-a716-446655440000
+                      entityId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-family-not-found
+                      title:
+                        type: string
+                        example: Product Family Not Found
+                      status:
+                        type: number
+                        example: 404
+                      detail:
+                        type: string
+                        example: >-
+                          No product family has the id
+                          550e8400-e29b-41d4-a716-446655440000
+                      familyId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+        '409':
+          description: >-
+            The product already has a family, another has the full name, its
+            folder is full — or the product is in use
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-already-classified
+                      title:
+                        type: string
+                        example: Product Already Classified
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Product 550e8400-e29b-41d4-a716-446655440000 already
+                          has a family
+                      productId:
+                        type: string
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-full-name-taken
+                      title:
+                        type: string
+                        example: Product Full Name Taken
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: Another product's full name is already "شبکه UTP مس"
+                      fullName:
+                        type: string
+                        example: شبکه UTP مس
+                  - properties:
+                      type:
+                        type: string
+                        example: >-
+                          https://my-api-doc.dev/problems/product-tree-parent-full
+                      title:
+                        type: string
+                        example: Product Tree Parent Full
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Every code from 01 to 99 is taken in folder
+                          550e8400-e29b-41d4-a716-446655440000
+                      folderId:
+                        type: string
+                        nullable: true
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                  - properties:
+                      type:
+                        type: string
+                        example: https://my-api-doc.dev/problems/record-has-dependents
+                      title:
+                        type: string
+                        example: Record has dependents
+                      status:
+                        type: number
+                        example: 409
+                      detail:
+                        type: string
+                        example: >-
+                          Material 550e8400-e29b-41d4-a716-446655440000 cannot
+                          be edited or deleted: it is referenced by 1 product, 1
+                          standard-bom.
+                      recordType:
+                        type: string
+                        enum:
+                          - Material
+                          - Component
+                          - Product
+                          - ProductFolder
+                          - ProductFamily
+                          - ProductAttribute
+                          - ProductAttributeValue
+                          - ManufacturingInstruction
+                          - StandardBom
+                          - Bom
+                          - Equipment
+                          - MaintenanceActivity
+                          - order
+                          - qc-activity
+                        example: Material
+                      dependents:
+                        type: array
+                        items:
+                          type: object
+                          required:
+                            - kind
+                            - count
+                            - names
+                          properties:
+                            kind:
+                              type: string
+                              enum:
+                                - product
+                                - product-family
+                                - product-in-use
+                                - manufacturing-instruction
+                                - standard-bom
+                                - order
+                                - daily-bom
+                                - resampled-daily-bom
+                                - equipment-pm-plan
+                                - qc-assigned-equipment
+                                - qc-assigned-activity
+                                - qc-activity-execution
+                                - qc-equipment-execution
+                              example: product
+                            count:
+                              type: number
+                              example: 1
+                            names:
+                              type: array
+                              items:
+                                type: string
+                              example:
+                                - کابل NYY
+      security:
+        - bearer: []
+      summary: >-
+        Give a product without a family one, in place — it keeps its id; its
+        folder, its code and, unless typed, its name follow from the values
+      tags:
+        - Products
   /api/materials/import-preview:
     post:
       operationId: MaterialImportController_preview
@@ -17647,6 +18002,7 @@ paths:
                             - Moved
                             - Activated
                             - RegisteredTemporarily
+                            - Classified
                             - Voided
                             - Closed
                             - Reopened
@@ -17832,6 +18188,7 @@ paths:
                         - Moved
                         - Activated
                         - RegisteredTemporarily
+                        - Classified
                         - Voided
                         - Closed
                         - Reopened
@@ -25596,6 +25953,40 @@ components:
             System Admin only: apply the correction of its name or code to every
             related record and history. Ignored for other roles.
           example: true
+    ClassifyProductDto:
+      type: object
+      properties:
+        familyId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        values:
+          description: One for every attribute of the family
+          type: array
+          items:
+            $ref: '#/components/schemas/ChosenValueDto'
+        naming:
+          enum:
+            - automatic
+            - manual
+          type: string
+          default: automatic
+          description: >-
+            How its full name is made: 'automatic' — its family's name and its
+            values; 'manual' — `name`, whole
+        name:
+          type: string
+          example: کابل شبکه ویژه
+          description: The full name of a manually named product, and only of one
+        applyToRelatedRecords:
+          type: boolean
+          description: >-
+            System Admin only: apply its new full name and code to every related
+            record and history. Ignored for other roles.
+          example: true
+      required:
+        - familyId
+        - values
     MaterialImportPreviewChange:
       type: object
       properties:
@@ -27708,6 +28099,7 @@ components:
               - Moved
               - Activated
               - RegisteredTemporarily
+              - Classified
               - Voided
               - Closed
               - Reopened

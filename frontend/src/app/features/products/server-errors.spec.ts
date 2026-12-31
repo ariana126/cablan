@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { PROBLEM } from '../../core/http/problem-details';
 import {
   FolderCodeFormModel,
+  isOutdatedChoice,
   mapDeleteError,
   mapFolderCodeError,
   mapProductFormError,
@@ -93,15 +94,21 @@ describe('mapProductFormError', () => {
     );
   });
 
-  it('says a chosen value is gone when registering', () => {
+  it('says a chosen value is gone', () => {
     const [error] = mapProductFormError(
       problemResponse(404, { type: PROBLEM.entityNotFound }),
       productForm(),
-      'create',
+      'choice',
     );
 
     expect(error.message).toBe(
       'یکی از مقادیر انتخاب شده دیگر وجود ندارد. انتخاب‌ها را بازبینی کنید.',
+    );
+  });
+
+  it('says a product that has a family by now', () => {
+    expect(refused(409, { type: PROBLEM.productAlreadyClassified, productId: 'p1' })).toBe(
+      'این محصول پیش‌تر طبقه‌بندی شده است. صفحه را تازه‌سازی کنید.',
     );
   });
 
@@ -121,6 +128,19 @@ describe('mapProductFormError', () => {
       'خطایی در برقراری ارتباط با سرور رخ داد. دوباره تلاش کنید.',
     );
     expect(refused(409, { type: 'urn:unknown' })).toBe('خطایی غیرمنتظره رخ داد. دوباره تلاش کنید.');
+  });
+});
+
+describe('isOutdatedChoice', () => {
+  const gone = problemResponse(404, { type: PROBLEM.entityNotFound, entityId: 'p1' });
+
+  it('takes a record that is gone for a chosen value', () => {
+    expect(isOutdatedChoice(gone)).toBe(true);
+    expect(isOutdatedChoice(gone, 'p2')).toBe(true);
+  });
+
+  it('does not take the product itself for one', () => {
+    expect(isOutdatedChoice(gone, 'p1')).toBe(false);
   });
 });
 

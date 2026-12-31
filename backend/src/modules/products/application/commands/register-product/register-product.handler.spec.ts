@@ -194,6 +194,20 @@ describe('RegisterProductHandler', () => {
     );
   });
 
+  it('refuses a taken full name before a full folder', async () => {
+    const { world, register } = makeSut();
+    world.unclassified('شبکه UTP مس', 'TMP-1');
+    const network = world.folders.seedUnder(null, 'شبکه', '01');
+    for (let number = 1; number <= 99; number++) {
+      const code = String(number).padStart(2, '0');
+      world.folders.seedUnder(network, `پوشه ${code}`, code);
+    }
+
+    await expect(register('شبکه', UTP_COPPER)).rejects.toBeInstanceOf(
+      ProductFullNameTaken,
+    );
+  });
+
   it('refuses a manual name left out, and a name given to an automatic one', async () => {
     const { register } = makeSut();
 

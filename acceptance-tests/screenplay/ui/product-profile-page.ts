@@ -40,6 +40,8 @@ export const ProductProfilePage = {
 
   editButton: () => button('ویرایش'),
   similarProductButton: () => button('تعریف محصول مشابه'),
+  /** For a product without a family only. */
+  classifyButton: () => button('طبقه‌بندی محصول'),
 
   tab: (name: ProductProfileTab) =>
     PageElement.located(

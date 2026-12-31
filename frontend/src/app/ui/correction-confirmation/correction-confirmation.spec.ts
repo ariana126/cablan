@@ -180,6 +180,25 @@ describe('CorrectionConfirmation', () => {
     });
   });
 
+  it('says what the correction changes before where the record is used, when told', async () => {
+    await signInAs(Role.system_admin, httpMock);
+    const open = answerTheDialog(true);
+
+    await confirmation.save(refusedUnlessApplied, true, undefined, {
+      change: 'نام از «الف» به «ب» تغییر می‌کند.',
+    });
+
+    expect(open).toHaveBeenCalledWith(
+      CorrectionConfirmationDialog,
+      expect.objectContaining({
+        data: {
+          message:
+            'نام از «الف» به «ب» تغییر می‌کند. این اطلاعات در ۱ محصول («کابل NYY») استفاده شده است. با تایید، این تغییر در همهٔ اطلاعات و سوابق مرتبط هم اعمال می‌شود.',
+        },
+      }),
+    );
+  });
+
   it('hands a refusal of the confirmed correction back to the caller', async () => {
     await signInAs(Role.system_admin, httpMock);
     answerTheDialog(true);

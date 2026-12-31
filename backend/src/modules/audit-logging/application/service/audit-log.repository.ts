@@ -94,6 +94,9 @@ export enum AuditAction {
   // A product registered by its full name alone, without a family (issue
   // #152), so the list tells it from a `Registered` one. The same lines.
   RegisteredTemporarily = 'RegisteredTemporarily',
+  // A product without a family given one in place. The lines of an edit, plus
+  // its full name and full code.
+  Classified = 'Classified',
   // A pro-forma's status moves (finance, area 1): approve is `Approved` and a
   // step back `ReturnedToPending`, as a daily BOM's; these three are its own.
   Voided = 'Voided',

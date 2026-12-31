@@ -7,8 +7,8 @@ import { Identity } from '@framework/domain';
  *
  * Every write takes the **structure** lock first, before it reads anything:
  * exclusive by whatever makes or removes folders or rewrites full names and
- * codes (registering and deleting a product, every write of a family or
- * attribute, a folder's code), shared by the edit of one product. So no
+ * codes (registering, classifying and deleting a product, every write of a
+ * family or attribute, a folder's code), shared by the edit of one product. So no
  * product is placed in a folder another request is removing, and no change of
  * the classification rewrites a product another request is writing. An edit
  * takes the per-parent lock next, for the codes beside it.

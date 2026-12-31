@@ -1,5 +1,6 @@
 import { Identity } from '@framework/domain';
 
+import { ProductClassified } from './events/product-classified.event';
 import { ProductDeleted } from './events/product-deleted.event';
 import { ProductFullNameChanged } from './events/product-full-name-changed.event';
 import { ProductRegistered } from './events/product-registered.event';
@@ -28,6 +29,16 @@ const classification = ProductClassification.of(Identity.new(), [
 /** A product in «شبکه › مس», coded 07, its events released. */
 function product(fullName = automatic('شبکه مس')): Product {
   const sut = Product.register(classification, fullName, code('07'), folder);
+  sut.releaseEvents();
+  return sut;
+}
+
+/** «کابل مس *», without a family, coded TMP-254, its events released. */
+function temporary(): Product {
+  const sut = Product.registerTemporary(
+    TemporaryProductName.fromString('کابل مس'),
+    code('TMP-254'),
+  );
   sut.releaseEvents();
   return sut;
 }
@@ -185,6 +196,68 @@ describe('Product', () => {
     expect(sut.classification()).toBeNull();
     expect(() => sut.classifyBy({ attributeId: 'p', valueId: 'x' })).toThrow();
     expect(sut.releaseEvents()).toEqual([]);
+  });
+
+  describe('without a family, classified', () => {
+    it('takes its classification, full name, code and folder, keeping its id', () => {
+      const sut = temporary();
+      const { id } = sut;
+
+      sut.classify(classification, automatic('شبکه مس'), code('07'), folder);
+
+      expect(sut.id).toEqual(id);
+      expect(sut.classification()).toEqual(classification);
+      expect(sut.fullName()).toEqual(automatic('شبکه مس'));
+      expect(sut.code()?.asString()).toBe('07');
+      expect(sut.folderId()?.asString()).toBe(copper.id);
+      expect(sut.fullCode()).toBe('02/03/07');
+    });
+
+    it('records its old and new names and codes', () => {
+      const sut = temporary();
+
+      sut.classify(classification, automatic('شبکه مس'), code('07'), folder);
+
+      expect(sut.releaseEvents()).toEqual([
+        new ProductClassified(
+          sut.id.asString(),
+          'کابل مس *',
+          'شبکه مس',
+          'TMP-254',
+          '07',
+          'TMP-254',
+          '02/03/07',
+          copper.id,
+          'manual',
+          'automatic',
+        ),
+      ]);
+    });
+
+    it('stored without a code, records an empty previous one', () => {
+      const sut = Product.fromPersistence(
+        Identity.new(),
+        ProductFullName.fromStored('کابل مس', 'manual'),
+        null,
+        { folderId: null, fullCode: null },
+        null,
+      );
+
+      sut.classify(classification, automatic('شبکه مس'), code('07'), folder);
+
+      expect(sut.releaseEvents()).toMatchObject([
+        { previousCode: '', previousFullCode: '' },
+      ]);
+    });
+
+    it('is refused for a product that has a family', () => {
+      const sut = product();
+
+      expect(() =>
+        sut.classify(classification, automatic('شبکه'), code('08'), folder),
+      ).toThrow('already has a family');
+      expect(sut.fullCode()).toBe('02/03/07');
+    });
   });
 
   it('records its name and place when deleted', () => {

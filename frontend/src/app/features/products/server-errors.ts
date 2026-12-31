@@ -59,15 +59,16 @@ const rootError = (message: string): ValidationError.WithOptionalFieldTree => ({
 });
 
 /**
- * Turns whatever the products gateway threw into the errors `submit()` applies to a create or edit
+ * Turns whatever the products gateway threw into the errors `submit()` applies to the product
  * form. Branches on `type`, never `detail` — see `core/http/problem-details.ts`. Every refusal but
  * a field's own is said at the form root, the form's one `role="alert"` banner: a `mat-error` under
- * a field is no alert, so a refused save would look unanswered.
+ * a field is no alert, so a refused save would look unanswered. `missing` is what an
+ * `entity-not-found` is about: the product itself, or a value chosen for it.
  */
 export function mapProductFormError(
   error: unknown,
   form: FieldTree<ProductFormModel>,
-  mode: 'create' | 'edit' = 'edit',
+  missing: 'choice' | 'product' = 'product',
 ): FormErrors {
   return mapEditError(
     error,
@@ -86,16 +87,19 @@ export function mapProductFormError(
     },
     (problem) =>
       problem.type === PROBLEM.entityNotFound
-        ? mode === 'create'
+        ? missing === 'choice'
           ? 'یکی از مقادیر انتخاب شده دیگر وجود ندارد. انتخاب‌ها را بازبینی کنید.'
           : 'این محصول دیگر وجود ندارد. فهرست را تازه‌سازی کنید.'
         : problem.type === PROBLEM.temporaryProductRegistrationDisabled
           ? 'ثبت محصول موقت غیرفعال است.'
-          : classificationRefusal(problem),
+          : problem.type === PROBLEM.productAlreadyClassified
+            ? 'این محصول پیش‌تر طبقه‌بندی شده است. صفحه را تازه‌سازی کنید.'
+            : classificationRefusal(problem),
   );
 }
 
-/** The refusals of a registration that mean the classification changed since the form read it. */
+/** The refusals of a new or classified product that mean the families changed since the form read
+ * them. */
 const OUTDATED_CHOICES: readonly (string | undefined)[] = [
   PROBLEM.entityNotFound,
   PROBLEM.productFamilyNotFound,
@@ -103,10 +107,18 @@ const OUTDATED_CHOICES: readonly (string | undefined)[] = [
   PROBLEM.productAttributeValueNotAllowed,
 ];
 
-/** Whether a registration was refused because the families it was chosen from are out of date. */
-export function isOutdatedChoice(error: unknown): boolean {
+/** Whether a save was refused because the families it was chosen from are out of date. Not when what
+ * is gone is `productId`, the product being classified: that is the same `entity-not-found`. */
+export function isOutdatedChoice(error: unknown, productId?: string): boolean {
   const problem = toProblemDetails(error);
-  return problem !== undefined && OUTDATED_CHOICES.includes(problem.type);
+  if (problem === undefined || !OUTDATED_CHOICES.includes(problem.type)) {
+    return false;
+  }
+  return (
+    problem.type !== PROBLEM.entityNotFound ||
+    productId === undefined ||
+    problem.entityId !== productId
+  );
 }
 
 /**

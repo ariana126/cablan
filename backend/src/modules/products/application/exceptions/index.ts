@@ -6,6 +6,7 @@ export type { InvalidMaterialImportRow } from './material-import-has-invalid-row
 export { MaterialImportHasInvalidRows } from './material-import-has-invalid-rows.exception';
 export { MaterialImportNotFound } from './material-import-not-found.exception';
 export { MaterialNameAlreadyExists } from './material-name-already-exists.exception';
+export { ProductAlreadyClassified } from './product-already-classified.exception';
 export { ProductAttributeNameTaken } from './product-attribute-name-taken.exception';
 export { ProductAttributeNotFound } from './product-attribute-not-found.exception';
 export type { AffectedProduct } from './product-classification-change-unconfirmed.exception';

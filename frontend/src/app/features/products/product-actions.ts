@@ -76,6 +76,14 @@ export class ProductActions {
     );
   }
 
+  /** Gives a product without a family one, in place. */
+  classify(product: AppProduct): Observable<void> {
+    return this.open({ mode: 'classify', product }, undefined).pipe(
+      filter((result) => result === true),
+      map(() => this.list.markEdited(product.id)),
+    );
+  }
+
   delete(product: AppProduct, restoreFocus?: HTMLElement): Observable<void> {
     return this.dialog
       .open(ConfirmDeleteProductDialog, { data: { product }, restoreFocus })

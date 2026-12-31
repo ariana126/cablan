@@ -18,9 +18,11 @@ import {
 } from './view-audit-log';
 
 /**
- * Temporary product registration in the audit log (registring-temporary-product.feature's last
- * rule; plan `2026-12-16-temporary-product-registration.md`). Performed as the System Admin, who
- * alone reads the log, or an observer with his account.
+ * Temporary products in the audit log: their registration and its switch
+ * (registring-temporary-product.feature's last rule; plan
+ * `2026-12-16-temporary-product-registration.md`), and their classification
+ * (product-classification.feature). Performed as the System Admin, who alone reads the log, or an
+ * observer with his account.
  */
 
 /** An entry and its change lines, as far as a scenario can state them. */
@@ -28,13 +30,35 @@ interface RecordedEvent {
   actorName: string;
   recordType: AuditRecordType;
   action: AuditAction;
-  /** New values by field: all of these are registered from nothing. */
+  /** By field, as `linesOf` reads them. */
   lines: Record<string, string>;
 }
+
+type LinesOf = (changes: AuditChangeRow[]) => Record<string, string>;
+
+/** New values by field, for what is registered from nothing. */
+const newValuesOf: LinesOf = (changes) =>
+  Object.fromEntries(
+    changes.map(({ field, newValue }) => [field, newValue ?? '']),
+  );
+
+const nameChange = (from: string, to: string): string => `${from} → ${to}`;
+
+/** The name alone, before and after. */
+const theNameChangeOf: LinesOf = (changes) =>
+  Object.fromEntries(
+    changes
+      .filter(({ field }) => field === 'name')
+      .map(({ field, previousValue, newValue }) => [
+        field,
+        nameChange(previousValue ?? '', newValue ?? ''),
+      ]),
+  );
 
 const readTheEvent = async (
   actor: Reader,
   { id, actorName, recordType, action }: AuditLogEntry,
+  linesOf: LinesOf,
 ): Promise<RecordedEvent> => {
   const { changes } = await read<{ changes: AuditChangeRow[] }>(
     actor,
@@ -44,15 +68,14 @@ const readTheEvent = async (
     actorName,
     recordType,
     action,
-    lines: Object.fromEntries(
-      changes.map(({ field, newValue }) => [field, newValue ?? '']),
-    ),
+    lines: linesOf(changes),
   };
 };
 
 const TheEvents = (
   description: string,
   areWanted: (entry: AuditLogEntry) => boolean,
+  linesOf: LinesOf = newValuesOf,
 ): QuestionAdapter<RecordedEvent[]> =>
   Question.about(description, async (answering) => {
     // A `Question`'s callback is typed narrower than the `Actor` that always calls it.
@@ -63,7 +86,7 @@ const TheEvents = (
     for (const entry of (await actor.answer(TheAuditLogItems())).filter(
       areWanted,
     )) {
-      events.push(await readTheEvent(actor, entry));
+      events.push(await readTheEvent(actor, entry, linesOf));
     }
     return events;
   });
@@ -130,6 +153,32 @@ const EnsureTheTemporaryProductWasRecorded = (
     ),
   );
 
+/** The one classification there was, taking the product from its starred full name to its new one. */
+const EnsureTheClassificationWasRecorded = (
+  previousName: string,
+  fullName: string,
+  personaName: string,
+): Task =>
+  Task.where(
+    d`#actor ensures the classification of "${previousName}" as "${fullName}" by ${personaName} was recorded`,
+    WaitUntil(
+      TheEvents(
+        'the classifications of products',
+        ({ recordType, action }) =>
+          recordType === 'Product' && action === 'Classified',
+        theNameChangeOf,
+      ),
+      equals<RecordedEvent[]>([
+        {
+          actorName: realNameFor(personaName),
+          recordType: 'Product',
+          action: 'Classified',
+          lines: { name: nameChange(previousName, fullName) },
+        },
+      ]),
+    ),
+  );
+
 const SWITCH_EVENTS: Record<string, AuditAction> = {
   'فعال سازی ثبت محصول موقت': 'Activated',
   'غیرفعال سازی ثبت محصول موقت': 'Deactivated',
@@ -148,6 +197,14 @@ export const EnsureTheTemporaryProductEventWasRecorded = (
   const registered = /^ثبت محصول موقت "(.+)"$/.exec(label);
   if (registered) {
     return EnsureTheTemporaryProductWasRecorded(registered[1], personaName);
+  }
+  const classified = /^طبقه بندی محصول "(.+)" به "(.+)"$/.exec(label);
+  if (classified) {
+    return EnsureTheClassificationWasRecorded(
+      classified[1],
+      classified[2],
+      personaName,
+    );
   }
   throw new Error(`«${label}» is not an event this step knows.`);
 };

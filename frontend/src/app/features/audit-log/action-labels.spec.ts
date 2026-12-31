@@ -25,6 +25,8 @@ describe('ACTION_LABELS', () => {
     // Issue #152: temporary product registration switched on, and a product registered by it.
     ['Activated', 'فعال‌سازی'],
     ['RegisteredTemporarily', 'ثبت موقت'],
+    // A product without a family given one in place.
+    ['Classified', 'طبقه‌بندی'],
     // Finance area 1: a pro-forma voided, closed, and reopened.
     ['Voided', 'ابطال'],
     ['Closed', 'مختومه کردن'],
@@ -84,6 +86,7 @@ describe('actionLabel', () => {
     ['TemporaryProductRegistration', 'Activated', 'فعال‌سازی ثبت محصول موقت'],
     ['TemporaryProductRegistration', 'Deactivated', 'غیرفعال‌سازی ثبت محصول موقت'],
     ['Product', 'RegisteredTemporarily', 'ثبت محصول موقت'],
+    ['Product', 'Classified', 'طبقه‌بندی محصول'],
     // Finance area 1: each move of a pro-forma, named as its dialog is titled.
     ['Proforma', 'Approved', 'تأیید پیش‌فاکتور'],
     ['Proforma', 'ReturnedToPending', 'برگشت پیش‌فاکتور به در انتظار تأیید'],

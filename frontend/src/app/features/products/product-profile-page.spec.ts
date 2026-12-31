@@ -490,6 +490,62 @@ describe('ProductProfilePage', () => {
       });
     });
 
+    it.each([Role.management, Role.factory_manager, Role.system_admin])(
+      'shows «طبقه‌بندی محصول» for a product writer (%s) on a product without a family',
+      async (role) => {
+        const { root } = await openPage({ id: NYY.id, mis: [] }, role);
+
+        expect(button(root, 'طبقه‌بندی محصول')).toBeDefined();
+      },
+    );
+
+    it('hides «طبقه‌بندی محصول» for a product with a family', async () => {
+      const { root } = await openPage();
+
+      expect(button(root, 'ویرایش')).toBeDefined();
+      expect(button(root, 'طبقه‌بندی محصول')).toBeUndefined();
+    });
+
+    it('hides «طبقه‌بندی محصول» for a role that can’t write products', async () => {
+      await signInAs(Role.reporter, http());
+      const fixture = TestBed.createComponent(ProductProfilePage);
+      fixture.componentRef.setInput('id', NYY.id);
+      answer({ id: NYY.id, mis: [] });
+      await fixture.whenStable();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(text(root.querySelector('h1'))).toBe(NYY.fullName);
+      expect(button(root, 'طبقه‌بندی محصول')).toBeUndefined();
+    });
+
+    it('classifies it, re-reads the page, which no longer offers to, and marks its row', async () => {
+      const { fixture, root } = await openPage({ id: NYY.id, mis: [] });
+      const open = answerDialogs(new Map([[ProductFormDialog, true]]));
+      button(root, 'طبقه‌بندی محصول')!.click();
+
+      expect(open.mock.calls[0][1]?.data).toEqual({ mode: 'classify', product: NYY });
+      answer({ id: NYY.id, mis: [], products: [{ ...UTP, id: NYY.id }] });
+      await fixture.whenStable();
+
+      expect(text(root.querySelector('h1'))).toBe(UTP.fullName);
+      expect(button(root, 'طبقه‌بندی محصول')).toBeUndefined();
+      expect(TestBed.inject(ProductListStore).state().mark).toEqual({
+        productId: NYY.id,
+        change: 'edited',
+      });
+      // Its own button is gone, and would have taken the focus with it.
+      expect(document.activeElement).toBe(button(root, 'ویرایش'));
+    });
+
+    it('leaves the page as it is when the classification is cancelled', async () => {
+      const { fixture, root } = await openPage({ id: NYY.id, mis: [] });
+      answerDialogs(new Map([[ProductFormDialog, '']]));
+      button(root, 'طبقه‌بندی محصول')!.click();
+      await fixture.whenStable();
+
+      expect(button(root, 'طبقه‌بندی محصول')).toBeDefined();
+    });
+
     it('goes on to a similar product once registered, and offers its MI', async () => {
       const { root } = await openPage();
       const registered = aProduct({ ...UTP, id: 'new' });

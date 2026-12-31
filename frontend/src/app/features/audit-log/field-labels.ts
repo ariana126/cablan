@@ -65,6 +65,8 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   values: 'مقادیر',
   treeOrder: 'ترتیب در درخت',
   nameOrder: 'ترتیب در نام',
+  // A product's naming, its value worded by the API
+  naming: 'نحوه نام‌گذاری',
   // The product tree: a folder's or product's full name and code, and the parent of a folder moved
   // by hand, before the tree was the classification's projection
   fullName: 'نام کامل',

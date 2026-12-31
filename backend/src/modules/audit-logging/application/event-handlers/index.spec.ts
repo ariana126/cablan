@@ -17,6 +17,7 @@ import { MaterialEditedAuditHandler } from '@audit-logging/application/event-han
 import { MaterialImportRevertedAuditHandler } from '@audit-logging/application/event-handlers/products/material-import-reverted.handler';
 import { MaterialRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/material-registered.handler';
 import { MaterialsImportedAuditHandler } from '@audit-logging/application/event-handlers/products/materials-imported.handler';
+import { ProductClassifiedAuditHandler } from '@audit-logging/application/event-handlers/products/product-classified.handler';
 import { TemporaryProductRegisteredAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registered.handler';
 import { TemporaryProductRegistrationDisabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-disabled.handler';
 import { TemporaryProductRegistrationEnabledAuditHandler } from '@audit-logging/application/event-handlers/products/temporary-product-registration-enabled.handler';
@@ -180,6 +181,10 @@ describe('EventHandlers', () => {
         MaterialImportRevertedAuditHandler,
       ]),
     );
+  });
+
+  it('subscribes the audit trail to a product given a family', () => {
+    expect(EventHandlers).toContain(ProductClassifiedAuditHandler);
   });
 
   it('subscribes the audit trail to temporary products and their switch', () => {

@@ -1,5 +1,6 @@
 import { AddProductAttributeValueHandler } from '@products/application/commands/add-product-attribute-value/add-product-attribute-value.handler';
 import { AddProductFamilyAttributeHandler } from '@products/application/commands/add-product-family-attribute/add-product-family-attribute.handler';
+import { ClassifyProductHandler } from '@products/application/commands/classify-product/classify-product.handler';
 import { ConfirmMaterialImportHandler } from '@products/application/commands/confirm-material-import/confirm-material-import.handler';
 import { DeleteComponentHandler } from '@products/application/commands/delete-component/delete-component.handler';
 import { DeleteMaterialHandler } from '@products/application/commands/delete-material/delete-material.handler';
@@ -39,6 +40,7 @@ export const CommandHandlers = [
   // products
   RegisterProductHandler,
   EditProductHandler,
+  ClassifyProductHandler,
   DeleteProductHandler,
   // temporary products
   RegisterTemporaryProductHandler,

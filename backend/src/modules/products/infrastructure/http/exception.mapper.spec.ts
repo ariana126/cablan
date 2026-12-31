@@ -16,6 +16,7 @@ import {
   MaterialImportHasInvalidRows,
   MaterialImportNotFound,
   MaterialNameAlreadyExists,
+  ProductAlreadyClassified,
   ProductAttributeNameTaken,
   ProductAttributeNotFound,
   ProductClassificationChangeUnconfirmed,
@@ -257,6 +258,17 @@ describe('Problem Details for materials, components and products', () => {
       status: HttpStatus.CONFLICT,
     });
     expect(problem.extensionMembers).toBeUndefined();
+  });
+
+  it('maps a product that already has a family to a 409 carrying its id', () => {
+    expect({
+      ...problemFor(ProductAlreadyClassified.of('p-1')),
+    }).toMatchObject({
+      typeUri: 'product-already-classified',
+      title: 'Product Already Classified',
+      status: HttpStatus.CONFLICT,
+      extensionMembers: { productId: 'p-1' },
+    });
   });
 
   it('maps an unknown folder to a 404 carrying its id', () => {

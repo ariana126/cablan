@@ -78,6 +78,7 @@ import { ProductAttributeRenamedAuditHandler } from '@audit-logging/application/
 import { ProductAttributeValueAddedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-added.handler';
 import { ProductAttributeValueRemovedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-removed.handler';
 import { ProductAttributeValueRenamedAuditHandler } from '@audit-logging/application/event-handlers/products/product-attribute-value-renamed.handler';
+import { ProductClassifiedAuditHandler } from '@audit-logging/application/event-handlers/products/product-classified.handler';
 import { ProductDeletedAuditHandler } from '@audit-logging/application/event-handlers/products/product-deleted.handler';
 import { ProductFamilyAllowedValuesChangedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-allowed-values-changed.handler';
 import { ProductFamilyAttributeAddedAuditHandler } from '@audit-logging/application/event-handlers/products/product-family-attribute-added.handler';
@@ -121,6 +122,7 @@ export const EventHandlers = [
   ComponentDeletedAuditHandler,
   ProductRegisteredAuditHandler,
   ProductRenamedAuditHandler,
+  ProductClassifiedAuditHandler,
   // products: the product tree
   ProductFullNameChangedAuditHandler,
   ProductFolderEditedAuditHandler,

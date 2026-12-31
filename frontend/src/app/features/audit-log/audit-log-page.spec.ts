@@ -202,6 +202,19 @@ describe('AuditLogPage', () => {
     expect(badge?.querySelector('.status-badge--update')).not.toBeNull();
   });
 
+  it('names a classified product, with the icon of an edit', async () => {
+    const { fixture, httpMock, root } = setUp();
+
+    flushInitial(httpMock, [
+      { ...registeredEntry, id: '8', recordType: 'Product', action: 'Classified' },
+    ]);
+    await fixture.whenStable();
+
+    const badge = root.querySelector('tr[mat-row] app-status-badge');
+    expect(badge?.textContent?.trim()).toBe('طبقه‌بندی محصول');
+    expect(badge?.querySelector('.status-badge--update')).not.toBeNull();
+  });
+
   it('shows exactly the six business columns plus the actions column, in order', async () => {
     const { fixture, httpMock, root } = setUp();
 

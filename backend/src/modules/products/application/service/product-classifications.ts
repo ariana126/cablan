@@ -11,7 +11,22 @@ import { ProductFamily } from '@products/domain/product-family.aggregate';
 import { ProductAttributeRepository } from '@products/domain/service/product-attribute.repository';
 import { ProductFamilyRepository } from '@products/domain/service/product-family.repository';
 import { ClassificationNames } from '@products/domain/value/classification-names';
+import {
+  ChosenValue,
+  ProductClassification,
+} from '@products/domain/value/product-classification.vo';
+import { ProductFullName } from '@products/domain/value/product-full-name.vo';
+import { ProductName } from '@products/domain/value/product-name.vo';
+import type { ProductNaming } from '@products/domain/value/product-naming.vo';
 import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
+
+/** What a product of a family is by the values chosen for it, not saved yet. */
+export interface ClassifiedProduct {
+  readonly classification: ProductClassification;
+  readonly fullName: ProductFullName;
+  /** The folders it belongs in, from the root down: its family's, then a value's each. */
+  readonly folderNames: readonly TreeNodeName[];
+}
 
 /** The families and attributes products are classified by, as handlers ask for them. */
 @Injectable()
@@ -61,6 +76,37 @@ export class ProductClassifications {
   async names(): Promise<ClassificationNames> {
     const attributes = await this.attributes.list();
     return ClassificationNames.of(attributes.map((each) => each.asNamed()));
+  }
+
+  /**
+   * What `values` of the family `familyId` make a product, whether it is
+   * registered with them or, having no family, given them: the one place that
+   * refuses a missing or disallowed value, or a name that does not fit
+   * `naming`. Whether the full name is free is the caller's to ask.
+   */
+  async classifiedProduct(
+    familyId: Identity,
+    values: readonly ChosenValue[],
+    naming: ProductNaming,
+    name: ProductName | undefined,
+  ): Promise<ClassifiedProduct> {
+    const family = await this.familyWithId(familyId);
+    const names = await this.names();
+    const definition = family.definition();
+    const classification = ProductClassification.of(family.id, values);
+    definition.assertAllows(classification, names);
+    return {
+      classification,
+      fullName: ProductFullName.chosen(naming, name, () =>
+        definition.automaticNameOf(classification, names),
+      ),
+      folderNames: [
+        definition.name(),
+        ...definition
+          .branchOf(classification)
+          .map((valueId) => TreeNodeName.fromString(names.value(valueId))),
+      ],
+    };
   }
 
   /** Refuses a name another family has — other than `familyId`, given one. */

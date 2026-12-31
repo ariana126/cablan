@@ -45,6 +45,13 @@ export const ProductsPage = {
       By.role('heading', { name: 'افزودن محصول', exact: true }),
     ).describedAs('new product form heading'),
 
+  /** The heading of the same form classifying a starred product, «طبقه‌بندی «<full name>»». ASSUMPTION
+   * until a suite run confirms it. */
+  classifyFormHeading: (fullName: string) =>
+    PageElement.located(
+      By.role('heading', { name: `طبقه‌بندی «${fullName}»`, exact: true }),
+    ).describedAs(`heading of the classification form of "${fullName}"`),
+
   /** The product form's «انصراف» (`mat-dialog-close`), scoped to the open dialog. */
   cancelButton: () =>
     PageElement.located(By.role('button', { name: 'انصراف', exact: true }))

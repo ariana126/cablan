@@ -8,9 +8,6 @@ import { ProductTreeLock } from '@products/application/service/product-tree-lock
 import { Product } from '@products/domain/product.aggregate';
 import { ProductRepository } from '@products/domain/service/product.repository';
 import { ProductFolderRepository } from '@products/domain/service/product-folder.repository';
-import { ProductClassification } from '@products/domain/value/product-classification.vo';
-import { ProductFullName } from '@products/domain/value/product-full-name.vo';
-import { TreeNodeName } from '@products/domain/value/tree-node-name.vo';
 
 import { RegisterProductCommand } from './register-product.command';
 
@@ -38,26 +35,16 @@ export class RegisterProductHandler implements ICommandHandler<
     return this.unitOfWork.run(async () => {
       // Exclusive, before reading: it may make folders.
       await this.lock.lockStructureExclusive();
-      const family = await this.classifications.familyWithId(command.familyId);
-      const names = await this.classifications.names();
-      const definition = family.definition();
-      const classification = ProductClassification.of(
-        family.id,
-        command.values,
-      );
-      definition.assertAllows(classification, names);
-      const fullName = ProductFullName.chosen(
-        command.naming,
-        command.name,
-        () => definition.automaticNameOf(classification, names),
-      );
+      const { classification, fullName, folderNames } =
+        await this.classifications.classifiedProduct(
+          command.familyId,
+          command.values,
+          command.naming,
+          command.name,
+        );
       await this.tree.assertFullNameFree(fullName.asString());
-      const { location, code, missingFolders } = await this.tree.placeFor([
-        definition.name(),
-        ...definition
-          .branchOf(classification)
-          .map((valueId) => TreeNodeName.fromString(names.value(valueId))),
-      ]);
+      const { location, code, missingFolders } =
+        await this.tree.placeFor(folderNames);
       for (const folder of missingFolders) {
         await this.folders.save(folder);
       }

@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
 import {
+  ClassifyProductDto,
   ProductControllerList200Item,
   RegisterProductDto,
   UpdateProductDto,
@@ -27,9 +28,9 @@ export interface AppProductAttributeValue {
  * the server's, and the full name is what every other page shows. `name` is the typed name of a
  * manually named product, empty in automatic naming.
  *
- * Its family and its values are chosen once, at registration, and decide where it sits in the tree.
- * A product from before families (issue #149) is **unclassified**: no family, no values, at the
- * root, with a manual name ending in « *» and a `TMP-<n>` code.
+ * Its family and its values are chosen once, and decide where it sits in the tree. A product from
+ * before families (issue #149), or registered as temporary, is **unclassified** until `classify`: no
+ * family, no values, at the root, with a manual name ending in « *» and a `TMP-<n>` code.
  */
 export interface AppProduct {
   readonly id: string;
@@ -84,6 +85,11 @@ export class ProductsGateway {
   /** `code` only to change it: absent, the product keeps the one it has. */
   update(id: string, changes: UpdateProductDto): Observable<void> {
     return this.api.productControllerUpdate(id, changes);
+  }
+
+  /** Files a product without a family under one, in place: its id stays, its name and code do not. */
+  classify(id: string, body: ClassifyProductDto): Observable<AppProduct> {
+    return this.api.productControllerClassify(id, body).pipe(map(toAppProduct));
   }
 
   delete(id: string): Observable<void> {

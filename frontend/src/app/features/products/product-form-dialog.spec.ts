@@ -210,6 +210,12 @@ const CHOSEN = [
   { attributeId: 'brand', valueId: 'legrand' },
 ];
 
+/** The refusal of a change to a product an MI references. */
+const IN_USE = recordHasDependentsBody(
+  [{ kind: 'manufacturing-instruction', count: 1, names: ['MI-100'] }],
+  'Product',
+);
+
 describe('ProductFormDialog', () => {
   beforeEach(() => localStorage.clear());
 
@@ -938,6 +944,7 @@ describe('ProductFormDialog', () => {
 
       expect(root.querySelector('mat-radio-group')).toBeNull();
       expect(root.textContent).toContain('این محصول هنوز طبقه‌بندی نشده است');
+      expect(root.textContent).toContain('«طبقه‌بندی محصول» را در صفحهٔ آن به کار ببرید');
       expect(textbox(root, 'کد')?.value).toBe('TMP-1');
       setValue(textbox(root, 'نام کامل'), 'کابل NYY قدیمی');
       await fixture.whenStable();
@@ -948,11 +955,6 @@ describe('ProductFormDialog', () => {
       request.flush(null, NO_CONTENT);
       await submitted;
     });
-
-    const IN_USE = recordHasDependentsBody(
-      [{ kind: 'manufacturing-instruction', count: 1, names: ['MI-100'] }],
-      'Product',
-    );
 
     it('says which MI uses the product when the edit is refused, and keeps it', async () => {
       const { fixture, root, close, httpMock, submit } = await setUp({
@@ -992,6 +994,245 @@ describe('ProductFormDialog', () => {
 
       expect(askedToConfirm(open)).toBe(true);
       expect(close).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('classifying a product without a family', () => {
+    const PRODUCT = aProduct({
+      id: 'p9',
+      name: 'کابل شبکه مس 0.52 UTP LEGRAND *',
+      fullName: 'کابل شبکه مس 0.52 UTP LEGRAND *',
+    });
+    const CLASSIFY: ProductFormDialogData = { mode: 'classify', product: PRODUCT };
+    const url = { method: 'POST', url: '/api/products/p9/classification' };
+    const BODY = { familyId: 'network', values: CHOSEN, naming: 'automatic' };
+
+    async function setUpChosen(role?: Role) {
+      const rendered = await setUp(CLASSIFY, undefined, role);
+      await chooseEverything(rendered.loader);
+      return rendered;
+    }
+
+    it('is titled «طبقه‌بندی «کابل شبکه مس 0.52 UTP LEGRAND *»» and has no «روش ثبت» and no code', async () => {
+      const { loader, root } = await setUp(CLASSIFY);
+
+      expect(root.querySelector('h2')?.textContent?.trim()).toBe(
+        'طبقه‌بندی «کابل شبکه مس 0.52 UTP LEGRAND *»',
+      );
+      expect(root.textContent).not.toContain('روش ثبت');
+      expect(textbox(root, 'کد')).toBeNull();
+      expect(await radioLabels(loader)).toEqual(['خودکار', 'دستی']);
+    });
+
+    it('opens on automatic naming, with no family chosen and no name box', async () => {
+      const { loader, root } = await setUp(CLASSIFY);
+
+      const automatic = await loader.getHarness(MatRadioButtonHarness.with({ label: 'خودکار' }));
+      expect(await automatic.isChecked()).toBe(true);
+      expect(await (await selectNamed(loader, 'خانواده محصول')).isEmpty()).toBe(true);
+      expect(textbox(root, 'نام کامل')).toBeNull();
+    });
+
+    it('previews the new name and place', async () => {
+      const { root } = await setUpChosen();
+
+      expect(preview(root)).toBe('کابل شبکه مس 0.52 Legrand');
+      expect(path(root)).toBe('کابل شبکه › مس › 0.52 › ساده › Legrand');
+    });
+
+    it("posts familyId, values and naming 'automatic' to classify", async () => {
+      const { close, httpMock, submit } = await setUpChosen();
+
+      const submitted = submit();
+      const request = httpMock.expectOne(url);
+      expect(request.request.body).toEqual(BODY);
+      request.flush(NETWORK_PRODUCT);
+      await submitted;
+
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('posts name only in manual naming', async () => {
+      const { fixture, loader, root, httpMock, submit } = await setUpChosen();
+      await chooseNaming(loader, 'دستی');
+      expect(textbox(root, 'نام کامل')?.value).toBe('کابل شبکه مس 0.52 Legrand');
+      setValue(textbox(root, 'نام کامل'), 'کابل لگراند ویژه');
+      await fixture.whenStable();
+
+      const submitted = submit();
+      const request = httpMock.expectOne(url);
+      expect(request.request.body).toEqual({
+        ...BODY,
+        naming: 'manual',
+        name: 'کابل لگراند ویژه',
+      });
+      request.flush(NETWORK_PRODUCT);
+      await submitted;
+    });
+
+    it('asks for the family and every value before sending anything', async () => {
+      const { fixture, loader, root, submit } = await setUp(CLASSIFY);
+
+      await submit();
+      await fixture.whenStable();
+      expect(root.querySelector('mat-error')?.textContent).toContain(
+        'خانواده محصول را انتخاب کنید.',
+      );
+
+      await choose(loader, 'خانواده محصول', 'کابل شبکه');
+      await submit();
+      await fixture.whenStable();
+      expect(root.textContent).toContain('مقدار «جنس هادی» را انتخاب کنید.');
+    });
+
+    it.each([
+      [
+        'product-full-name-taken',
+        { type: PROBLEM.productFullNameTaken, fullName: 'کابل شبکه مس 0.52 Legrand' },
+        'نام کامل «کابل شبکه مس 0.52 Legrand» قبلاً برای محصول دیگری ثبت شده است.',
+      ],
+      [
+        'product-already-classified',
+        { type: PROBLEM.productAlreadyClassified, productId: 'p9' },
+        'این محصول پیش‌تر طبقه‌بندی شده است. صفحه را تازه‌سازی کنید.',
+      ],
+    ])("puts %s in the form's alert", async (_type, problem, message) => {
+      const { fixture, loader, root, close, httpMock, submit } = await setUpChosen();
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(problem, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(alertText(root)).toContain(message);
+      expect(await (await selectNamed(loader, 'مارک')).getValueText()).toBe('Legrand');
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    it('says a chosen value is gone, and reads the families again', async () => {
+      const { fixture, loader, root, httpMock, submit } = await setUpChosen();
+
+      const submitted = submit();
+      httpMock
+        .expectOne(url)
+        .flush(
+          { type: PROBLEM.entityNotFound, entityId: 'legrand' },
+          { status: 404, statusText: 'Not Found' },
+        );
+      const reread = await vi.waitFor(() =>
+        httpMock.expectOne({ method: 'GET', url: '/api/product-families' }),
+      );
+      reread.flush([
+        {
+          ...NETWORK,
+          allowedValues: NETWORK.allowedValues.filter(({ attributeId }) => attributeId !== 'brand'),
+        },
+      ]);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(alertText(root)).toContain('یکی از مقادیر انتخاب شده دیگر وجود ندارد.');
+      expect(await (await selectNamed(loader, 'مارک')).isEmpty()).toBe(true);
+    });
+
+    it('says the product itself is gone', async () => {
+      const { fixture, root, httpMock, submit } = await setUpChosen();
+
+      const submitted = submit();
+      httpMock
+        .expectOne(url)
+        .flush(
+          { type: PROBLEM.entityNotFound, entityId: 'p9' },
+          { status: 404, statusText: 'Not Found' },
+        );
+      await submitted;
+      await fixture.whenStable();
+
+      expect(alertText(root)).toContain('این محصول دیگر وجود ندارد.');
+    });
+
+    it('for the System Admin, re-sends with applyToRelatedRecords: true after confirming a record-has-dependents', async () => {
+      const { close, httpMock, submit } = await setUpChosen(Role.system_admin);
+      const open = answerCorrectionConfirmation(true);
+
+      const submitted = submit();
+      const first = httpMock.expectOne(url);
+      expect(first.request.body).toEqual(BODY);
+      first.flush(IN_USE, CONFLICT);
+      const confirmed = await vi.waitFor(() => httpMock.expectOne(url));
+      expect(confirmed.request.body).toEqual({ ...BODY, applyToRelatedRecords: true });
+      confirmed.flush(NETWORK_PRODUCT);
+      await submitted;
+
+      // What is confirmed is spelled out: the old name, the new one, and where it is used.
+      const { message } = open.mock.calls[0][1]?.data as { message: string };
+      expect(message).toContain(
+        'نام کامل محصول از «کابل شبکه مس 0.52 UTP LEGRAND *» به «کابل شبکه مس 0.52 Legrand» تغییر می‌کند.',
+      );
+      expect(message).toContain('در ۱ روش تولید («MI-100»)');
+      expect(close).toHaveBeenCalledWith(true);
+    });
+
+    it('names the typed name in the confirmation in manual naming', async () => {
+      const { fixture, loader, root, httpMock, submit } = await setUpChosen(Role.system_admin);
+      const open = answerCorrectionConfirmation(false);
+      await chooseNaming(loader, 'دستی');
+      setValue(textbox(root, 'نام کامل'), 'کابل لگراند ویژه');
+      await fixture.whenStable();
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(IN_USE, CONFLICT);
+      await submitted;
+
+      const { message } = open.mock.calls[0][1]?.data as { message: string };
+      expect(message).toContain('به «کابل لگراند ویژه» تغییر می‌کند.');
+    });
+
+    it('names a typed name as it is stored, its digits in Latin', async () => {
+      const { fixture, loader, root, httpMock, submit } = await setUpChosen(Role.system_admin);
+      const open = answerCorrectionConfirmation(false);
+      await chooseNaming(loader, 'دستی');
+      setValue(textbox(root, 'نام کامل'), ' کابل لگراند ۰.۵۲ ');
+      await fixture.whenStable();
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(IN_USE, CONFLICT);
+      await submitted;
+
+      const { message } = open.mock.calls[0][1]?.data as { message: string };
+      expect(message).toContain('به «کابل لگراند 0.52» تغییر می‌کند.');
+    });
+
+    it('declining the confirmation sends nothing more and keeps the dialog open', async () => {
+      const { fixture, loader, root, close, httpMock, submit } = await setUpChosen(
+        Role.system_admin,
+      );
+      const open = answerCorrectionConfirmation(false);
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(IN_USE, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(askedToConfirm(open)).toBe(true);
+      httpMock.expectNone(url);
+      expect(close).not.toHaveBeenCalled();
+      expect(alertText(root)).toBeUndefined();
+      expect(await (await selectNamed(loader, 'مارک')).getValueText()).toBe('Legrand');
+    });
+
+    it('for another role, puts record-has-dependents in the alert worded as products with an MI', async () => {
+      const { fixture, root, close, httpMock, submit } = await setUpChosen(Role.factory_manager);
+      const open = answerCorrectionConfirmation(true);
+
+      const submitted = submit();
+      httpMock.expectOne(url).flush(IN_USE, CONFLICT);
+      await submitted;
+      await fixture.whenStable();
+
+      expect(askedToConfirm(open)).toBe(false);
+      expect(alertText(root)).toContain('در ۱ روش تولید («MI-100») استفاده شده است');
+      expect(close).not.toHaveBeenCalled();
     });
   });
 });

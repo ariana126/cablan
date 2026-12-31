@@ -1,5 +1,6 @@
 import { AggregateRoot, Identity } from '@framework/domain';
 
+import { ProductClassified } from './events/product-classified.event';
 import { ProductDeleted } from './events/product-deleted.event';
 import { ProductFullNameChanged } from './events/product-full-name-changed.event';
 import { ProductRegistered } from './events/product-registered.event';
@@ -163,6 +164,43 @@ export class Product extends AggregateRoot {
         ),
       );
     }
+  }
+
+  /**
+   * Gives a product without a family — carried over, or temporary — one, with
+   * the full name, code and folder (the end of `location`) that follow.
+   */
+  public classify(
+    classification: ProductClassification,
+    fullName: ProductFullName,
+    code: TreeNodeCode,
+    location: TreePath,
+  ): void {
+    if (this._classification !== null) {
+      throw new Error(`Product ${this.id.asString()} already has a family`);
+    }
+    const previousName = this._fullName;
+    const previousCode = this._code?.asString() ?? '';
+    const previousFullCode = this._location.fullCode ?? '';
+    const placed = Product.locationAt(location, code);
+    this._classification = classification;
+    this._fullName = fullName;
+    this._code = code;
+    this._location = placed;
+    this.recordThat(
+      new ProductClassified(
+        this.id.asString(),
+        previousName.asString(),
+        fullName.asString(),
+        previousCode,
+        code.asString(),
+        previousFullCode,
+        placed.fullCode,
+        placed.folderId?.asString() ?? null,
+        previousName.naming(),
+        fullName.naming(),
+      ),
+    );
   }
 
   /** Takes its value of an attribute its family added. */

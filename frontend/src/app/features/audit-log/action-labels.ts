@@ -19,6 +19,7 @@ export const ACTION_LABELS: Readonly<Record<AppAuditAction, string>> = {
   Moved: 'انتقال',
   Activated: 'فعال‌سازی',
   RegisteredTemporarily: 'ثبت موقت',
+  Classified: 'طبقه‌بندی',
   Voided: 'ابطال',
   Closed: 'مختومه کردن',
   Reopened: 'بازگشایی',
@@ -74,7 +75,7 @@ const RECORD_ACTION_LABELS: Readonly<
     Activated: 'فعال‌سازی ثبت محصول موقت',
     Deactivated: 'غیرفعال‌سازی ثبت محصول موقت',
   },
-  Product: { RegisteredTemporarily: 'ثبت محصول موقت' },
+  Product: { RegisteredTemporarily: 'ثبت محصول موقت', Classified: 'طبقه‌بندی محصول' },
   // Finance area 1: each move named as its dialog on the pro-forma's page is titled.
   Proforma: {
     Approved: 'تأیید پیش‌فاکتور',

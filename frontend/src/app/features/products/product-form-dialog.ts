@@ -35,6 +35,7 @@ import { firstValueFrom, Observable, tap } from 'rxjs';
 
 import { RegisterProductDto, UpdateProductDto } from '../../api/model';
 import { submitOrRetry } from '../../core/forms/submit-or-retry';
+import { toLatinDigits } from '../../core/i18n/persian-numerals';
 import {
   AppProductFamily,
   ProductFamiliesGateway,
@@ -80,11 +81,13 @@ export type ProductFormDialogData =
       /** What the branch the form is opened in already says of the product (issue #151). */
       readonly branch?: BranchClassification;
     }
-  | { readonly mode: 'edit'; readonly product: AppProduct };
+  | { readonly mode: 'edit'; readonly product: AppProduct }
+  /** «طبقه‌بندی محصول»: a product without a family gets one, keeping its id and its records. */
+  | { readonly mode: 'classify'; readonly product: AppProduct };
 
 /** What the dialog closes with: the registered product in create mode (the page offers its MI
- * next), `true` after an edit. A cancel is `''` from «انصراف» and the head's × (a bare
- * `mat-dialog-close`) and `undefined` from Escape and the backdrop. */
+ * next), `true` after an edit or a classification. A cancel is `''` from «انصراف» and the head's ×
+ * (a bare `mat-dialog-close`) and `undefined` from Escape and the backdrop. */
 export type ProductFormDialogResult = AppProduct | true | '' | undefined;
 
 /** A value an attribute lost: refused by the branch itself, or gone with one before it that was. */
@@ -105,17 +108,20 @@ const REGISTRATION_WAYS: readonly { readonly value: RegistrationWay; readonly la
 ];
 
 /**
- * Registers or edits a product (issue #149). A new product is a family and one allowed value for
- * each of its attributes, asked in tree order: each select offers what the choices before it allow
- * (`product-family-rules.ts`), and the server files, names and codes the product by them. Its full
- * name is made automatically, previewed here, or typed whole (issue #141).
+ * Registers, edits or classifies a product (issue #149). A new product is a family and one allowed
+ * value for each of its attributes, asked in tree order: each select offers what the choices before
+ * it allow (`product-family-rules.ts`), and the server files, names and codes the product by them.
+ * Its full name is made automatically, previewed here, or typed whole (issue #141).
  *
  * While the System Admin has temporary registration switched on, a new product is first asked its way
  * (issue #152): a temporary one takes its full name alone, whatever became of the families.
  *
  * A registered product's family and values never change, so an edit shows them as facts and takes
  * the naming and the code; an unclassified product, which has neither, only its manual name and
- * code. An edit of a product in use saves through `CorrectionConfirmation`: the System Admin's
+ * code. To classify such a product asks what registering one by its family does, starting from
+ * nothing: its old name is the one it is to lose.
+ *
+ * Both save through `CorrectionConfirmation`: for a product in use they are the System Admin's
  * correction, carried into every snapshot of it.
  */
 @Component({
@@ -144,10 +150,7 @@ const REGISTRATION_WAYS: readonly { readonly value: RegistrationWay; readonly la
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog-head
-      [heading]="data.mode === 'create' ? 'افزودن محصول' : 'ویرایش ' + data.product.fullName"
-      subtitle="فیلدهای ستاره‌دار الزامی است."
-    />
+    <app-dialog-head [heading]="heading" subtitle="فیلدهای ستاره‌دار الزامی است." />
 
     <form
       [appRevealFormErrors]="productForm"
@@ -184,8 +187,8 @@ const REGISTRATION_WAYS: readonly { readonly value: RegistrationWay; readonly la
             <p class="dialog-notice">
               <mat-icon appIcon="info" />
               <span
-                >این محصول هنوز طبقه‌بندی نشده است. برای ثبت آن در یک خانواده، «تعریف محصول مشابه»
-                را به کار ببرید.</span
+                >این محصول هنوز طبقه‌بندی نشده است. برای ثبت آن در یک خانواده، «طبقه‌بندی محصول» را
+                در صفحهٔ آن به کار ببرید.</span
               >
             </p>
           }
@@ -358,11 +361,13 @@ const REGISTRATION_WAYS: readonly { readonly value: RegistrationWay; readonly la
           </mat-form-field>
         } @else {
           <p class="note">
-            {{
-              temporary()
-                ? 'محصول موقت بدون خانواده و ویژگی، با کد موقت، در ریشهٔ درخت ثبت می‌شود.'
-                : 'کد و جای محصول در درخت را سیستم هنگام ثبت تعیین می‌کند.'
-            }}
+            @if (data.mode === 'classify') {
+              محصول با همهٔ سوابقش به جای تازه‌اش در درخت می‌رود و کد آن را سیستم تعیین می‌کند.
+            } @else if (temporary()) {
+              محصول موقت بدون خانواده و ویژگی، با کد موقت، در ریشهٔ درخت ثبت می‌شود.
+            } @else {
+              کد و جای محصول در درخت را سیستم هنگام ثبت تعیین می‌کند.
+            }
           </p>
         }
       </mat-dialog-content>
@@ -388,6 +393,7 @@ export class ProductFormDialog {
   private readonly correction = inject(CorrectionConfirmation);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  protected readonly heading = headingOf(this.data);
   protected readonly namingChoices = NAMING_CHOICES;
   protected readonly ways = REGISTRATION_WAYS;
   protected readonly noFamily =
@@ -398,8 +404,14 @@ export class ProductFormDialog {
   protected readonly previewId = `${this.idPrefix}-full-name`;
   protected readonly pathId = `${this.idPrefix}-path`;
 
-  /** What the form opens with: the product being edited, or the one a new product copies. */
-  private readonly initial = this.data.mode === 'edit' ? this.data.product : this.data.source;
+  /** What the form opens with: the product being edited, or the one a new product copies. A
+   * classification starts from nothing, since its product has neither family nor automatic name. */
+  private readonly initial =
+    this.data.mode === 'edit'
+      ? this.data.product
+      : this.data.mode === 'create'
+        ? this.data.source
+        : undefined;
 
   /** What a new product is already known to be: the source's classification, or the branch's. */
   private readonly classification =
@@ -532,7 +544,7 @@ export class ProductFormDialog {
     );
     required(path.familyId, {
       message: 'خانواده محصول را انتخاب کنید.',
-      when: () => this.data.mode === 'create',
+      when: () => this.data.mode !== 'edit',
     });
     // One at a time: a later attribute opens once every one before it has a value.
     applyEach(path.values, (choice) => {
@@ -684,37 +696,76 @@ export class ProductFormDialog {
   private register(model: ProductFormModel): Observable<AppProduct> {
     return model.way === 'temporary'
       ? this.temporaryProductsGateway.register(model.temporaryName)
-      : this.productsGateway.register(toRegisterProductDto(model));
+      : this.productsGateway.register(toClassificationDto(model));
+  }
+
+  /** What changes a product there already, with or without the System Admin's correction. */
+  private change(
+    { mode, product }: Exclude<ProductFormDialogData, { mode: 'create' }>,
+    applyToRelatedRecords: boolean,
+  ): Observable<unknown> {
+    const model = this.model();
+    return mode === 'classify'
+      ? this.productsGateway.classify(
+          product.id,
+          withCorrection(toClassificationDto(model), applyToRelatedRecords),
+        )
+      : this.productsGateway.update(
+          product.id,
+          withCorrection(toUpdateProductDto(model, this.currentCode), applyToRelatedRecords),
+        );
+  }
+
+  /** What a classification does to the name everything else shows, for its confirmation. A typed
+   * name is said as the server stores it. */
+  private renaming(product: AppProduct): string {
+    const { naming, name } = this.model();
+    const fullName = naming === 'manual' ? toLatinDigits(name.trim()) : this.automaticName();
+    return `نام کامل محصول از «${product.fullName}» به «${fullName}» تغییر می‌کند.`;
   }
 
   protected onSubmit(): Promise<boolean> {
     return submitOrRetry(this.productForm, async () => {
+      const data = this.data;
       try {
-        if (this.data.mode === 'create') {
+        if (data.mode === 'create') {
           this.dialogRef.close(await firstValueFrom(this.register(this.model())));
           return undefined;
         }
         // The System Admin corrects a product in use (issue #110): its name, naming or code,
         // carried into every snapshot of it.
-        const { id } = this.data.product;
-        const changes = toUpdateProductDto(this.model(), this.currentCode);
         const outcome = await this.correction.save(
-          (applyToRelatedRecords) =>
-            this.productsGateway.update(id, withCorrection(changes, applyToRelatedRecords)),
+          (applyToRelatedRecords) => this.change(data, applyToRelatedRecords),
           true,
           this.host.nativeElement.querySelector<HTMLElement>('.question input, input'),
+          data.mode === 'classify' ? { change: this.renaming(data.product) } : {},
         );
         if (outcome === 'saved') {
           this.dialogRef.close(true);
         }
         return undefined;
       } catch (error) {
-        if (this.data.mode === 'create' && isOutdatedChoice(error)) {
+        const outdated =
+          data.mode === 'create'
+            ? isOutdatedChoice(error)
+            : data.mode === 'classify' && isOutdatedChoice(error, data.product.id);
+        if (outdated) {
           await this.refreshFamilies();
         }
-        return mapProductFormError(error, this.productForm, this.data.mode);
+        return mapProductFormError(error, this.productForm, outdated ? 'choice' : 'product');
       }
     });
+  }
+}
+
+function headingOf(data: ProductFormDialogData): string {
+  switch (data.mode) {
+    case 'create':
+      return 'افزودن محصول';
+    case 'edit':
+      return `ویرایش ${data.product.fullName}`;
+    case 'classify':
+      return `طبقه‌بندی «${data.product.fullName}»`;
   }
 }
 
@@ -723,8 +774,9 @@ function namingOf({ naming, name }: ProductFormModel): Pick<UpdateProductDto, 'n
   return naming === 'manual' ? { naming, name } : { naming };
 }
 
-/** A plain body rather than the model's own objects, which signal forms tags with its bookkeeping. */
-function toRegisterProductDto(model: ProductFormModel): RegisterProductDto {
+/** What a registration and a classification both send: a plain body rather than the model's own
+ * objects, which signal forms tags with its bookkeeping. */
+function toClassificationDto(model: ProductFormModel): RegisterProductDto {
   return {
     familyId: model.familyId,
     values: model.values.map(({ attributeId, valueId }) => ({ attributeId, valueId })),

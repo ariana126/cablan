@@ -32,7 +32,7 @@ export const CorrectTheCodeOfFolder = {
 };
 
 /** The open product form saved as a correction: confirmed, then the form closed. */
-const SaveTheOpenProductFormAsACorrection = (): Task =>
+export const SaveTheOpenProductFormAsACorrection = (): Task =>
   Task.where(
     '#actor saves the open product form, confirming the correction',
     Click.on(ProductsPage.submitButton()),

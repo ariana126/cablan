@@ -3,9 +3,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   linkedSignal,
+  viewChild,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
@@ -93,8 +95,24 @@ interface ProductRecipes {
               <mat-icon appIcon="duplicate" />تعریف محصول مشابه
             </button>
           }
+          @if (classifiable(); as product) {
+            <button
+              pageHeaderActions
+              matButton="outlined"
+              type="button"
+              (click)="classify(product)"
+            >
+              <mat-icon appIcon="edit" />طبقه‌بندی محصول
+            </button>
+          }
           @if (writable(); as product) {
-            <button pageHeaderActions matButton="filled" type="button" (click)="edit(product)">
+            <button
+              #editButton
+              pageHeaderActions
+              matButton="filled"
+              type="button"
+              (click)="edit(product)"
+            >
               <mat-icon appIcon="edit" />ویرایش
             </button>
           }
@@ -240,6 +258,11 @@ export class ProductProfilePage {
   protected readonly writable = computed(() =>
     canManageProducts(this.currentUser.role()) ? this.product() : undefined,
   );
+  /** The same, while it has no family: a product is given one once. */
+  protected readonly classifiable = computed(() => {
+    const product = this.writable();
+    return product?.familyId === null ? product : undefined;
+  });
   protected readonly path = computed(() =>
     folderNames(
       this.foldersResource.hasValue() ? this.foldersResource.value() : [],
@@ -252,6 +275,8 @@ export class ProductProfilePage {
   );
 
   protected readonly tab = linkedSignal({ source: this.id, computation: () => 0 });
+
+  private readonly editButton = viewChild('editButton', { read: ElementRef<HTMLElement> });
 
   /** Kept from the click: the menu item is gone by the time a dialog it opened closes. */
   protected menuTrigger: HTMLElement | undefined;
@@ -296,6 +321,14 @@ export class ProductProfilePage {
 
   protected edit(product: AppProduct): void {
     this.actions.edit(product).subscribe(() => this.reload());
+  }
+
+  protected classify(product: AppProduct): void {
+    this.actions.classify(product).subscribe(() => {
+      this.reload();
+      // Its own button goes with the star.
+      this.editButton()?.nativeElement.focus();
+    });
   }
 
   /** On to the new product's page first: the navigation moves focus, which would take it out of the

@@ -71,6 +71,8 @@ export type AppAuditAction =
   /** Temporary product registration switched on, and a product registered by it (issue #152). */
   | 'Activated'
   | 'RegisteredTemporarily'
+  /** A product without a family given one in place. */
+  | 'Classified'
   /** Finance area 1: a pro-forma voided, closed, and reopened (its approval and step back reuse
    * `Approved` and `ReturnedToPending`). */
   | 'Voided'

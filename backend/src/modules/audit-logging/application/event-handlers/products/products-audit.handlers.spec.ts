@@ -3,10 +3,12 @@ import {
   AuditRecordType,
 } from '@audit-logging/application/service/audit-log.repository';
 import { AuditLogProjector } from '@audit-logging/application/service/audit-log-projector.service';
+import { ProductClassified } from '@products/domain/events/product-classified.event';
 import { ProductDeleted } from '@products/domain/events/product-deleted.event';
 import { ProductRegistered } from '@products/domain/events/product-registered.event';
 import { ProductRenamed } from '@products/domain/events/product-renamed.event';
 
+import { ProductClassifiedAuditHandler } from './product-classified.handler';
 import { ProductDeletedAuditHandler } from './product-deleted.handler';
 import { ProductRegisteredAuditHandler } from './product-registered.handler';
 import { ProductRenamedAuditHandler } from './product-renamed.handler';
@@ -69,6 +71,41 @@ describe('products audit handlers', () => {
       'product-1',
       AuditAction.Edited,
       [{ field: 'name', previousValue: 'Widget', newValue: 'Gadget' }],
+    );
+  });
+
+  it('projects ProductClassified as a Product Classified entry with the old and new name', async () => {
+    const projector = fakeProjector();
+    const sut = new ProductClassifiedAuditHandler(
+      projector as unknown as AuditLogProjector,
+    );
+
+    await sut.handle(
+      new ProductClassified(
+        'product-1',
+        'کابل مس *',
+        'شبکه مس',
+        'TMP-254',
+        '01',
+        'TMP-254',
+        '02/03/01',
+        'folder-1',
+        'manual',
+        'automatic',
+      ),
+    );
+
+    expect(projector.project).toHaveBeenCalledWith(
+      AuditRecordType.Product,
+      'product-1',
+      AuditAction.Classified,
+      [
+        { field: 'name', previousValue: 'کابل مس *', newValue: 'شبکه مس' },
+        { field: 'code', previousValue: 'TMP-254', newValue: '01' },
+        { field: 'naming', previousValue: 'دستی', newValue: 'خودکار' },
+        { field: 'fullName', previousValue: 'کابل مس *', newValue: 'شبکه مس' },
+        { field: 'fullCode', previousValue: 'TMP-254', newValue: '02/03/01' },
+      ],
     );
   });
 

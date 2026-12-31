@@ -136,8 +136,8 @@ export function canSwitchTemporaryProducts(role: Role | null): boolean {
 
 /** Who writes products (issue #139) — the API's `@Roles()` on `/products`: Management, the
  * Factory Manager and the System Admin. It decides whether a product's page and its row offer
- * «ویرایش», «تعریف محصول مشابه» and «حذف»; they are exactly who reaches `/products` today, so a
- * read-only role that reaches it one day would only read. */
+ * «ویرایش», «تعریف محصول مشابه» and «حذف», and the page «طبقه‌بندی محصول»; they are exactly who
+ * reaches `/products` today, so a read-only role that reaches it one day would only read. */
 const PRODUCT_WRITERS: readonly Role[] = [Role.system_admin, Role.management, Role.factory_manager];
 
 /** Whether this role may edit a product or define a similar one. */

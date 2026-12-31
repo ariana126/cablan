@@ -33,6 +33,7 @@ import {
   AllowedValue,
   AllowedValueList,
   allowedValuesRequest,
+  ChosenValue,
   ensureAttribute,
   ensureValues,
   ProductFamilySummary,
@@ -111,7 +112,7 @@ type ProductTreeRequest =
 
 /** The request `prepare` builds from what the System Admin reads — the refused roles may not read
  * the ids — sent by the actor. */
-const sending = (
+export const sendingAsPrepared = (
   description: string,
   prepare: (admin: Reader) => ProductTreeRequest | Promise<ProductTreeRequest>,
 ): Interaction =>
@@ -130,39 +131,48 @@ export interface AttemptedProduct {
   name?: string;
 }
 
-/**
- * `POST products` with exactly what the step states. A value no attribute has yet («آلومینیوم») is
- * registered on its attribute first and allowed nowhere, so the refusal is about the branch.
- */
+/** Exactly the values an attempt states, in the family's tree order. A value no attribute has yet
+ * («آلومینیوم») is registered on its attribute first and allowed nowhere, so the refusal is about the
+ * branch. */
+export const theChoicesStated = async (
+  admin: Reader,
+  family: ProductFamilySummary,
+  values: Record<string, string>,
+): Promise<ChosenValue[]> => {
+  const chosen: ChosenValue[] = [];
+  for (const attribute of family.attributes) {
+    const value = values[attribute.name];
+    if (value !== undefined) {
+      const [valueId] = await ensureValues(admin, attribute.id, [value]);
+      chosen.push({
+        attributeId: attribute.id,
+        attributeName: attribute.name,
+        valueId,
+        name: value,
+        showInName: true,
+      });
+    }
+  }
+  if (chosen.length !== Object.keys(values).length) {
+    throw new Error(
+      `"${family.name}" does not have every attribute of ${Object.keys(values).join('، ')}.`,
+    );
+  }
+  return chosen;
+};
+
+/** `POST products` with exactly what the step states. */
 export const AttemptToRegisterProductInFamily = ({
   family: familyName,
   values,
   naming,
   name = '',
 }: AttemptedProduct): Interaction =>
-  sending(
+  sendingAsPrepared(
     d`#actor attempts to register a product in family "${familyName}" with ${values} (via API)`,
     async (admin) => {
       const family = await theFamilyNamed(admin, familyName);
-      const chosen = [];
-      for (const attribute of family.attributes) {
-        const value = values[attribute.name];
-        if (value !== undefined) {
-          const [valueId] = await ensureValues(admin, attribute.id, [value]);
-          chosen.push({
-            attributeId: attribute.id,
-            attributeName: attribute.name,
-            valueId,
-            name: value,
-            showInName: true,
-          });
-        }
-      }
-      if (chosen.length !== Object.keys(values).length) {
-        throw new Error(
-          `"${familyName}" does not have every attribute of ${Object.keys(values).join('، ')}.`,
-        );
-      }
+      const chosen = await theChoicesStated(admin, family, values);
       aimTheAttemptAt(
         await theDeepestFolderAlong(admin, [
           familyName,
@@ -219,7 +229,7 @@ export const AttemptToChangeTheClassification = {
   /** «… خانواده «…» را تعریف کند» — of one attribute there is, so that only the name or the role can
    * be refused. */
   defineFamily: (name: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to define product family "${name}" (via API)`,
       async (admin) =>
         PostRequest.to('product-families').with({
@@ -230,14 +240,14 @@ export const AttemptToChangeTheClassification = {
 
   /** «… ویژگی «…» را تعریف کند» */
   defineAttribute: (name: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to define product attribute "${name}" (via API)`,
       () => PostRequest.to('product-attributes').with({ name }),
     ),
 
   /** «… مقداری برای ویژگی «…» با نام «…» را تعریف کند» */
   defineValue: (attribute: string, name: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to define value "${name}" of "${attribute}" (via API)`,
       async (admin) => {
         const { id } = theNamed(
@@ -255,7 +265,7 @@ export const AttemptToChangeTheClassification = {
     attribute: string,
     branchPath: string,
   ): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to allow "${value}" in "${branchPath}" (via API)`,
       async (admin) => {
         const { family, valueIds, list } = await theListAt(
@@ -279,7 +289,7 @@ export const AttemptToChangeTheClassification = {
 
   /** «… مقدار «0.45» را از شاخه «کابل شبکه › مس» حذف کند» */
   disallowValue: (value: string, branchPath: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to remove "${value}" from "${branchPath}" (via API)`,
       async (admin) => {
         const { family, valueIds, list } = await theListAt(admin, branchPath);
@@ -295,7 +305,7 @@ export const AttemptToChangeTheClassification = {
 
   /** «… تعیین کند که مقدار «…» در نام نیاید» */
   hideFromNames: (value: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to keep "${value}" out of product names (via API)`,
       async (admin) => {
         const { family, list, allowed } = await theListAllowing(admin, value);
@@ -314,7 +324,7 @@ export const AttemptToChangeTheClassification = {
 
   /** «… نام مقدار «…» را به «…» تغییر دهد» */
   renameValue: (value: string, newName: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to rename value "${value}" to "${newName}" (via API)`,
       async (admin) => {
         const { list, allowed } = await theListAllowing(admin, value);
@@ -330,7 +340,7 @@ export const AttemptToChangeTheClassification = {
     second: string,
     familyName: string,
   ): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to swap "${first}" and "${second}" in the tree of "${familyName}" (via API)`,
       async (admin) => {
         const family = await theFamilyNamed(admin, familyName);
@@ -355,7 +365,7 @@ export const AttemptToChangeTheClassification = {
     value: string,
     onlyFor?: string[],
   ): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to add "${attribute}" to family "${familyName}" (via API)`,
       async (admin) => {
         const family = await theFamilyNamed(admin, familyName);
@@ -386,7 +396,7 @@ export const AttemptToChangeTheClassification = {
 
   /** «… ویژگی «…» را از «…» بردارد» */
   removeAttribute: (attribute: string, familyName: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to remove "${attribute}" from family "${familyName}" (via API)`,
       async (admin) => {
         const family = await theFamilyNamed(admin, familyName);
@@ -440,7 +450,7 @@ export const AttemptThroughARemovedDoor = {
     attribute: string,
     value: string,
   ): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to change "${attribute}" of product "${fullName}" to "${value}" (via API)`,
       async (admin) => {
         speakOfTheNotedProduct(fullName);
@@ -463,7 +473,7 @@ export const AttemptThroughARemovedDoor = {
 
   /** «… پوشه «…» را در پوشه «…» بسازد» */
   makeFolder: (name: string, parentPath: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to make folder "${name}" in "${parentPath}" (via API)`,
       () =>
         PostRequest.to('product-folders').with({
@@ -474,7 +484,7 @@ export const AttemptThroughARemovedDoor = {
 
   /** «… پوشه «…» را به پوشه «…» منتقل کند» */
   moveFolder: (path: string, destinationPath: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to move folder "${path}" to "${destinationPath}" (via API)`,
       () =>
         PostRequest.to(`product-folders/${theNotedFolderId(path)}/move`).with({
@@ -484,7 +494,7 @@ export const AttemptThroughARemovedDoor = {
 
   /** «… محصول «…» را به پوشه «…» منتقل کند» */
   moveProduct: (fullName: string, destinationPath: string): Interaction =>
-    sending(
+    sendingAsPrepared(
       d`#actor attempts to move product "${fullName}" to "${destinationPath}" (via API)`,
       () =>
         PatchRequest.to(`products/${theNotedProduct(fullName).id}`).with({

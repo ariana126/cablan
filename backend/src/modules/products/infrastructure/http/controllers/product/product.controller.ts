@@ -37,6 +37,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { ClassifyProductCommand } from '@products/application/commands/classify-product/classify-product.command';
 import { DeleteProductCommand } from '@products/application/commands/delete-product/delete-product.command';
 import { EditProductCommand } from '@products/application/commands/edit-product/edit-product.command';
 import { RegisterProductCommand } from '@products/application/commands/register-product/register-product.command';
@@ -51,10 +52,12 @@ import {
   ProductFamilyNotFoundSchema,
 } from '../classification.problems';
 import {
+  ProductAlreadyClassifiedSchema,
   ProductFullNameTakenSchema,
   ProductTreeCodeTakenSchema,
   ProductTreeParentFullSchema,
 } from '../product-tree.problems';
+import { ClassifyProductDto } from './dto/classify-product.dto';
 import { RegisterProductDto } from './dto/register-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { ProductSchema } from './product.schema';
@@ -199,5 +202,63 @@ export class ProductController {
   })
   async list(): Promise<ProductReadModel[]> {
     return this.queryBus.execute(new ListProductsQuery());
+  }
+
+  @Post(':id/classification')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.SystemAdmin, Role.Management, Role.FactoryManager)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Give a product without a family one, in place — it keeps its id; its folder, its code and, unless typed, its name follow from the values',
+  })
+  @ApiOkResponse({
+    description: 'Product classified successfully',
+    schema: ProductSchema,
+  })
+  @ApiBadRequestResponse({
+    schema: {
+      oneOf: [
+        ValidationErrorSchema,
+        ProductAttributeValueMissingSchema,
+        ProductAttributeValueNotAllowedSchema,
+      ],
+    },
+  })
+  @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
+  @ApiForbiddenResponse(ForbiddenResponse)
+  @ApiNotFoundResponse({
+    schema: { oneOf: [EntityNotFoundSchema, ProductFamilyNotFoundSchema] },
+  })
+  @ApiConflictResponse({
+    description:
+      'The product already has a family, another has the full name, its folder is full — or the product is in use',
+    schema: {
+      oneOf: [
+        ProductAlreadyClassifiedSchema,
+        ProductFullNameTakenSchema,
+        ProductTreeParentFullSchema,
+        RecordHasDependentsSchema,
+      ],
+    },
+  })
+  async classify(
+    @Param('id') id: string,
+    @Body() body: ClassifyProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ProductReadModel> {
+    return this.commandBus.execute(
+      new ClassifyProductCommand(
+        Identity.fromString(id),
+        Identity.fromString(body.familyId),
+        body.values,
+        body.naming,
+        body.name === undefined ? undefined : ProductName.fromString(body.name),
+        await this.applyToRelatedRecords.askedBy(
+          user,
+          body.applyToRelatedRecords,
+        ),
+      ),
+    );
   }
 }

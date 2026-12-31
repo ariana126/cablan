@@ -48,6 +48,7 @@ export class CorrectionConfirmation {
    * @param options.impact what the correction affects, as one sentence (issue #147: an MI's
    *   correction reads `GET …/dependents`). Called only once the confirmation opens, which shows it
    *   — loading, then the sentence — in place of the refusal's "where it is used".
+   * @param options.change what the correction changes, as one sentence, said before the message.
    * @throws whatever refused the edit, when no correction was offered or the corrected one failed.
    */
   async save(
@@ -57,6 +58,7 @@ export class CorrectionConfirmation {
     options: {
       readonly beforeConfirming?: () => Promise<boolean>;
       readonly impact?: () => Observable<string>;
+      readonly change?: string;
     } = {},
   ): Promise<CorrectionOutcome> {
     try {
@@ -74,12 +76,14 @@ export class CorrectionConfirmation {
       if (options.beforeConfirming && !(await options.beforeConfirming())) {
         return 'declined';
       }
+      const worded = (text: string) =>
+        options.change === undefined ? text : `${options.change} ${text}`;
       const confirmed = await firstValueFrom(
         this.dialog
           .open<CorrectionConfirmationDialog, unknown, boolean>(CorrectionConfirmationDialog, {
             data: options.impact
-              ? { message: CORRECTION_APPLIES_EVERYWHERE, impact: options.impact() }
-              : { message },
+              ? { message: worded(CORRECTION_APPLIES_EVERYWHERE), impact: options.impact() }
+              : { message: worded(message) },
             ...(returnFocusTo ? { restoreFocus: returnFocusTo } : {}),
           })
           .afterClosed(),

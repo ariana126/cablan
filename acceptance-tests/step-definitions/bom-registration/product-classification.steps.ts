@@ -35,6 +35,10 @@ import {
   whoIsLoggedIn,
 } from '../../screenplay/bom-registration/product-classification';
 import {
+  AttemptToClassifyProduct,
+  ClassifyProduct,
+} from '../../screenplay/bom-registration/classify-product';
+import {
   AddTheAttributeToTheFamily,
   ConfirmTheChange,
   DefineProductFamily,
@@ -61,6 +65,7 @@ import {
   EnsureFolderHoldsFolders,
   EnsureNoNewProductWasRegistered,
   EnsureNoPathChanged,
+  EnsureNoProductIsAtTheRootWithCode,
   EnsureNoProductHasAnMi,
   EnsureProductIsInFolder,
   EnsureTheFullNameIsUnchanged,
@@ -76,7 +81,10 @@ import {
   RegisterProduct,
   RegisterProductUnlessRegistered,
 } from '../../screenplay/bom-registration/register-product';
-import { EnsureTheNewProductFormIsStillOpen } from '../../screenplay/bom-registration/temporary-product';
+import {
+  EnsureTheNewProductFormIsStillOpen,
+  EnsureTheTemporaryProductIsAtTheRoot,
+} from '../../screenplay/bom-registration/temporary-product';
 import { EnsureProductIsRegistered } from '../../screenplay/bom-registration/record-dependencies';
 
 /**
@@ -84,11 +92,15 @@ import { EnsureProductIsRegistered } from '../../screenplay/bom-registration/rec
  * automatic names made from that (issue #149, design
  * `docs/superpowers/specs/2026-12-15-product-classification-design.md`).
  *
- * Doors: the plain-voiced `When`s drive `/product-classification` and the product form on
- * `/products`; every «تلاش …», precondition and fact goes over the API. The Background logs nobody
- * in, so whoever acts is logged in first unless a step did. Every change notes the tree and the
- * classification beforehand, which «… تغییر نکرده باشد» / «… ثبت نشده باشد» compare with. Notes are
- * forgotten in product-tree.steps.ts's `Before`.
+ * Doors: the plain-voiced `When`s drive `/product-classification`, the product form on `/products`
+ * and, for a starred product, the «طبقه‌بندی محصول» dialog on its own page; every «تلاش …»,
+ * precondition and fact goes over the API. The Background logs nobody in, so whoever acts is logged
+ * in first unless a step did.
+ *
+ * Every «تلاش …», and every plain-voiced change of a family or value there already is, notes the tree
+ * and the classification beforehand, which «… تغییر نکرده باشد» / «… ثبت نشده باشد» compare with. The
+ * plain-voiced `When`s that define a family, register a product or classify a starred one take no
+ * note, so those sentences can't follow them. Notes are forgotten in product-tree.steps.ts's `Before`.
  *
  * A step that names an attribute unquoted («با مقطع هادی "0.45"») is a regular expression: a Cucumber
  * expression has no parameter for a phrase of several words.
@@ -306,6 +318,57 @@ Then(
 
 Then('پیغام خطای خالی بودن ویژگی {string} نشان داده شود', (attribute: string) =>
   actorInTheSpotlight().attemptsTo(EnsureToldTheAttributeIsMissing(attribute)),
+);
+
+// ---------------------------------------------------------------------------------------------
+// Classifying a starred product — the dialog on its page, or the API for «تلاش …»
+
+// For a product in use, without the confirming words, it stops at the confirmation, which the next
+// step answers.
+When(
+  /^(\S+) محصول "([^"]*)" را (?:با نام دستی "([^"]*)" )?در خانواده "([^"]+)" با ((?:[^"]+"[^"]*")+) طبقه بندی می کند( و اعمال آن در اطلاعات و سوابق مرتبط را تایید می کند)?$/,
+  async (
+    actorName: string,
+    fullName: string,
+    manualName: string | undefined,
+    family: string,
+    values: string,
+    confirming: string | undefined,
+  ) => {
+    const actor = await whoIsLoggedIn(actorName);
+    const classify = confirming
+      ? ClassifyProduct.confirmingTheCorrection
+      : ClassifyProduct.using;
+    return actor.attemptsTo(
+      classify(
+        fullName,
+        { family, values: valuesIn(values) },
+        // Cucumber gives a group that took no part as null or undefined.
+        manualName ?? undefined,
+      ),
+    );
+  },
+);
+
+// Which refusal it was is its `Then`'s to say.
+When(
+  /^(\S+) تلاش می کند محصول "([^"]*)" را در خانواده "([^"]+)" با ((?:[^"]+"[^"]*")+) طبقه بندی کند$/,
+  (actorName: string, fullName: string, family: string, values: string) =>
+    attempts(
+      actorName,
+      AttemptToClassifyProduct(fullName, { family, values: valuesIn(values) }),
+      [400, 403, 409],
+    ),
+);
+
+Then('محصولی با کد {string} در ریشه درخت نباشد', (code: string) =>
+  asAnObserver(EnsureNoProductIsAtTheRootWithCode(code)),
+);
+
+Then(
+  'محصول {string} با کد {string} همچنان در ریشه درخت باشد',
+  (fullName: string, code: string) =>
+    asAnObserver(EnsureTheTemporaryProductIsAtTheRoot(fullName, code)),
 );
 
 // ---------------------------------------------------------------------------------------------

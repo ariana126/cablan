@@ -56,7 +56,8 @@ class ProductDelegate implements ModelDelegate<ProductRecord> {
   }): Promise<ProductRecord> {
     const { attributeValues, ...row } = create;
     await this.db.product.upsert({ where, create: row, update: row });
-    // A value is never changed, only added: an attribute its family takes.
+    // A value is never changed, only added: an attribute its family takes, or
+    // all of them when a product without a family is given one.
     await this.db.productAttributeValue.createMany({
       data: attributeValues.map((value) => ({ ...value, productId: row.id })),
       skipDuplicates: true,

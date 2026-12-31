@@ -139,6 +139,22 @@ describe('ProductsGateway', () => {
     expect(completed).toBe(true);
   });
 
+  it('classifies a product without a family, answering it as it became', () => {
+    let classified: unknown;
+    const classification = {
+      familyId: 'family-1',
+      values: [{ attributeId: 'a1', valueId: 'v1' }],
+      naming: 'automatic' as const,
+    };
+    gateway.classify('1', classification).subscribe((value) => (classified = value));
+
+    const request = httpMock.expectOne({ method: 'POST', url: '/api/products/1/classification' });
+    expect(request.request.body).toEqual(classification);
+    request.flush({ id: '1', familyId: 'family-1', fullName: 'شبکه مس', fullCode: '01/01/01' });
+
+    expect(classified).toMatchObject({ id: '1', familyId: 'family-1', fullName: 'شبکه مس' });
+  });
+
   it('deletes a product', () => {
     let completed = false;
     gateway.delete('1').subscribe(() => (completed = true));

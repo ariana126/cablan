@@ -137,6 +137,8 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
   // A setting switched on changes its state; its product is a new record.
   Activated: 'update',
   RegisteredTemporarily: 'create',
+  // A product given its family: the record was there already.
+  Classified: 'update',
   // A pro-forma voided reads like a deletion, though it stays listed and can be reopened; closing
   // and reopening change its state, like a review.
   Voided: 'delete',

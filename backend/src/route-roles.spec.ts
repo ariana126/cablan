@@ -238,6 +238,7 @@ describe('route roles', () => {
       [`${ProductFolderController.name}.update`]: [Role.SystemAdmin],
       [`${ProductController.name}.register`]: productWriters,
       [`${ProductController.name}.update`]: productWriters,
+      [`${ProductController.name}.classify`]: productWriters,
       [`${ProductController.name}.delete`]: productWriters,
       [`${ProductController.name}.list`]: [...PRODUCTION_ROLES],
     });

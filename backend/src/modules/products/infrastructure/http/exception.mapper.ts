@@ -9,6 +9,7 @@ import {
   MaterialImportHasInvalidRows,
   MaterialImportNotFound,
   MaterialNameAlreadyExists,
+  ProductAlreadyClassified,
   ProductAttributeNameTaken,
   ProductAttributeNotFound,
   ProductClassificationChangeUnconfirmed,
@@ -267,6 +268,14 @@ export class ProductsExceptionMapper implements ExceptionMapper {
           exception.message,
           undefined,
           { familyId: exception.familyId },
+        );
+      }
+      case exception instanceof ProductAlreadyClassified: {
+        return conflict(
+          'product-already-classified',
+          'Product Already Classified',
+          exception,
+          { productId: exception.productId },
         );
       }
       case exception instanceof ProductAttributeNotFound: {

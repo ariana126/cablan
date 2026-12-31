@@ -540,6 +540,23 @@ export const EnsureProductIsAtTheRootWithCodeLike = (
     },
   );
 
+/** «محصولی با کد «TMP-254» در ریشه درخت نباشد» */
+export const EnsureNoProductIsAtTheRootWithCode = (code: string): Interaction =>
+  Interaction.where(
+    d`#actor ensures no product with code "${code}" is at the root`,
+    async (actor) =>
+      ensuring(
+        actor,
+        d`the products at the root with code "${code}"`,
+        (await readProducts(actor))
+          .filter(
+            (product) => product.folderId === null && product.code === code,
+          )
+          .map(({ fullName }) => fullName),
+        [],
+      ),
+  );
+
 /** «محصول «…» تغییر نکرده باشد» — under its id, exactly as noted before the action. */
 export const EnsureTreeProductIsUnchangedSinceNoted = (
   fullName: string,

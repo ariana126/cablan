@@ -57,6 +57,8 @@ export type AuditAction =
   | 'Activated'
   | 'Deactivated'
   | 'RegisteredTemporarily'
+  /** A product without a family given one. */
+  | 'Classified'
   /** Finance area 1: a pro-forma voided, closed, reopened (approve and step back reuse `Approved`
    * and `ReturnedToPending`). */
   | 'Voided'

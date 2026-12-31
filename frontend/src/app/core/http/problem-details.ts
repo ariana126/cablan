@@ -204,6 +204,8 @@ export const PROBLEM = {
   productTreeParentFull: 'https://my-api-doc.dev/problems/product-tree-parent-full',
   /** Product tree: another product anywhere in the tree already has this full name (`fullName`). */
   productFullNameTaken: 'https://my-api-doc.dev/problems/product-full-name-taken',
+  /** `POST /api/products/{id}/classification` — the product has a family already (`productId`). */
+  productAlreadyClassified: 'https://my-api-doc.dev/problems/product-already-classified',
   /** `POST /api/temporary-products` (issue #152) — the System Admin has temporary product
    * registration switched off. */
   temporaryProductRegistrationDisabled:
@@ -443,6 +445,8 @@ export interface ProblemDetails {
   readonly folderId?: string | null;
   /** `product-full-name-taken` — the colliding full name. */
   readonly fullName?: string;
+  /** `entity-not-found` — the id that names nothing. */
+  readonly entityId?: string;
   /** The product classification's refusals naming an attribute, and a value of it. */
   readonly attributeName?: string;
   readonly valueName?: string;
