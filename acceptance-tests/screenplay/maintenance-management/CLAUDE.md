@@ -53,8 +53,8 @@ For the features in `specs/maintenance-management/`, their steps, this folder, a
 - **«حذف» from a plan means deactivation** in the older features. Only the System Admin's «حذف ردیف» deletes.
 - **Six flags in `common/` decide what a shared sentence means**: `pm-plan-statement-context` (a plan row stated or
   checked), `pm-plan-folder-context` and `pm-schedule-view-context` (page or API), `maintenance-history-view-context`
-  (the range), `last-submission` (a QC or a PM resend), `refusal-door-context` (below). A new step that opens one of
-  those pages or sends one of those requests sets its flag.
+  (the range or the shifts), `last-submission` (a QC or a PM resend), `refusal-door-context` (below). A new step that
+  opens one of those pages or sends one of those requests sets its flag.
 - **A «تلاش …» that «به او گفته شود که … استفاده شده است» may follow calls `triedThrough('api')`.** That sentence reads the
   409 or the open dialog by this flag, and no hook resets it: without the call, a browser attempt in an earlier scenario
   decides, and the step fails depending on the order of the scenarios.

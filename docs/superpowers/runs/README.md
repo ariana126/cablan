@@ -6,6 +6,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-31 | [shift-time-filter-pm-history](2026-12-31-shift-time-filter-pm-history.md) | [spec](../specs/2026-12-31-shift-time-filter-pm-history-design.md) | landed | 1h 42m | 2h 36m | 162k | 31.6M | 2 | 0 | 2 |
 | 2026-12-31 | [shift-time-filter-qc](2026-12-31-shift-time-filter-qc.md) | [spec](../specs/2026-12-31-shift-time-filter-qc-design.md) | landed | 3h 25m | 4h 48m | 282k | 44.7M | 2 | 0 | 2 |
 | 2026-12-31 | [shift-presets-day-week-month](2026-12-31-shift-presets-day-week-month.md) | [spec](../specs/2026-12-31-shift-presets-day-week-month-design.md) | landed | 1h 10m | 1h 18m | 76k | 13.0M | 1 | 0 | 0 |
 | 2026-12-31 | [shift-time-filter-boms](2026-12-31-shift-time-filter-boms.md) | [spec](../specs/2026-12-31-shift-time-filter-boms-design.md) | landed | 2h 38m | 2h 48m | 229k | 37.5M | 2 | 0 | 0 |

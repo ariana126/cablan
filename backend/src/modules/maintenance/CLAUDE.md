@@ -37,6 +37,9 @@ the PM rule refuses its roles.
 
 - **"Today" and "the day it was done" are Tehran dates**, only through `CalendarDate.inTehranOf`. A comparison in UTC
   puts late-evening work on the wrong day.
+- **An equipment's PM history takes shifts through framework's `ShiftCalendarReader`**; it is a POST only because a
+  month of shifts doesn't fit a URL.
+  A due date has no time, so a missed occurrence matches by a chosen shift's date, not by its window.
 - **Nothing missed is ever stored.** `PmOccurrences` works out every status from the schedule, the executions and
   today, and every read and the recording rule go through it.
 - **Recording is always "done, now, by the signed-in user"**, for the next due date without an execution. So a missed

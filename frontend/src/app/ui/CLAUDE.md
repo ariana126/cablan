@@ -74,6 +74,8 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
   role may read that. The audit log and the two BOM pages still open the dialog themselves; don't copy them.
 - **A selection outlives the 31 days shown.** Only a shift that a _shown_ day no longer has is dropped; those of other
   days are kept, listed and sent. So count and send `selected()`, never what the rows hold.
+- **A picked time is a minute's start.** A read whose `to` is inclusive takes `inclusiveTimeCriteria`, or what happened
+  in the last minute drops out.
 - **A preset is resolved by the server, never here**: its clock and calendar say what «روز قبلی» is.
 - **Bind a `mat-chip-listbox`'s `[value]`, never `[selected]` on its chips.** It keeps what was last tapped, and selects
   that again when its chips change.
