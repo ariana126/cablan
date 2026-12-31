@@ -20,7 +20,7 @@ const historyTable = () =>
   ).describedAs('receipt history table');
 
 /**
- * Lean Page Object for `/finance/receipt-triage`, «دریافت پرداخت» under «مالی», and its dialogs.
+ * Lean Page Object for `/finance/receipt-triage`, «دریافت پرداخت» under «خزانه», and its dialogs.
  * Locates elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/finance/receipt-triage.ts`.
  */

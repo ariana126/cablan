@@ -112,7 +112,7 @@ const tilesOf = ({ summary }: AppQcDashboard): readonly SummaryTile[] => [
 ];
 
 /**
- * `/qc-executions` — «پایش بازرسی حین تولید» under «کنترل کیفیت › گزارشات» (issue #145, which
+ * `/qc-executions` — «پایش بازرسی حین تولید» under «کنترل کیفیت حین تولید» (issue #145, which
  * replaced issue #119's «سوابق فعالیت‌های QC»): for the QC managers, how often each equipment was
  * inspected, by whom and with what, over any range — without reading the records one by one.
  *

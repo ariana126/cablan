@@ -7,12 +7,13 @@ import { Icon, IconName } from '../icon/icon';
 /** Categories by `id`. A new category in `navigation.ts` needs a line here. */
 const CATEGORY_ICONS: Readonly<Record<string, IconName>> = {
   planning: 'clipboard',
-  'quality-control': 'quality-control',
-  reports: 'bar-chart',
-  technical: 'wrench',
-  // «فنی»'s «گزارشات» (issue #108): the same folder as quality control's, so the same glyph.
-  'technical-reports': 'bar-chart',
-  finance: 'wallet',
+  'product-engineering': 'ruler-square',
+  'material-consumption': 'gauge',
+  'in-process-quality-control': 'quality-control',
+  'preventive-maintenance': 'wrench',
+  sales: 'price-tag',
+  treasury: 'wallet',
+  finance: 'calculator',
   'master-data': 'database',
   'system-administration': 'shield',
 };
@@ -80,7 +81,8 @@ export function categoryIconFor(id: string): IconName {
 }
 
 /**
- * A navigation entry's line icon, for the drawer (as a list item's `matListItemIcon`). Decoration: the label beside it carries the meaning.
+ * A navigation entry's line icon, for the drawer (as a list item's `matListItemIcon`). Decoration:
+ * the label beside it carries the meaning.
  */
 @Component({
   selector: 'app-navigation-icon',

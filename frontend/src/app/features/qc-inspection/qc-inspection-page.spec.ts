@@ -245,6 +245,9 @@ describe('QcInspectionPage', () => {
     const { root } = await loaded([]);
 
     expect(root.textContent).toContain('هیچ تجهیز فعالی فعالیت QC تخصیص‌یافته ندارد.');
+    expect(root.textContent).toContain(
+      'فعالیت‌های QC در «کنترل کیفیت حین تولید › پرونده QC تجهیزات» به تجهیزات تخصیص داده می‌شوند.',
+    );
   });
 
   it('only shows each equipment’s activities: no choices, no notes, no «ثبت انجام» without a scan', async () => {

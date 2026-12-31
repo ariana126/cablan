@@ -1,7 +1,7 @@
 import { By, PageElement, PageElements } from '@serenity-js/web';
 
 /**
- * Lean Page Object for `/pm-dashboard` — «داشبورد مدیریتی فنی», first page under «فنی» (issue
+ * Lean Page Object for `/pm-dashboard` — «داشبورد مدیریتی فنی», under «نگهداری پیشگیرانه (PM)» (issue
  * #89): today's PM state, the chosen period's missed occurrences and performance, plan coverage,
  * the most overdue equipment and the next seven days, for one equipment or all. Locates elements
  * and reports what they say — nothing else; the behaviour lives in

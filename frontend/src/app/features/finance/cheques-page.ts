@@ -65,7 +65,7 @@ const sameFilter = (one: ChequeFilter, other: ChequeFilter): boolean =>
   one.range.to?.getTime() === other.range.to?.getTime();
 
 /**
- * `/finance/cheques` — «مالی › چک‌های دریافتی» (finance area 8, design
+ * `/finance/cheques` — «فروش › چک‌های دریافتی» (finance area 8, design
  * `2026-12-22-finance-follow-up-design.md`): the cheques received since the finance start date, by due
  * date, whoever they came from. Read-only: a cheque is acted on in its customer's account.
  *

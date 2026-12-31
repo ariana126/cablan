@@ -5,7 +5,7 @@ import { JalaliDateTimeField } from './jalali-datetime-field';
 const OVERFLOW_TEXT = 'مورد دیگر';
 
 /**
- * Lean Page Object for `/pm-schedule/overview` — «برنامه PM» under «فنی» (issue #90; «گزارش PM»
+ * Lean Page Object for `/pm-schedule/overview` — «برنامه PM» under «نگهداری پیشگیرانه (PM)» (issue #90; «گزارش PM»
  * before it): every PM occurrence in a date range, past or future, as a Jalali month **calendar**
  * (the default view) or a **table** with a due-date range, under four shared filters. Locates
  * elements and reports what they say — nothing else; the behaviour lives in

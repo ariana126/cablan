@@ -36,11 +36,11 @@ import { PmPlanImportDialog } from './pm-plan-import-dialog';
 import { mapPmPlanImportPreviewError } from './pm-plan-import-errors';
 
 /**
- * `/pm-plans` — «پرونده فنی تجهیزات» under «فنی»: the shelf of equipment folders (issue #92), the
- * digital form of the technical unit's per-machine binders. The region «تجهیزات فعال» holds one
- * folder per piece of equipment in service — with a PM plan or without — in the API's order, drawn
- * from `GET /api/equipment` alone (no request per folder). Each folder is a link to the equipment's
- * own page, `/pm-plans/:equipmentId`, where its plan and history live.
+ * `/pm-plans` — «پرونده فنی تجهیزات» under «نگهداری پیشگیرانه (PM)»: the shelf of equipment folders
+ * (issue #92), the digital form of the technical unit's per-machine binders. The region «تجهیزات
+ * فعال» holds one folder per piece of equipment in service — with a PM plan or without — in the
+ * API's order, drawn from `GET /api/equipment` alone (no request per folder). Each folder is a link
+ * to the equipment's own page, `/pm-plans/:equipmentId`, where its plan and history live.
  *
  * Retired equipment is never on the board: its folders sit in the «تجهیزات کنار گذاشته شده» panel,
  * collapsed and always there, because a retired machine's history stays worth reading.

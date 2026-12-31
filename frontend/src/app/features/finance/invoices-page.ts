@@ -46,7 +46,7 @@ import {
 const DISPLAYED_COLUMNS = ['number', 'date', 'customer', 'amount', 'stillOwed', 'status', 'flags'];
 
 /**
- * `/finance/invoices` — «مالی › فاکتورهای بدون پیش‌فاکتور» (finance area 3b): the sales invoices no
+ * `/finance/invoices` — «فروش › فاکتورهای بدون پیش‌فاکتور» (finance area 3b): the sales invoices no
  * pro-forma stands behind, wholly or in part, newest first as the API orders them, read live. It
  * opens on those whose settlement terms nobody has entered yet; the summary counts and sums exactly
  * those, whatever is chosen or searched.

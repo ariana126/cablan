@@ -115,14 +115,14 @@ describe('HomePage', () => {
 
   // Issue #130: the standards are gone from the QC Inspector's work; the inspection and its scan came.
   // Issue #131: the scan follows the registration, the two operational actions leading.
-  it('offers a QC Inspector registration, the scan, the daily list and the inspection, under quality control', async () => {
+  it('offers a QC Inspector registration, the scan, the daily list and the inspection, under their two folders', async () => {
     const { page } = await openHomeAs(Role.qc_inspector);
 
     expect(shortcutLines(page)).toEqual([
-      'کنترل کیفیت: ثبت آنالیز روزانه جدید',
-      'کنترل کیفیت: اسکن QR تجهیز',
-      'کنترل کیفیت: آنالیز های روزانه',
-      'کنترل کیفیت: بازرسی حین تولید',
+      'کنترل مصرف مواد: ثبت آنالیز روزانه جدید',
+      'کنترل مصرف مواد: آنالیز های روزانه',
+      'کنترل کیفیت حین تولید: اسکن QR تجهیز',
+      'کنترل کیفیت حین تولید: بازرسی حین تولید',
     ]);
   });
 
@@ -138,22 +138,24 @@ describe('HomePage', () => {
     expect(primary('بازرسی حین تولید')).toBe(false);
   });
 
-  it('offers a Factory Manager its shortcuts across four groups, planning first', async () => {
+  it('offers a Factory Manager its shortcuts across six groups, planning first', async () => {
     const { page } = await openHomeAs(Role.factory_manager);
 
     expect(groups(page).map((section) => groupName(page, section))).toEqual([
       'برنامه ریزی',
-      'کنترل کیفیت',
-      'فنی',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
+      'کنترل کیفیت حین تولید',
+      'نگهداری پیشگیرانه (PM)',
       'مدیریت سیستم',
     ]);
     expect(shortcutLines(page)).toEqual([
       'برنامه ریزی: سفارشات',
-      'کنترل کیفیت: داشبورد روزانه',
-      'کنترل کیفیت: آنالیز های استاندارد',
-      'کنترل کیفیت: بازرسی حین تولید',
-      'فنی: وضعیت تعمیرات و نگهداری',
-      'فنی: داشبورد مدیریتی فنی',
+      'مهندسی محصول: آنالیز های استاندارد',
+      'کنترل مصرف مواد: داشبورد روزانه',
+      'کنترل کیفیت حین تولید: بازرسی حین تولید',
+      'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
+      'نگهداری پیشگیرانه (PM): داشبورد مدیریتی فنی',
       'مدیریت سیستم: رویداد های سیستم',
     ]);
   });
@@ -169,45 +171,46 @@ describe('HomePage', () => {
     const { page } = await openHomeAs(Role.system_admin);
 
     expect(groups(page).map((section) => groupName(page, section))).toEqual([
-      'کنترل کیفیت',
-      'فنی',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
+      'نگهداری پیشگیرانه (PM)',
       'مدیریت سیستم',
     ]);
     expect(shortcutLines(page)).toEqual([
-      'کنترل کیفیت: داشبورد روزانه',
-      'کنترل کیفیت: آنالیز های استاندارد',
-      'فنی: وضعیت تعمیرات و نگهداری',
+      'مهندسی محصول: آنالیز های استاندارد',
+      'کنترل مصرف مواد: داشبورد روزانه',
+      'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
       'مدیریت سیستم: رویداد های سیستم',
     ]);
   });
 
-  // Finance area 0 (ADR 0012): «مالی» after the System Admin's work areas, before system administration.
-  it('adds «مالی › پیش‌فاکتورها» to a System Admin’s shortcuts while finance is on', async () => {
+  // Finance area 0 (ADR 0012): «فروش» after the System Admin's work areas, before system administration.
+  it('adds «فروش › پیش‌فاکتورها» to a System Admin’s shortcuts while finance is on', async () => {
     const { page } = await openHomeAs(Role.system_admin, { finance: true });
 
     expect(shortcutLines(page)).toEqual([
-      'کنترل کیفیت: داشبورد روزانه',
-      'کنترل کیفیت: آنالیز های استاندارد',
-      'فنی: وضعیت تعمیرات و نگهداری',
-      'مالی: پیش‌فاکتورها',
+      'مهندسی محصول: آنالیز های استاندارد',
+      'کنترل مصرف مواد: داشبورد روزانه',
+      'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
+      'فروش: پیش‌فاکتورها',
       'مدیریت سیستم: رویداد های سیستم',
     ]);
     expect(shortcut(page, 'پیش‌فاکتورها').getAttribute('href')).toBe('/finance/proformas');
   });
 
   it.each([Role.sales_accountant, Role.sales_manager])(
-    'offers a %s exactly «مالی › پیش‌فاکتورها» while finance is on',
+    'offers a %s exactly «فروش › پیش‌فاکتورها» while finance is on',
     async (role) => {
       const { page } = await openHomeAs(role, { finance: true });
 
-      expect(shortcutLines(page)).toEqual(['مالی: پیش‌فاکتورها']);
+      expect(shortcutLines(page)).toEqual(['فروش: پیش‌فاکتورها']);
     },
   );
 
-  it('offers a treasurer exactly «مالی › دریافت پرداخت» while finance is on', async () => {
+  it('offers a treasurer exactly «خزانه › دریافت پرداخت» while finance is on', async () => {
     const { page } = await openHomeAs(Role.treasurer, { finance: true });
 
-    expect(shortcutLines(page)).toEqual(['مالی: دریافت پرداخت']);
+    expect(shortcutLines(page)).toEqual(['خزانه: دریافت پرداخت']);
     expect(shortcut(page, 'دریافت پرداخت').getAttribute('href')).toBe('/finance/receipt-triage');
   });
 
@@ -216,7 +219,7 @@ describe('HomePage', () => {
     async (role) => {
       const { page } = await openHomeAs(role, { finance: false });
 
-      expect(shortcutLines(page).some((line) => line.startsWith('مالی:'))).toBe(false);
+      expect(shortcutLines(page).filter((line) => /^(فروش|خزانه|مالی):/.test(line))).toEqual([]);
     },
   );
 
@@ -227,9 +230,10 @@ describe('HomePage', () => {
       const id = section.getAttribute('aria-labelledby') ?? '';
       return page.querySelector(`[id="${id}"]`);
     });
-    expect(headings.map((heading) => heading?.tagName)).toEqual(['H2', 'H2']);
+    expect(headings.map((heading) => heading?.tagName)).toEqual(['H2', 'H2', 'H2']);
     expect(headings.map((heading) => heading?.textContent?.trim())).toEqual([
-      'کنترل کیفیت',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
       'اطلاعات پایه',
     ]);
   });
@@ -238,7 +242,10 @@ describe('HomePage', () => {
   it('offers a PM Inspector the equipment scan, then the daily PM list', async () => {
     const { page } = await openHomeAs(Role.pm_inspector);
 
-    expect(shortcutLines(page)).toEqual(['فنی: اسکن QR تجهیز', 'فنی: برنامه روزانه PM']);
+    expect(shortcutLines(page)).toEqual([
+      'نگهداری پیشگیرانه (PM): اسکن QR تجهیز',
+      'نگهداری پیشگیرانه (PM): برنامه روزانه PM',
+    ]);
   });
 
   it('draws a PM Inspector’s scan as the primary action, apart from the daily list', async () => {

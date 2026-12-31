@@ -25,7 +25,7 @@ const activitiesTableOf = (equipmentName: string) =>
     .describedAs(`QC activities table of "${equipmentName}"`);
 
 /**
- * Lean Page Object for `/qc-inspection` («بازرسی حین تولید» under «کنترل کیفیت» — issue #119): the
+ * Lean Page Object for `/qc-inspection` («بازرسی حین تولید» under «کنترل کیفیت حین تولید» — issue #119): the
  * «اسکن QR تجهیز» button, and below it every in-service equipment with QC activities, which the
  * inspector schedules their next inspections from. **The list is view only** (the scan-only rule,
  * `docs/superpowers/specs/2026-11-24-qc-scan-only-recording-design.md`): nothing on it records —

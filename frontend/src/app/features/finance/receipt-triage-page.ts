@@ -67,7 +67,7 @@ const sameFilter = (one: TriageFilter, other: TriageFilter): boolean =>
   one.state === other.state && one.date?.getTime() === other.date?.getTime();
 
 /**
- * `/finance/receipt-triage` — «مالی › دریافت پرداخت» (design
+ * `/finance/receipt-triage` — «خزانه › دریافت پرداخت» (design
  * `2026-12-28-finance-receipt-triage-design.md`): where the treasurer allocates each receipt of a
  * customer to sales or sets it aside. Sales sees only what was allocated to it here.
  *

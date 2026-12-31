@@ -94,7 +94,19 @@ const ICONS = {
     'M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6',
   ],
   shield: ['M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6z', 'M9 12l2 2 4-4'],
-  'bar-chart': ['M4 20V10M10 20V4M16 20v-8M22 20H2'],
+  // The module folders' own: product engineering a ruler and a set square, material consumption a
+  // meter's needle, sales a price tag (its hole at the start edge, RTL) and finance a calculator.
+  'ruler-square': ['M15 3h6v18h-6z', 'M21 7.5h-3M21 12h-3M21 16.5h-3', 'M12 21V7L3 21z'],
+  gauge: ['M4.2 17.5a9 9 0 1 1 15.6 0', circle(12, 13, 1.5), 'M13.1 11.9L16.5 8.5'],
+  'price-tag': [
+    'M11.4 2.6a2 2 0 0 1 1.4-.6H20a2 2 0 0 1 2 2v7.2a2 2 0 0 1-.6 1.4l-8.7 8.7a2.4 2.4 0 0 1-3.4 0l-6.6-6.6a2.4 2.4 0 0 1 0-3.4z',
+    circle(16.5, 7.5, 1),
+  ],
+  calculator: [
+    'M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z',
+    'M8 7h8v3H8z',
+    'M8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01',
+  ],
   'pie-chart': ['M21 12a9 9 0 1 1-9-9v9z', 'M15 3.5a9 9 0 0 1 5.5 5.5H15z'],
   scale: [
     'M12 3v18',
@@ -171,7 +183,7 @@ const ICONS = {
     'M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2h-2z',
   ],
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M4 20h16'],
-  // Finance (ADR 0012): the category a wallet, a pro-forma a priced sheet — its lines on the right
+  // Finance (ADR 0012): the treasury a wallet, a pro-forma a priced sheet — its lines on the right
   // (RTL) and its total underlined at the foot.
   wallet: [
     'M4 7a2 2 0 0 1 2-2h12v4',

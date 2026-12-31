@@ -122,9 +122,9 @@ const cardsOf = (dashboard: AppPmDashboard): readonly PmDashboardCard[] => [
 ];
 
 /**
- * `/pm-dashboard` — «داشبورد مدیریتی فنی», first under «فنی» (issue #89), for the System Admin and
- * the Technical Manager. One request (`GET /pm-dashboard`) per choice of «بازه زمانی» and «تجهیز»
- * answers every panel, so all of them stand on the API's one "today":
+ * `/pm-dashboard` — «داشبورد مدیریتی فنی», under «نگهداری پیشگیرانه (PM)» (issue #89), for the
+ * System Admin and the Technical Manager. One request (`GET /pm-dashboard`) per choice of «بازه
+ * زمانی» and «تجهیز» answers every panel, so all of them stand on the API's one "today":
  *
  * - **Today's four cards** — due today, overdue, done today, and the period's missed occurrences —
  *   each a toggle button that narrows the follow-up table to what it counts.

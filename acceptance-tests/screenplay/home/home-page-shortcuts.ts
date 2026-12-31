@@ -48,7 +48,7 @@ export const ViewHomePage = (): Task =>
 /**
  * Every (group, shortcut) pair the home page shows, read as the visitor reads it — each group's
  * `h2`, and the text of each link inside it — sorted, since the Gherkin compares a set: the order
- * on screen is the menu's, which the scenarios do not state.
+ * within a group is one the scenarios do not state. The groups' own order is checked apart.
  */
 const TheHomePageShortcuts = (): QuestionAdapter<string[]> =>
   Question.about('the shortcuts on the home page', async (actor) => {
@@ -71,11 +71,27 @@ const TheHomePageShortcuts = (): QuestionAdapter<string[]> =>
     return pairs.sort();
   });
 
+/** The groups' headings, in the order the page shows them. */
+const TheHomePageGroups = (): QuestionAdapter<string[]> =>
+  Question.about('the shortcut groups on the home page', async (actor) => {
+    const groups = await actor.answer(HomePage.shortcutGroups());
+    const names: string[] = [];
+    for (const group of groups) {
+      names.push(
+        (
+          await actor.answer(Text.of(HomePage.shortcutGroupHeading(group)))
+        ).trim(),
+      );
+    }
+    return names;
+  });
+
 /**
  * «میانبرهای صفحه اصلی او دقیقاً به صورت زیر باشد» — exactly these pairs: no shortcut missing, none
- * extra, no group left empty. Compared on what the page shows; then each expected shortcut is also
- * found by its accessible name inside the region its group names, which is the markup contract a
- * screen-reader user (and this suite's other steps) relies on.
+ * extra, no group left empty, and the groups in the table's order, which is the menu's. Compared
+ * on what the page shows; then each expected shortcut is also found by its accessible name inside
+ * the region its group names, which is the markup contract a screen-reader user (and this suite's
+ * other steps) relies on.
  */
 export const EnsureHomePageShortcutsAre = (
   expected: HomePageShortcut[],
@@ -83,6 +99,10 @@ export const EnsureHomePageShortcutsAre = (
   Task.where(
     d`#actor ensures the home page's shortcuts are exactly ${expected.map(asPair).join('، ')}`,
     Ensure.that(TheHomePageShortcuts(), equals(expected.map(asPair).sort())),
+    Ensure.that(
+      TheHomePageGroups(),
+      equals([...new Set(expected.map(({ group }) => group))]),
+    ),
     ...expected.map(({ group, shortcut }) =>
       Ensure.that(HomePage.shortcutNamed(group, shortcut), isPresent()),
     ),

@@ -88,9 +88,9 @@ const byEquipment = (tasks: readonly AppDailyPmTask[]): EquipmentTasks[] => {
 };
 
 /**
- * `/pm-schedule/daily` — «برنامه روزانه PM» under «فنی». Today's work: everything due today
- * (سررسیده) or past its due date and not yet done (عقب افتاده). "Today" is the API's — the Tehran
- * date of its clock — so the list is never filtered here.
+ * `/pm-schedule/daily` — «برنامه روزانه PM» under «نگهداری پیشگیرانه (PM)». Today's work:
+ * everything due today (سررسیده) or past its due date and not yet done (عقب افتاده). "Today" is the
+ * API's — the Tehran date of its clock — so the list is never filtered here.
  *
  * **The list is view-only** (issue #161): PM work is recorded only after scanning the equipment's QR
  * sticker, the proof the person stood at the machine. «اسکن QR تجهیز» opens the camera

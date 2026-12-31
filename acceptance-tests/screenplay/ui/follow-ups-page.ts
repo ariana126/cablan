@@ -23,7 +23,7 @@ const groupTable = (label: string) =>
     .describedAs(`«${label}» table`);
 
 /**
- * Lean Page Object for `/finance/follow-ups`, «پیگیری‌ها» under «مالی» (finance area 8). Locates
+ * Lean Page Object for `/finance/follow-ups`, «پیگیری‌ها» under «فروش» (finance area 8). Locates
  * elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/finance/follow-up.ts`.
  *

@@ -35,37 +35,32 @@ describe('navigationIconFor', () => {
     },
   );
 
-  /** Every «گزارشات» folder — one per area — is the same kind of place, so it looks the same. */
-  const reportFolders = (entries: readonly NavigationEntry[]) =>
-    entries.filter((entry) => entry.kind === 'category' && entry.label === 'گزارشات');
-
-  it('never gives two entries the same icon, so the drawer and home tell them apart', () => {
+  // A folder that looked like a page — the daily BOMs' scale, say — would read as that page.
+  it('gives every navigation entry its own icon', () => {
     const entries = everyEntry(NAVIGATION);
-    const distinct = entries.filter((entry) => !reportFolders(entries).slice(1).includes(entry));
 
-    expect(new Set(distinct.map(navigationIconFor)).size).toBe(distinct.length);
+    expect(new Set(entries.map(navigationIconFor)).size).toBe(entries.length);
   });
 
-  // Issue #108: «فنی» has a «گزارشات» folder of its own, drawn like quality control's.
-  it('draws every «گزارشات» folder alike — quality control’s and the technical area’s', () => {
-    const folders = reportFolders(everyEntry(NAVIGATION));
-
-    expect(folders).toHaveLength(2);
-    expect(new Set(folders.map(navigationIconFor))).toEqual(new Set(['bar-chart']));
-  });
-
-  it('draws the technical area as a wrench', () => {
-    const technical = NAVIGATION.find(
-      (entry) => entry.kind === 'category' && entry.id === 'technical',
-    );
-
-    expect(technical && navigationIconFor(technical)).toBe('wrench');
+  it.each([
+    ['planning', 'clipboard'],
+    ['product-engineering', 'ruler-square'],
+    ['material-consumption', 'gauge'],
+    ['in-process-quality-control', 'quality-control'],
+    ['preventive-maintenance', 'wrench'],
+    ['sales', 'price-tag'],
+    ['treasury', 'wallet'],
+    ['finance', 'calculator'],
+    ['master-data', 'database'],
+    ['system-administration', 'shield'],
+  ])('draws the %s folder as %s', (id, icon) => {
+    expect(categoryIconFor(id)).toBe(icon);
   });
 
   // Home's shortcuts and group headings know a page by path and a category by id, nothing more.
   it('looks a page up by path and a category by id, as the drawer does', () => {
     expect(pageIconFor('boms/dashboard')).toBe('dashboard');
-    expect(categoryIconFor('technical')).toBe('wrench');
+    expect(categoryIconFor('preventive-maintenance')).toBe('wrench');
     expect(pageIconFor('not-in-the-tree')).toBe('document');
   });
 

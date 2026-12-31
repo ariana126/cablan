@@ -46,7 +46,7 @@ const DISPLAYED_COLUMNS = [
 ];
 
 /**
- * `/finance/proformas` — «مالی › پیش‌فاکتورها» (finance area 0, ADR 0012): Nosa's series-20
+ * `/finance/proformas` — «فروش › پیش‌فاکتورها» (finance area 0, ADR 0012): Nosa's series-20
  * pro-formas from the finance start date on, newest first, read live. The API does the choosing
  * and the ordering, and answers every status; since area 1 (pro-forma status) the page filters by
  * status itself — «باز» (awaiting and approved) by default — and counts and pages what is left.

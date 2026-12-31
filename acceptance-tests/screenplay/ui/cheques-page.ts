@@ -25,7 +25,7 @@ const dateField = (label: string): JalaliDateTimeFieldElements =>
   });
 
 /**
- * Lean Page Object for `/finance/cheques`, «چک‌های دریافتی» under «مالی» (finance area 8). Locates
+ * Lean Page Object for `/finance/cheques`, «چک‌های دریافتی» under «فروش» (finance area 8). Locates
  * elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/finance/cheque-list.ts`.
  *

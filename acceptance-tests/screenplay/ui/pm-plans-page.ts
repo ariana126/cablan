@@ -89,7 +89,7 @@ const equipmentBoard = () =>
   ).describedAs('board of active equipment');
 
 /**
- * Lean Page Object for `/pm-plans` («پرونده فنی تجهیزات» under «فنی» — issues #69, #82, #81, #92)
+ * Lean Page Object for `/pm-plans` («پرونده فنی تجهیزات» under «نگهداری پیشگیرانه (PM)» — issues #69, #82, #81, #92)
  * and the equipment folder it opens, `/pm-plans/:equipmentId`. The board shows a folder card for
  * every active equipment; clicking one opens that equipment's folder — its name as the `<h1>`, its
  * status («فعال» / «کنار گذاشته شده»), a «بازگشت به پرونده‌ها» link and the summary, then (issue

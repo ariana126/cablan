@@ -77,9 +77,9 @@ const PM_STAFF = [...TECHNICAL_MANAGERS, Role.pm_inspector] as const;
  * the assignments and reading the records is `MANAGERS`' (the API's `QC_MANAGER_ROLES`). */
 const QC_RECORDERS = [...MANAGERS, Role.qc_inspector] as const;
 /**
- * Who reaches sales' finance pages (ADR 0012) — the API's finance roles: the two sales roles, who reach
- * nothing outside them (like the maintenance roles outside maintenance), and the System Admin. No other
- * role, the Factory Manager and the treasurer included.
+ * Who reaches sales' finance pages (ADR 0012) — the API's finance roles: the two sales roles, who
+ * reach nothing outside them (like the maintenance roles outside maintenance), and the System
+ * Admin. No other role, the Factory Manager and the treasurer included.
  */
 const FINANCE_STAFF = [Role.system_admin, Role.sales_accountant, Role.sales_manager] as const;
 /** Who decides which receipts are sales' (the API's `RECEIPT_TRIAGE_ROLES`). The treasurer reaches
@@ -117,43 +117,44 @@ const category = (
 const HOME = page('', 'صفحهٔ اصلی', ANY_ROLE);
 
 /**
- * The operational categories — the work each role comes here to do. **A new top-level category goes
- * here**, never after `MASTER_DATA` or `SYSTEM_ADMINISTRATION`: see `NAVIGATION`.
+ * The operational modules — the work each role comes here to do, each page next to the others of
+ * its subject. **A new top-level category goes here**, never after `MASTER_DATA` or
+ * `SYSTEM_ADMINISTRATION`: see `NAVIGATION`.
  */
 const WORK_AREAS: readonly NavigationCategory[] = [
   // Issue #101: an order is defined, with its MI codes, before any daily BOM is registered for it —
   // so planning leads the production side. A frontend grouping only; the API keeps orders in boms.
   // Labelled with a plain space, as the approved scenarios write it (issue #130).
   category('planning', 'برنامه ریزی', [page('orders', 'سفارشات', OVERSEERS)]),
-  category('quality-control', 'کنترل کیفیت', [
-    page('boms', 'آنالیز های روزانه', EVERYONE),
+  category('product-engineering', 'مهندسی محصول', [
+    // The MIs (MI design): directly above the standard BOMs. The API lets every production role read
+    // them; the page is the writers', like the products'.
+    page('manufacturing-instructions', 'روش تولید (MI)', MANAGERS),
     page('standard-boms', 'آنالیز های استاندارد', OVERSEERS),
-    // Production QC (issue #119): each equipment's QC folder is opened from its shelf, like «فنی»'s.
+  ]),
+  category('material-consumption', 'کنترل مصرف مواد', [
+    page('boms', 'آنالیز های روزانه', EVERYONE),
+    // The Reporter — the one role excluded from every daily-BOM write — is exactly who it exists
+    // for; the QC Inspector doesn't have it (issue #130).
+    page('boms/dashboard', 'داشبورد روزانه', OVERSEERS),
+  ]),
+  category('in-process-quality-control', 'کنترل کیفیت حین تولید', [
+    // Production QC (issue #119): each equipment's QC folder is opened from its shelf, like PM's.
     page('qc-equipment', 'پرونده QC تجهیزات', MANAGERS, ['qc-equipment/:equipmentId']),
     page('qc-inspection', 'بازرسی حین تولید', QC_RECORDERS),
-    category('reports', 'گزارشات', [
-      // The Reporter — the one role excluded from every daily-BOM write — is exactly who it exists
-      // for; the QC Inspector lost the whole folder (issue #130).
-      page('boms/dashboard', 'داشبورد روزانه', OVERSEERS),
-      page('qc-executions', 'پایش بازرسی حین تولید', MANAGERS),
-    ]),
+    page('qc-executions', 'پایش بازرسی حین تولید', MANAGERS),
   ]),
-  category('technical', 'فنی', [
+  category('preventive-maintenance', 'نگهداری پیشگیرانه (PM)', [
     // Each equipment's folder (issue #92) is opened from the board, not from the menu.
     page('pm-plans', 'پرونده فنی تجهیزات', TECHNICAL_MANAGERS, ['pm-plans/:equipmentId']),
     page('pm-schedule/daily', 'برنامه روزانه PM', PM_STAFF),
     page('pm-schedule/overview', 'برنامه PM', PM_STAFF),
-    // The area's own reports folder (issue #108), drawn like quality control's; its id differs
-    // only because the drawer builds DOM ids from it.
-    category('technical-reports', 'گزارشات', [
-      // The technical manager's overview (issue #89).
-      page('pm-dashboard', 'داشبورد مدیریتی فنی', TECHNICAL_MANAGERS),
-    ]),
+    // The technical manager's overview (issue #89).
+    page('pm-dashboard', 'داشبورد مدیریتی فنی', TECHNICAL_MANAGERS),
   ]),
-  // Finance area 0 (ADR 0012): switched on and off at startup (`FINANCE_ENABLED`) as a whole.
-  category('finance', 'مالی', [
-    // Area 6: the overview the lists below it are followed up from, so it comes first.
-    page('finance/sales-plan', 'تراز فروش', FINANCE_STAFF, [], 'finance'),
+  // Finance (ADR 0012) is the next three, switched on and off at startup (`FINANCE_ENABLED`) as a
+  // whole.
+  category('sales', 'فروش', [
     // Area 8: everything somebody has to act on, wherever it is put right.
     page('finance/follow-ups', 'پیگیری‌ها', FINANCE_STAFF, [], 'finance'),
     // Area 1: a pro-forma's page, opened from its number on the list, follows the list's rule.
@@ -183,37 +184,40 @@ const WORK_AREAS: readonly NavigationCategory[] = [
     ),
     // Area 8: the cheques received, whoever's.
     page('finance/cheques', 'چک‌های دریافتی', FINANCE_STAFF, [], 'finance'),
+  ]),
+  category('treasury', 'خزانه', [
     page('finance/receipt-triage', 'دریافت پرداخت', RECEIPT_TRIAGERS, [], 'finance'),
+  ]),
+  category('finance', 'مالی', [
+    // Area 6: the sales cash plan.
+    page('finance/sales-plan', 'تراز فروش', FINANCE_STAFF, [], 'finance'),
   ]),
 ];
 
 /** «اطلاعات پایه» — always second-to-last in the menu (issue #78). */
 const MASTER_DATA = category('master-data', 'اطلاعات پایه', [
-  // The MIs (MI design): directly above the products they are recipes of. The API lets every
-  // production role read them; the page is the writers', like the products'.
-  page('manufacturing-instructions', 'روش تولید (MI)', MANAGERS),
+  page('materials', 'مواد اولیه', MANAGERS),
+  page('equipment', 'تجهیزات / دستگاه', TECHNICAL_MANAGERS),
   page('products', 'محصولات', MANAGERS, ['products/:id']),
+  page('components', 'اجزا', MANAGERS),
+  page('maintenance-activities', 'فعالیت های PM', TECHNICAL_MANAGERS),
+  page('qc-activities', 'فعالیت‌های QC', MANAGERS),
   // Families, attributes and allowed values (issue #149): what the products are registered by.
   page('product-classification', 'طبقه‌بندی محصولات', PRODUCT_CLASSIFIERS, [
     'product-classification/families/:id',
   ]),
-  page('components', 'اجزا', MANAGERS),
-  page('materials', 'مواد اولیه', MANAGERS),
-  page('equipment', 'تجهیزات / دستگاه', TECHNICAL_MANAGERS),
-  page('maintenance-activities', 'فعالیت های PM', TECHNICAL_MANAGERS),
-  page('qc-activities', 'فعالیت‌های QC', MANAGERS),
 ]);
 
 /** «مدیریت سیستم» — always last in the menu (issue #78). */
 const SYSTEM_ADMINISTRATION = category('system-administration', 'مدیریت سیستم', [
+  page('users', 'کاربران', ADMINS),
   page('audit-log', 'رویداد های سیستم', AUDITORS),
   page('shift-programs', 'برنامه شیفت', SHIFT_PLANNERS),
-  page('users', 'کاربران', ADMINS),
 ]);
 
 /**
- * Every page the app navigates to, grouped the way the drawer presents them, in the order it renders
- * them — and the order of the home page's shortcut groups.
+ * Every page the app navigates to, grouped the way the drawer presents them, in the order it
+ * renders them — and the order of the home page's shortcut groups.
  *
  * **The top-level order is a rule, not a list** (issue #78): the work areas first, then «اطلاعات
  * پایه», then «مدیریت سیستم» last — for every role, whichever categories it sees, and for any
@@ -449,11 +453,11 @@ const SCAN_PM_EQUIPMENT_QR = to('pm-schedule/daily', {
 });
 
 /**
- * Each role's frequent tasks (issue #79), as approved in the role-based home page scenarios. **A new
- * role or shortcut is one entry here** — `Record<Role, …>` makes a new role fail the typecheck until
- * it has one. A shortcut names a page by path only: its group is that page's top-level category, and
- * it shows only while `canReach` agrees, so it can never advertise a page the menu withholds. Within
- * a group the shortcuts keep this order; the groups themselves follow the menu.
+ * Each role's frequent tasks (issue #79), as approved in the role-based home page scenarios. **A
+ * new role or shortcut is one entry here** — `Record<Role, …>` makes a new role fail the typecheck
+ * until it has one. A shortcut names a page by path only: its group is that page's top-level
+ * category, and it shows only while `canReach` agrees, so it can never advertise a page the menu
+ * withholds. Within a group the shortcuts keep this order; the groups themselves follow the menu.
  *
  * Two labels differ from the menu on purpose — the stakeholder approved these names before the
  * menu entries were renamed: «وضعیت تعمیرات و نگهداری» (menu «برنامه PM») and «برنامه PM تجهیزات»

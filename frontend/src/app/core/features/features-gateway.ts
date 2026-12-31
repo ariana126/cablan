@@ -10,7 +10,7 @@ import { FeaturesService } from '../../api/features/features.service';
  * home shortcuts are gone, and a bookmark to one of its pages lands home.
  */
 export interface AppFeatures {
-  /** «مالی» (finance area 0, ADR 0012). */
+  /** «فروش», «خزانه» and «مالی» (finance area 0, ADR 0012). */
   readonly finance: boolean;
 }
 

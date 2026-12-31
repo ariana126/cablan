@@ -1929,7 +1929,7 @@ export const TheAccountPageHasLoaded = () =>
     return balance !== undefined && balance !== '';
   });
 
-/** «مالی › حساب‌های مشتریان», waited for until the list has answered. */
+/** «فروش › حساب‌های مشتریان», waited for until the list has answered. */
 export const OpenTheAccountList = (): Task =>
   Task.where(
     '#actor opens the customer account list from the main menu',

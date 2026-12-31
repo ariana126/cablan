@@ -43,10 +43,11 @@ import { WIDE } from './wide';
 /**
  * The app bar and navigation drawer wrapped around every page.
  *
- * The drawer renders `navigation.ts`'s tree: three categories, one nested inside another, and eight
- * pages under them. That depth is why this is a drawer rather than a bar or a rail — neither has
- * room for a second level, and Material Design caps a bar at about five destinations anyway.
- * `mat-sidenav` and `mat-nav-list` are what the design system points at for the job.
+ * The drawer renders `navigation.ts`'s tree: a category for each module, its pages under it, and
+ * deeper nesting wherever the tree has it. That is why this is a drawer rather than a bar or a
+ * rail — neither has room for a second level, and Material Design caps a bar at about five
+ * destinations anyway. `mat-sidenav` and `mat-nav-list` are what the design system points at for the
+ * job.
  *
  * **Each category is a disclosure, not a tree item.** The button carries `aria-expanded` and
  * `aria-controls`, and the CDK's `cdkAccordionItem` holds the open/closed state — the same

@@ -62,7 +62,7 @@ export const OpenNewBomForm = (): Task =>
 
 /**
  * The same form, opened from the home page's «ثبت آنالیز روزانه جدید» shortcut (group «کنترل
- * کیفیت», issue #79): logging in lands on home, and the shortcut leads to `/boms` with the form
+ * مصرف مواد», issue #79): logging in lands on home, and the shortcut leads to `/boms` with the form
  * already open — no «ثبت آنالیز روزانه» click in between.
  */
 export const OpenNewBomFormFromTheHomePage = (): Task =>
@@ -70,10 +70,12 @@ export const OpenNewBomFormFromTheHomePage = (): Task =>
     '#actor opens the new daily BOM form from the home page',
     EstablishBrowserSession(),
     WaitUntil(
-      HomePage.shortcutNamed('کنترل کیفیت', 'ثبت آنالیز روزانه جدید'),
+      HomePage.shortcutNamed('کنترل مصرف مواد', 'ثبت آنالیز روزانه جدید'),
       isVisible(),
     ),
-    Click.on(HomePage.shortcutNamed('کنترل کیفیت', 'ثبت آنالیز روزانه جدید')),
+    Click.on(
+      HomePage.shortcutNamed('کنترل مصرف مواد', 'ثبت آنالیز روزانه جدید'),
+    ),
     WaitUntil(BomsPage.orderNumberField(), isVisible()),
   );
 

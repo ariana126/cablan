@@ -4,7 +4,7 @@ import { escapedForARegExp } from '../common/text-patterns';
 const PROFORMAS = 'پیش‌فاکتورها';
 
 /**
- * Lean Page Object for `/finance/proformas` — «پیش‌فاکتورها» under «مالی» (finance area 0, ADR 0012,
+ * Lean Page Object for `/finance/proformas` — «پیش‌فاکتورها» under «فروش» (finance area 0, ADR 0012,
  * `docs/superpowers/plans/2026-12-08-finance-shell.md`): the series-20 pro-formas read from Nosa,
  * newest first. Locates elements and reports what they say — nothing else; the behaviour lives in
  * `screenplay/finance/proforma-list.ts`.

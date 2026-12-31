@@ -2,7 +2,7 @@ import { Answerable } from '@serenity-js/core';
 import { By, PageElement, PageElements } from '@serenity-js/web';
 
 /**
- * Lean Page Object for `/pm-schedule/daily` («برنامه روزانه PM» under «فنی» — issue #69): today's
+ * Lean Page Object for `/pm-schedule/daily` («برنامه روزانه PM» under «نگهداری پیشگیرانه (PM)» — issue #69): today's
  * due and overdue work, **view only** since issue #161 — recording starts from the page's «اسکن QR
  * تجهیز» button, in the dialogs of `pm-recording-dialogs.ts`. Locates elements and reports what
  * they say — nothing else; the behaviour lives in `screenplay/maintenance-management/pm-schedule.ts`

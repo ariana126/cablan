@@ -90,7 +90,192 @@ const FINANCE_PAGES = [
 const TRIAGE_PAGE = 'finance/receipt-triage';
 const SWITCHED_PAGES = [...FINANCE_PAGES, TRIAGE_PAGE];
 
+/**
+ * Who reached each page before the menu was regrouped by module, `[finance on, finance off]`, as
+ * role names in `Role`'s order. Generated from the tree as it then was: regrouping moves pages, never
+ * access. Edit a row only when a rule about who reaches a page changes.
+ */
+const PINNED_ACCESS: Readonly<Record<string, readonly [on: string, off: string]>> = {
+  '': [
+    'system_admin management qc_inspector reporter technical_manager pm_inspector factory_manager sales_accountant sales_manager treasurer',
+    'system_admin management qc_inspector reporter technical_manager pm_inspector factory_manager sales_accountant sales_manager treasurer',
+  ],
+  orders: [
+    'system_admin management reporter factory_manager',
+    'system_admin management reporter factory_manager',
+  ],
+  boms: [
+    'system_admin management qc_inspector reporter factory_manager',
+    'system_admin management qc_inspector reporter factory_manager',
+  ],
+  'standard-boms': [
+    'system_admin management reporter factory_manager',
+    'system_admin management reporter factory_manager',
+  ],
+  'qc-equipment': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  'qc-equipment/1': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  'qc-inspection': [
+    'system_admin management qc_inspector factory_manager',
+    'system_admin management qc_inspector factory_manager',
+  ],
+  'boms/dashboard': [
+    'system_admin management reporter factory_manager',
+    'system_admin management reporter factory_manager',
+  ],
+  'qc-executions': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  'pm-plans': [
+    'system_admin technical_manager factory_manager',
+    'system_admin technical_manager factory_manager',
+  ],
+  'pm-plans/1': [
+    'system_admin technical_manager factory_manager',
+    'system_admin technical_manager factory_manager',
+  ],
+  'pm-schedule/daily': [
+    'system_admin technical_manager pm_inspector factory_manager',
+    'system_admin technical_manager pm_inspector factory_manager',
+  ],
+  'pm-schedule/overview': [
+    'system_admin technical_manager pm_inspector factory_manager',
+    'system_admin technical_manager pm_inspector factory_manager',
+  ],
+  'pm-dashboard': [
+    'system_admin technical_manager factory_manager',
+    'system_admin technical_manager factory_manager',
+  ],
+  'finance/sales-plan': ['system_admin sales_accountant sales_manager', ''],
+  'finance/follow-ups': ['system_admin sales_accountant sales_manager', ''],
+  'finance/proformas': ['system_admin sales_accountant sales_manager', ''],
+  'finance/proformas/1': ['system_admin sales_accountant sales_manager', ''],
+  'finance/invoices': ['system_admin sales_accountant sales_manager', ''],
+  'finance/invoices/1': ['system_admin sales_accountant sales_manager', ''],
+  'finance/customer-accounts': ['system_admin sales_accountant sales_manager', ''],
+  'finance/customer-accounts/1': ['system_admin sales_accountant sales_manager', ''],
+  'finance/cheques': ['system_admin sales_accountant sales_manager', ''],
+  'finance/receipt-triage': ['system_admin treasurer', ''],
+  'manufacturing-instructions': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  products: ['system_admin management factory_manager', 'system_admin management factory_manager'],
+  'products/1': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  'product-classification': ['system_admin factory_manager', 'system_admin factory_manager'],
+  'product-classification/families/1': [
+    'system_admin factory_manager',
+    'system_admin factory_manager',
+  ],
+  components: [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  materials: ['system_admin management factory_manager', 'system_admin management factory_manager'],
+  equipment: [
+    'system_admin technical_manager factory_manager',
+    'system_admin technical_manager factory_manager',
+  ],
+  'maintenance-activities': [
+    'system_admin technical_manager factory_manager',
+    'system_admin technical_manager factory_manager',
+  ],
+  'qc-activities': [
+    'system_admin management factory_manager',
+    'system_admin management factory_manager',
+  ],
+  'audit-log': ['system_admin factory_manager', 'system_admin factory_manager'],
+  'shift-programs': ['system_admin factory_manager', 'system_admin factory_manager'],
+  users: ['system_admin', 'system_admin'],
+};
+
+/** The agreed menu (module-based main menu design): each folder, then its pages in order. */
+const MODULE_MENU: readonly (readonly string[])[] = [
+  ['برنامه ریزی', 'سفارشات'],
+  ['مهندسی محصول', 'روش تولید (MI)', 'آنالیز های استاندارد'],
+  ['کنترل مصرف مواد', 'آنالیز های روزانه', 'داشبورد روزانه'],
+  ['کنترل کیفیت حین تولید', 'پرونده QC تجهیزات', 'بازرسی حین تولید', 'پایش بازرسی حین تولید'],
+  [
+    'نگهداری پیشگیرانه (PM)',
+    'پرونده فنی تجهیزات',
+    'برنامه روزانه PM',
+    'برنامه PM',
+    'داشبورد مدیریتی فنی',
+  ],
+  [
+    'فروش',
+    'پیگیری‌ها',
+    'پیش‌فاکتورها',
+    'فاکتورهای بدون پیش‌فاکتور',
+    'حساب‌های مشتریان',
+    'چک‌های دریافتی',
+  ],
+  ['خزانه', 'دریافت پرداخت'],
+  ['مالی', 'تراز فروش'],
+  [
+    'اطلاعات پایه',
+    'مواد اولیه',
+    'تجهیزات / دستگاه',
+    'محصولات',
+    'اجزا',
+    'فعالیت های PM',
+    'فعالیت‌های QC',
+    'طبقه‌بندی محصولات',
+  ],
+  ['مدیریت سیستم', 'کاربران', 'رویداد های سیستم', 'برنامه شیفت'],
+];
+
+/** The folders that exist only while finance is on. */
+const FINANCE_FOLDERS = ['فروش', 'خزانه', 'مالی'];
+
+/** Each top-level folder as its label followed by the labels right under it. */
+function folders(entries: readonly NavigationEntry[]): string[][] {
+  return entries.map((entry) => [
+    entry.label,
+    ...(entry.kind === 'category' ? entry.children.map((child) => child.label) : []),
+  ]);
+}
+
+/** Every route path the tree declares: home, each page, and each `within` pattern with an id in it. */
+function everyPath(entries: readonly NavigationEntry[]): string[] {
+  const under = (entry: NavigationEntry): string[] =>
+    entry.kind === 'page'
+      ? [entry.path, ...(entry.within ?? []).map((pattern) => pattern.replace(/:[^/]+/g, '1'))]
+      : entry.children.flatMap(under);
+  return ['', ...entries.flatMap(under)];
+}
+
 describe('navigation', () => {
+  // Without this a page added to the tree would have no row below, and nothing would notice.
+  it('pins the access of every page the tree declares', () => {
+    expect(Object.keys(PINNED_ACCESS).sort()).toEqual(everyPath(NAVIGATION).sort());
+  });
+
+  it('keeps every role’s reach to every page unchanged', () => {
+    const reaching = (path: string, features: AppFeatures) =>
+      Object.values(Role)
+        .filter((role) => canReach(path, role, features))
+        .join(' ');
+
+    const now = Object.fromEntries(
+      Object.keys(PINNED_ACCESS).map((path) => [
+        path,
+        [reaching(path, FINANCE_ON), reaching(path, NO_FEATURES)],
+      ]),
+    );
+
+    expect(now).toEqual(PINNED_ACCESS);
+  });
+
   // Issue #78: whatever categories come and go, «مدیریت سیستم» closes the menu and «اطلاعات پایه»
   // comes right before it.
   describe('top-level order', () => {
@@ -118,48 +303,40 @@ describe('navigation', () => {
     const labels = (path: string): string[] =>
       breadcrumbFor(NAVIGATION, path).map((crumb) => crumb.label);
 
-    // MI design (issue #167's naming): «روش تولید (MI)» sits in «اطلاعات پایه», directly above «محصولات».
-    it('puts the MIs in master data, directly above the products', () => {
-      const labelsInMasterData = category(NAVIGATION, 'master-data').children.map(
-        (entry) => entry.label,
-      );
-
-      expect(labelsInMasterData.slice(0, 2)).toEqual(['روش تولید (MI)', 'محصولات']);
+    // MI design (issue #167's naming): «روش تولید (MI)» sits directly above «آنالیز های استاندارد».
+    it('puts the MIs in product engineering, directly above the standard BOMs', () => {
       expect(labels('manufacturing-instructions')).toEqual([
         'صفحهٔ اصلی',
-        'اطلاعات پایه',
+        'مهندسی محصول',
         'روش تولید (MI)',
       ]);
     });
 
-    it('leads from home through the categories down to a page, for the toolbar', () => {
+    it('leads from home through the folder down to a page, for the toolbar', () => {
       expect(labels('products')).toEqual(['صفحهٔ اصلی', 'اطلاعات پایه', 'محصولات']);
-      expect(labels('boms/dashboard')).toEqual([
-        'صفحهٔ اصلی',
-        'کنترل کیفیت',
-        'گزارشات',
-        'داشبورد روزانه',
-      ]);
+      expect(labels('boms/dashboard')).toEqual(['صفحهٔ اصلی', 'کنترل مصرف مواد', 'داشبورد روزانه']);
     });
 
     // Home no longer has a level per category, so a category has nowhere to link to.
     it('links home only — categories and the page itself are plain text', () => {
       expect(breadcrumbFor(NAVIGATION, 'boms/dashboard')).toEqual([
         { label: 'صفحهٔ اصلی', linksHome: true },
-        { label: 'کنترل کیفیت', linksHome: false },
-        { label: 'گزارشات', linksHome: false },
+        { label: 'کنترل مصرف مواد', linksHome: false },
         { label: 'داشبورد روزانه', linksHome: false },
       ]);
     });
 
-    // Issue #108: the technical manager's dashboard sits in «فنی»'s own «گزارشات» folder.
-    it('leads to the technical dashboard through «فنی» and its «گزارشات»', () => {
-      expect(labels('pm-dashboard')).toEqual([
-        'صفحهٔ اصلی',
-        'فنی',
-        'گزارشات',
-        'داشبورد مدیریتی فنی',
-      ]);
+    // A page opened from another stands in that page's place, in its folder.
+    it.each([
+      ['pm-plans/7', 'نگهداری پیشگیرانه (PM)', 'پرونده فنی تجهیزات'],
+      ['qc-equipment/3', 'کنترل کیفیت حین تولید', 'پرونده QC تجهیزات'],
+      ['finance/proformas/P-1', 'فروش', 'پیش‌فاکتورها'],
+    ])('leads %s through «%s» to the page it is opened from', (path, folder, page) => {
+      expect(
+        breadcrumbFor(navigationFor(Role.system_admin, FINANCE_ON), path).map(
+          (crumb) => crumb.label,
+        ),
+      ).toEqual(['صفحهٔ اصلی', folder, page]);
     });
 
     it('has no trail on home itself', () => {
@@ -170,91 +347,39 @@ describe('navigation', () => {
       expect(labels('no-such-page')).toEqual([]);
     });
 
-    // Issue #92: an equipment's folder is opened from «پرونده فنی تجهیزات» and stands in its place.
-    it('leads to the page an equipment folder is opened from', () => {
-      expect(labels('pm-plans/e1')).toEqual(['صفحهٔ اصلی', 'فنی', 'پرونده فنی تجهیزات']);
-    });
-
-    it('leads an equipment QC folder through «کنترل کیفیت» to the QC shelf', () => {
-      expect(labels('qc-equipment/e1')).toEqual(['صفحهٔ اصلی', 'کنترل کیفیت', 'پرونده QC تجهیزات']);
-    });
-
     it('has no trail for a path deeper than a folder', () => {
       expect(labels('pm-plans/e1/extra')).toEqual([]);
     });
   });
 
-  it('offers a System Admin the whole tree, in menu order', () => {
-    expect(outline(navigationFor(Role.system_admin, FINANCE_ON))).toEqual([
-      'برنامه ریزی',
-      '-سفارشات',
-      'کنترل کیفیت',
-      '-آنالیز های روزانه',
-      '-آنالیز های استاندارد',
-      '-پرونده QC تجهیزات',
-      '-بازرسی حین تولید',
-      '-گزارشات',
-      '--داشبورد روزانه',
-      '--پایش بازرسی حین تولید',
-      'فنی',
-      '-پرونده فنی تجهیزات',
-      '-برنامه روزانه PM',
-      '-برنامه PM',
-      '-گزارشات',
-      '--داشبورد مدیریتی فنی',
-      'مالی',
-      '-تراز فروش',
-      '-پیگیری‌ها',
-      '-پیش‌فاکتورها',
-      '-فاکتورهای بدون پیش‌فاکتور',
-      '-حساب‌های مشتریان',
-      '-چک‌های دریافتی',
-      '-دریافت پرداخت',
-      'اطلاعات پایه',
-      '-روش تولید (MI)',
-      '-محصولات',
-      '-طبقه‌بندی محصولات',
-      '-اجزا',
-      '-مواد اولیه',
-      '-تجهیزات / دستگاه',
-      '-فعالیت های PM',
-      '-فعالیت‌های QC',
-      'مدیریت سیستم',
-      '-رویداد های سیستم',
-      '-برنامه شیفت',
-      '-کاربران',
-    ]);
+  it('offers a System Admin the ten module folders, one level deep, in menu order', () => {
+    expect(folders(navigationFor(Role.system_admin, FINANCE_ON))).toEqual(MODULE_MENU);
+    expect(outline(navigationFor(Role.system_admin, FINANCE_ON)).join()).not.toContain('--');
+  });
+
+  it('drops «فروش», «خزانه» and «مالی» while finance is off, for the System Admin too', () => {
+    const menu = folders(navigationFor(Role.system_admin, NO_FEATURES));
+
+    expect(menu).toEqual(MODULE_MENU.filter(([folder]) => !FINANCE_FOLDERS.includes(folder)));
+    expect(menu.slice(-2).map(([folder]) => folder)).toEqual(['اطلاعات پایه', 'مدیریت سیستم']);
   });
 
   it('withholds the system administration category from Management', () => {
-    expect(outline(navigationFor(Role.management))).toEqual([
-      'برنامه ریزی',
-      '-سفارشات',
-      'کنترل کیفیت',
-      '-آنالیز های روزانه',
-      '-آنالیز های استاندارد',
-      '-پرونده QC تجهیزات',
-      '-بازرسی حین تولید',
-      '-گزارشات',
-      '--داشبورد روزانه',
-      '--پایش بازرسی حین تولید',
-      'اطلاعات پایه',
-      '-روش تولید (MI)',
-      '-محصولات',
-      '-اجزا',
-      '-مواد اولیه',
-      '-فعالیت‌های QC',
+    expect(folders(navigationFor(Role.management))).toEqual([
+      ['برنامه ریزی', 'سفارشات'],
+      ['مهندسی محصول', 'روش تولید (MI)', 'آنالیز های استاندارد'],
+      ['کنترل مصرف مواد', 'آنالیز های روزانه', 'داشبورد روزانه'],
+      ['کنترل کیفیت حین تولید', 'پرونده QC تجهیزات', 'بازرسی حین تولید', 'پایش بازرسی حین تولید'],
+      ['اطلاعات پایه', 'مواد اولیه', 'محصولات', 'اجزا', 'فعالیت‌های QC'],
     ]);
   });
 
   // A category is only worth offering if something inside it can be opened. Issue #130: the QC
-  // Inspector keeps the daily BOMs and the in-production inspection, and loses the orders, the
-  // standard BOMs and the whole «گزارشات» folder.
+  // Inspector keeps the daily BOMs and the in-production inspection, and nothing else.
   it('hides every category with no reachable page from a QC Inspector', () => {
-    expect(outline(navigationFor(Role.qc_inspector))).toEqual([
-      'کنترل کیفیت',
-      '-آنالیز های روزانه',
-      '-بازرسی حین تولید',
+    expect(folders(navigationFor(Role.qc_inspector))).toEqual([
+      ['کنترل مصرف مواد', 'آنالیز های روزانه'],
+      ['کنترل کیفیت حین تولید', 'بازرسی حین تولید'],
     ]);
   });
 
@@ -266,25 +391,22 @@ describe('navigation', () => {
   });
 
   // The two maintenance roles reach nothing outside maintenance: the BOM pages' API refuses them.
-  it('offers a Technical Manager the maintenance master data and the whole technical category', () => {
-    expect(outline(navigationFor(Role.technical_manager))).toEqual([
-      'فنی',
-      '-پرونده فنی تجهیزات',
-      '-برنامه روزانه PM',
-      '-برنامه PM',
-      '-گزارشات',
-      '--داشبورد مدیریتی فنی',
-      'اطلاعات پایه',
-      '-تجهیزات / دستگاه',
-      '-فعالیت های PM',
+  it('offers a Technical Manager the preventive maintenance and its master data', () => {
+    expect(folders(navigationFor(Role.technical_manager))).toEqual([
+      [
+        'نگهداری پیشگیرانه (PM)',
+        'پرونده فنی تجهیزات',
+        'برنامه روزانه PM',
+        'برنامه PM',
+        'داشبورد مدیریتی فنی',
+      ],
+      ['اطلاعات پایه', 'تجهیزات / دستگاه', 'فعالیت های PM'],
     ]);
   });
 
   it('offers a PM Inspector only the daily list and the overview', () => {
-    expect(outline(navigationFor(Role.pm_inspector))).toEqual([
-      'فنی',
-      '-برنامه روزانه PM',
-      '-برنامه PM',
+    expect(folders(navigationFor(Role.pm_inspector))).toEqual([
+      ['نگهداری پیشگیرانه (PM)', 'برنامه روزانه PM', 'برنامه PM'],
     ]);
   });
 
@@ -301,23 +423,19 @@ describe('navigation', () => {
     ]);
   });
 
-  it('leads from home through «فنی» to the daily PM list', () => {
+  it('leads from home through «نگهداری پیشگیرانه (PM)» to the daily PM list', () => {
     expect(breadcrumbFor(NAVIGATION, 'pm-schedule/daily').map((crumb) => crumb.label)).toEqual([
       'صفحهٔ اصلی',
-      'فنی',
+      'نگهداری پیشگیرانه (PM)',
       'برنامه روزانه PM',
     ]);
   });
 
   it('offers a Reporter the orders, both BOM lists and the daily dashboard', () => {
-    expect(outline(navigationFor(Role.reporter))).toEqual([
-      'برنامه ریزی',
-      '-سفارشات',
-      'کنترل کیفیت',
-      '-آنالیز های روزانه',
-      '-آنالیز های استاندارد',
-      '-گزارشات',
-      '--داشبورد روزانه',
+    expect(folders(navigationFor(Role.reporter))).toEqual([
+      ['برنامه ریزی', 'سفارشات'],
+      ['مهندسی محصول', 'آنالیز های استاندارد'],
+      ['کنترل مصرف مواد', 'آنالیز های روزانه', 'داشبورد روزانه'],
     ]);
   });
 
@@ -325,36 +443,27 @@ describe('navigation', () => {
     expect(navigationFor(null)).toEqual([]);
   });
 
-  // Finance area 0 (ADR 0012): the two sales roles reach nothing outside «مالی».
+  // Finance area 0 (ADR 0012): the two sales roles reach nothing outside the finance pages.
   it.each([Role.sales_accountant, Role.sales_manager])(
-    'offers a %s only «مالی», the sales cash plan first, while finance is on',
+    'offers a %s only «فروش» and «مالی», while finance is on',
     (role) => {
-      expect(outline(navigationFor(role, FINANCE_ON))).toEqual([
-        'مالی',
-        '-تراز فروش',
-        '-پیگیری‌ها',
-        '-پیش‌فاکتورها',
-        '-فاکتورهای بدون پیش‌فاکتور',
-        '-حساب‌های مشتریان',
-        '-چک‌های دریافتی',
-      ]);
+      expect(folders(navigationFor(role, FINANCE_ON))).toEqual(
+        MODULE_MENU.filter(([folder]) => folder === 'فروش' || folder === 'مالی'),
+      );
     },
   );
 
-  // A startup toggle, not a role rule: while it is off the category exists for no one.
-  it.each(Object.values(Role))('offers %s no «مالی» while finance is off', (role) => {
-    expect(outline(navigationFor(role, NO_FEATURES))).not.toContain('مالی');
-    expect(outline(navigationFor(role))).not.toContain('مالی');
+  // A startup toggle, not a role rule: while it is off the folders exist for no one.
+  it.each(Object.values(Role))('offers %s no finance folder while finance is off', (role) => {
+    for (const menu of [navigationFor(role, NO_FEATURES), navigationFor(role)]) {
+      expect(folders(menu).filter(([folder]) => FINANCE_FOLDERS.includes(folder))).toEqual([]);
+    }
   });
 
-  it('offers the treasurer only «مالی › دریافت پرداخت» while finance is on', () => {
-    expect(outline(navigationFor(Role.treasurer, FINANCE_ON))).toEqual(['مالی', '-دریافت پرداخت']);
-  });
-
-  it('offers the System Admin every finance page, the triage last', () => {
-    const finance = category(navigationFor(Role.system_admin, FINANCE_ON), 'finance');
-
-    expect(pagesIn(finance).map((page) => page.path)).toEqual([...FINANCE_PAGES, TRIAGE_PAGE]);
+  it('offers the treasurer only «خزانه › دریافت پرداخت» while finance is on', () => {
+    expect(folders(navigationFor(Role.treasurer, FINANCE_ON))).toEqual([
+      ['خزانه', 'دریافت پرداخت'],
+    ]);
   });
 
   it('lets exactly the System Admin and the treasurer reach the triage, while finance is on', () => {
@@ -365,50 +474,44 @@ describe('navigation', () => {
     expect(reaching(NO_FEATURES)).toEqual([]);
   });
 
-  it('offers «مالی» to exactly the System Admin, sales and the treasurer while finance is on', () => {
+  it.each([
+    ['فروش', [Role.system_admin, Role.sales_accountant, Role.sales_manager]],
+    ['خزانه', [Role.system_admin, Role.treasurer]],
+    ['مالی', [Role.system_admin, Role.sales_accountant, Role.sales_manager]],
+  ])('offers «%s» to exactly its roles while finance is on', (folder, roles) => {
     expect(
       Object.values(Role).filter((role) =>
-        outline(navigationFor(role, FINANCE_ON)).includes('مالی'),
+        outline(navigationFor(role, FINANCE_ON)).includes(folder),
       ),
-    ).toEqual([Role.system_admin, Role.sales_accountant, Role.sales_manager, Role.treasurer]);
+    ).toEqual(roles);
   });
 
-  it('leads from home through «مالی» to the pro-formas', () => {
+  it('leads from home through «فروش» to the pro-formas', () => {
     expect(
       breadcrumbFor(navigationFor(Role.sales_accountant, FINANCE_ON), 'finance/proformas').map(
         (crumb) => crumb.label,
       ),
-    ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
-  });
-
-  // Finance area 1: a pro-forma's page stands in for the list.
-  it('leads a pro-forma’s page through «مالی» to the pro-formas', () => {
-    expect(
-      breadcrumbFor(
-        navigationFor(Role.sales_manager, FINANCE_ON),
-        'finance/proformas/20-1405090801',
-      ).map((crumb) => crumb.label),
-    ).toEqual(['صفحهٔ اصلی', 'مالی', 'پیش‌فاکتورها']);
+    ).toEqual(['صفحهٔ اصلی', 'فروش', 'پیش‌فاکتورها']);
   });
 
   // Finance area 4: the customer accounts, and one customer's account standing in for the list.
-  it('leads a customer’s account through «مالی» to the customer accounts', () => {
+  it('leads a customer’s account through «فروش» to the customer accounts', () => {
     expect(
       breadcrumbFor(
         navigationFor(Role.sales_accountant, FINANCE_ON),
         'finance/customer-accounts/02%2F1%2F002',
       ).map((crumb) => crumb.label),
-    ).toEqual(['صفحهٔ اصلی', 'مالی', 'حساب‌های مشتریان']);
+    ).toEqual(['صفحهٔ اصلی', 'فروش', 'حساب‌های مشتریان']);
   });
 
   // Finance area 3b: an invoice's page stands in for the list of invoices without a pro-forma.
-  it('leads an invoice’s page through «مالی» to the invoices without a pro-forma', () => {
+  it('leads an invoice’s page through «فروش» to the invoices without a pro-forma', () => {
     expect(
       breadcrumbFor(
         navigationFor(Role.sales_accountant, FINANCE_ON),
         'finance/invoices/inv-10800',
       ).map((crumb) => crumb.label),
-    ).toEqual(['صفحهٔ اصلی', 'مالی', 'فاکتورهای بدون پیش‌فاکتور']);
+    ).toEqual(['صفحهٔ اصلی', 'فروش', 'فاکتورهای بدون پیش‌فاکتور']);
   });
 
   it.each([
@@ -430,23 +533,30 @@ describe('navigation', () => {
     expect(Object.values(Role).filter((role) => canReach(path, role))).toEqual([]);
   });
 
-  it('lists the pages under a category, nested ones included, in menu order', () => {
-    const qualityControl = category(navigationFor(Role.system_admin), 'quality-control');
+  // No folder is nested today, but the tree still allows it.
+  it('lists a nested page under its categories, and leads the breadcrumb through them', () => {
+    const [first, second] = pagesIn(category(NAVIGATION, 'master-data'));
+    const nested: NavigationCategory = {
+      kind: 'category',
+      id: 'outer',
+      label: 'outer',
+      children: [{ kind: 'category', id: 'inner', label: 'inner', children: [first] }, second],
+    };
 
-    expect(pagesIn(qualityControl).map((page) => page.path)).toEqual([
-      'boms',
-      'standard-boms',
-      'qc-equipment',
-      'qc-inspection',
-      'boms/dashboard',
-      'qc-executions',
+    expect(pagesIn(nested)).toEqual([first, second]);
+    expect(containsPath(nested, first.path)).toBe(true);
+    expect(breadcrumbFor([nested], first.path).map((crumb) => crumb.label)).toEqual([
+      'صفحهٔ اصلی',
+      'outer',
+      'inner',
+      first.label,
     ]);
   });
 
-  it("counts a family's page as held by the classification, directly after the products", () => {
+  it("counts a family's page as held by the classification, last in the master data", () => {
     const masterData = category(NAVIGATION, 'master-data');
 
-    expect(masterData.children[2].label).toBe('طبقه‌بندی محصولات');
+    expect(masterData.children.at(-1)?.label).toBe('طبقه‌بندی محصولات');
     expect(containsPath(masterData, 'product-classification/families/f1')).toBe(true);
     expect(breadcrumbFor(NAVIGATION, 'product-classification').at(-1)?.label).toBe(
       'طبقه‌بندی محصولات',
@@ -461,63 +571,66 @@ describe('navigation', () => {
   });
 
   it('counts an equipment folder as held by the category its board is in', () => {
-    expect(containsPath(category(NAVIGATION, 'technical'), 'pm-plans/e1')).toBe(true);
+    expect(containsPath(category(NAVIGATION, 'preventive-maintenance'), 'pm-plans/e1')).toBe(true);
     expect(containsPath(category(NAVIGATION, 'master-data'), 'pm-plans/e1')).toBe(false);
   });
 
-  it('tells whether a category holds a path, at any depth', () => {
-    const qualityControl = category(navigationFor(Role.system_admin), 'quality-control');
+  it('tells whether a category holds a path', () => {
+    const materialConsumption = category(navigationFor(Role.system_admin), 'material-consumption');
 
-    expect(containsPath(qualityControl, 'boms/dashboard')).toBe(true);
-    expect(containsPath(qualityControl, 'users')).toBe(false);
+    expect(containsPath(materialConsumption, 'boms/dashboard')).toBe(true);
+    expect(containsPath(materialConsumption, 'users')).toBe(false);
   });
 
   // Issue #79: each role's frequent tasks, as approved in `role-based-home-page.feature`.
   describe('shortcutsFor', () => {
     const expected: Record<Role, readonly string[]> = {
       [Role.qc_inspector]: [
-        'کنترل کیفیت: ثبت آنالیز روزانه جدید',
-        'کنترل کیفیت: اسکن QR تجهیز',
-        'کنترل کیفیت: آنالیز های روزانه',
-        'کنترل کیفیت: بازرسی حین تولید',
+        'کنترل مصرف مواد: ثبت آنالیز روزانه جدید',
+        'کنترل مصرف مواد: آنالیز های روزانه',
+        'کنترل کیفیت حین تولید: اسکن QR تجهیز',
+        'کنترل کیفیت حین تولید: بازرسی حین تولید',
       ],
       // Issue #130.
       [Role.factory_manager]: [
         'برنامه ریزی: سفارشات',
-        'کنترل کیفیت: داشبورد روزانه',
-        'کنترل کیفیت: آنالیز های استاندارد',
-        'کنترل کیفیت: بازرسی حین تولید',
-        'فنی: وضعیت تعمیرات و نگهداری',
-        'فنی: داشبورد مدیریتی فنی',
+        'مهندسی محصول: آنالیز های استاندارد',
+        'کنترل مصرف مواد: داشبورد روزانه',
+        'کنترل کیفیت حین تولید: بازرسی حین تولید',
+        'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
+        'نگهداری پیشگیرانه (PM): داشبورد مدیریتی فنی',
         'مدیریت سیستم: رویداد های سیستم',
       ],
       [Role.management]: [
-        'کنترل کیفیت: داشبورد روزانه',
-        'کنترل کیفیت: آنالیز های روزانه',
-        'کنترل کیفیت: آنالیز های استاندارد',
+        'مهندسی محصول: آنالیز های استاندارد',
+        'کنترل مصرف مواد: داشبورد روزانه',
+        'کنترل مصرف مواد: آنالیز های روزانه',
         'اطلاعات پایه: محصولات',
       ],
-      [Role.reporter]: ['کنترل کیفیت: آنالیز های استاندارد'],
+      [Role.reporter]: ['مهندسی محصول: آنالیز های استاندارد'],
       // Issue #161: the scan leads, since a PM is recorded only after one.
-      [Role.pm_inspector]: ['فنی: اسکن QR تجهیز', 'فنی: برنامه روزانه PM'],
+      [Role.pm_inspector]: [
+        'نگهداری پیشگیرانه (PM): اسکن QR تجهیز',
+        'نگهداری پیشگیرانه (PM): برنامه روزانه PM',
+      ],
       [Role.technical_manager]: [
-        'فنی: برنامه روزانه PM',
-        'فنی: وضعیت تعمیرات و نگهداری',
-        'فنی: برنامه PM تجهیزات',
-        'فنی: داشبورد مدیریتی فنی',
+        'نگهداری پیشگیرانه (PM): برنامه روزانه PM',
+        'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
+        'نگهداری پیشگیرانه (PM): برنامه PM تجهیزات',
+        'نگهداری پیشگیرانه (PM): داشبورد مدیریتی فنی',
       ],
       // Groups follow the menu's order, not the table's: «مدیریت سیستم» is last here as it is there.
       [Role.system_admin]: [
-        'کنترل کیفیت: داشبورد روزانه',
-        'کنترل کیفیت: آنالیز های استاندارد',
-        'فنی: وضعیت تعمیرات و نگهداری',
-        'مالی: پیش‌فاکتورها',
+        'مهندسی محصول: آنالیز های استاندارد',
+        'کنترل مصرف مواد: داشبورد روزانه',
+        'نگهداری پیشگیرانه (PM): وضعیت تعمیرات و نگهداری',
+        'فروش: پیش‌فاکتورها',
         'مدیریت سیستم: رویداد های سیستم',
       ],
       // Finance area 0.
-      [Role.sales_accountant]: ['مالی: پیش‌فاکتورها'],
-      [Role.sales_manager]: ['مالی: پیش‌فاکتورها'],
-      [Role.treasurer]: ['مالی: دریافت پرداخت'],
+      [Role.sales_accountant]: ['فروش: پیش‌فاکتورها'],
+      [Role.sales_manager]: ['فروش: پیش‌فاکتورها'],
+      [Role.treasurer]: ['خزانه: دریافت پرداخت'],
     };
 
     for (const role of Object.values(Role)) {
@@ -527,7 +640,7 @@ describe('navigation', () => {
 
       it(`offers ${role} no finance shortcut while finance is off`, () => {
         expect(shortcutLines(shortcutsFor(role))).toEqual(
-          expected[role].filter((line) => !line.startsWith('مالی:')),
+          expected[role].filter((line) => !FINANCE_FOLDERS.includes(line.split(':')[0])),
         );
       });
     }
@@ -536,18 +649,11 @@ describe('navigation', () => {
       const groups = shortcutsFor(Role.management);
 
       expect(groups.map((group) => [group.id, group.label])).toEqual([
-        ['quality-control', 'کنترل کیفیت'],
+        ['product-engineering', 'مهندسی محصول'],
+        ['material-consumption', 'کنترل مصرف مواد'],
         ['master-data', 'اطلاعات پایه'],
       ]);
       expect(groups.every((group) => group.shortcuts.length > 0)).toBe(true);
-    });
-
-    // The dashboard is nested under «گزارشات», yet its group is the top-level category.
-    it('groups a nested page under its top-level category', () => {
-      expect(shortcutsFor(Role.management)[0].shortcuts[0]).toMatchObject({
-        path: 'boms/dashboard',
-        label: 'داشبورد روزانه',
-      });
     });
 
     it('starts a registration through the daily BOMs page’s own query parameter', () => {
@@ -563,7 +669,7 @@ describe('navigation', () => {
     // Issue #130: «اسکن QR تجهیز» opens the in-production inspection with its scanner started — see
     // `QcInspectionPage`'s `scan` input.
     it('starts the QR scan through the inspection page’s own query parameter', () => {
-      expect(shortcutsFor(Role.qc_inspector)[0].shortcuts[1]).toEqual({
+      expect(shortcutsFor(Role.qc_inspector)[1].shortcuts[0]).toEqual({
         path: 'qc-inspection',
         label: 'اسکن QR تجهیز',
         queryParams: { scan: 'true' },
@@ -644,17 +750,17 @@ describe('navigation', () => {
         'materials',
         'qc-activities',
       ],
-      // Issue #130: no orders, no standard BOMs, no reports.
+      // Issue #130: no orders, no standard BOMs, no dashboards.
       [Role.qc_inspector]: ['', 'boms', 'qc-inspection'],
       // Issue #130: every page but the users — and finance, which is no factory role's.
       [Role.factory_manager]: EVERY_PATH.filter(
         (path) => path !== 'users' && !SWITCHED_PAGES.includes(path),
       ),
       [Role.reporter]: ['', 'orders', 'boms', 'standard-boms', 'boms/dashboard'],
-      // Finance area 0: the sales roles reach nothing outside «مالی».
+      // Finance area 0: the sales roles reach nothing outside the finance pages.
       [Role.sales_accountant]: ['', ...FINANCE_PAGES],
       [Role.sales_manager]: ['', ...FINANCE_PAGES],
-      // Nothing of sales' finance pages, nor of anything outside «مالی».
+      // Nothing of sales' finance pages, nor of anything else.
       [Role.treasurer]: ['', TRIAGE_PAGE],
     };
 
@@ -709,7 +815,7 @@ describe('navigation', () => {
 
     // A category is not a page: it has no route, so its id must never pass for a path.
     it('denies a category id used as a path', () => {
-      expect(canReach('quality-control', Role.system_admin)).toBe(false);
+      expect(canReach('material-consumption', Role.system_admin)).toBe(false);
     });
 
     // An anonymous visitor has no role: `authGuard` sends them to log in before this is consulted,

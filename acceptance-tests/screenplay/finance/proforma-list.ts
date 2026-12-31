@@ -138,7 +138,7 @@ const EveryRowAnswersTheFilter = (choice: string) =>
 
 export const ViewTheProformaList = {
   /**
-   * «… لیست پیش‌فاکتورها را مشاهده می کند» — logs in through `/login`, opens «مالی › پیش‌فاکتورها»
+   * «… لیست پیش‌فاکتورها را مشاهده می کند» — logs in through `/login`, opens «فروش › پیش‌فاکتورها»
    * from the main menu and waits until the list has answered.
    */
   fromTheMainMenu: (): Task =>

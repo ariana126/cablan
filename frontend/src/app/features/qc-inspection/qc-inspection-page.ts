@@ -53,9 +53,9 @@ const COLUMNS = ['activity', 'lastPerformedAt'];
 const TICK_MS = 60_000;
 
 /**
- * `/qc-inspection` — «بازرسی حین تولید» under «کنترل کیفیت» (issue #119), the QC inspector's page
- * (Management, the Factory Manager and the System Admin too). «اسکن QR تجهیز» opens the camera
- * (`QcScanDialog`); a code it recognises opens that equipment's recording dialog
+ * `/qc-inspection` — «بازرسی حین تولید» under «کنترل کیفیت حین تولید» (issue #119), the QC
+ * inspector's page (Management, the Factory Manager and the System Admin too). «اسکن QR تجهیز»
+ * opens the camera (`QcScanDialog`); a code it recognises opens that equipment's recording dialog
  * (`QcRecordingDialog`, its checklist of issue #132) in its place, and when that closes having sent
  * something the list below is read again. `?scan=true` (the home page's «اسکن QR تجهیز» shortcut,
  * issue #130) starts that scan on arrival.
@@ -150,7 +150,7 @@ const TICK_MS = 60_000;
         } @else if (equipment().length === 0) {
           <app-empty-state
             message="هیچ تجهیز فعالی فعالیت QC تخصیص‌یافته ندارد."
-            description="فعالیت‌های QC در «کنترل کیفیت › پرونده QC تجهیزات» به تجهیزات تخصیص داده می‌شوند."
+            description="فعالیت‌های QC در «کنترل کیفیت حین تولید › پرونده QC تجهیزات» به تجهیزات تخصیص داده می‌شوند."
           />
         } @else {
           <mat-accordion class="qc-equipment-list" multi>

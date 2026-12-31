@@ -25,11 +25,12 @@ import { PageHeader } from '../../ui/page-header/page-header';
 import { TableSearch } from '../../ui/table-search/table-search';
 
 /**
- * `/qc-equipment` — «پرونده QC تجهیزات» under «کنترل کیفیت» (issue #119), modelled on «پرونده فنی
- * تجهیزات» (`/pm-plans`): a shelf of equipment folders, one per equipment in service in the region
- * «تجهیزات فعال», each a link to its QC folder `/qc-equipment/:equipmentId`, its line saying how many
- * QC activities it holds. Retired equipment's folders stay readable in the collapsed «تجهیزات کنار
- * گذاشته شده» panel, opened by a search that finds one. One request: `GET /api/qc-equipment`.
+ * `/qc-equipment` — «پرونده QC تجهیزات» under «کنترل کیفیت حین تولید» (issue #119), modelled on
+ * «پرونده فنی تجهیزات» (`/pm-plans`): a shelf of equipment folders, one per equipment in service in
+ * the region «تجهیزات فعال», each a link to its QC folder `/qc-equipment/:equipmentId`, its line
+ * saying how many QC activities it holds. Retired equipment's folders stay readable in the
+ * collapsed «تجهیزات کنار گذاشته شده» panel, opened by a search that finds one. One request: `GET
+ * /api/qc-equipment`.
  */
 @Component({
   selector: 'app-qc-equipment-page',

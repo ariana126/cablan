@@ -48,7 +48,7 @@ const DISPLAYED_COLUMNS = [
 ];
 
 /**
- * `/finance/customer-accounts` — «مالی › حساب‌های مشتریان» (finance area 4, design
+ * `/finance/customer-accounts` — «فروش › حساب‌های مشتریان» (finance area 4, design
  * `2026-12-21-finance-receipts-credit-design.md` §5.4): every customer with a receipt, a credit or a
  * firm obligation, by detail code as the API orders them, each linking to its account.
  *

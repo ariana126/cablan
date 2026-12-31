@@ -26,7 +26,7 @@ import { equipmentQrPayload } from '../src/app/core/qc/equipment-qr';
  * rather than a trimmed one. Visiting a page opens the categories that hold it, so between them the
  * routes below grade every branch of the drawer expanded.
  *
- * On `/` that role's home shortcuts render four groups (issue #79; «مالی» with finance on) — the section,
+ * On `/` that role's home shortcuts render five groups (issue #79; «فروش» with finance on) — the section,
  * heading and link markup every role's home shares.
  */
 const publicRoutes = ['/login'];
@@ -1536,7 +1536,7 @@ async function seedAuthenticatedPage(page: Page): Promise<void> {
       json: { id: '1', name: 'کاربر نمونه', username: 'sample.user', role: 'system_admin' },
     }),
   );
-  // Every startup-toggled section on, so the drawer grades «مالی» and its page renders.
+  // Every startup-toggled section on, so the drawer grades the finance folders and their pages render.
   await page.route('**/api/features', (route) => route.fulfill({ json: { finance: true } }));
   await page.route('**/api/finance/proformas', (route) =>
     route.fulfill({

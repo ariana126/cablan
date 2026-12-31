@@ -22,9 +22,12 @@ const PAGE_PATHS = [
   'users',
   'pm-plans',
   'pm-plans/:equipmentId',
+  'qc-equipment',
+  'qc-equipment/:equipmentId',
   'finance/sales-plan',
   'finance/follow-ups',
   'finance/proformas',
+  'finance/proformas/:reference',
   'finance/invoices',
   'finance/customer-accounts',
   'finance/cheques',
@@ -117,55 +120,58 @@ describe('AppShell', () => {
   }
 
   // Finance area 0 (ADR 0012).
-  describe('«مالی»', () => {
-    it('offers a Sales Accountant only «مالی», a disclosure holding its six pages, while finance is on', async () => {
+  describe('the finance folders', () => {
+    it('offers a Sales Accountant only «فروش» and «مالی», holding their six pages, while finance is on', async () => {
       session.store(fakeAccessToken());
       await switchOn({ finance: true });
       const shell = await renderShellFor(Role.sales_accountant);
 
-      expect(visibleLabels(shell)).toEqual(['مالی']);
-      const finance = categoryButton(shell, 'مالی');
-      expect(finance.getAttribute('aria-expanded')).toBe('false');
+      expect(visibleLabels(shell)).toEqual(['فروش', 'مالی']);
+      expect(categoryButton(shell, 'فروش').getAttribute('aria-expanded')).toBe('false');
 
-      finance.click();
+      categoryButton(shell, 'فروش').click();
+      categoryButton(shell, 'مالی').click();
       await settle();
 
       expect(visibleLabels(shell)).toEqual([
-        'مالی',
-        'تراز فروش',
+        'فروش',
         'پیگیری‌ها',
         'پیش‌فاکتورها',
         'فاکتورهای بدون پیش‌فاکتور',
         'حساب‌های مشتریان',
         'چک‌های دریافتی',
+        'مالی',
+        'تراز فروش',
       ]);
       const links = visibleEntries(shell).filter((entry) => entry.tagName === 'A');
       expect(links.map((link) => link.getAttribute('href'))).toEqual([
-        '/finance/sales-plan',
         '/finance/follow-ups',
         '/finance/proformas',
         '/finance/invoices',
         '/finance/customer-accounts',
         '/finance/cheques',
+        '/finance/sales-plan',
       ]);
     });
 
-    it('offers it to a System Admin while finance is on', async () => {
+    it('offers all three to a System Admin while finance is on', async () => {
       session.store(fakeAccessToken());
       await switchOn({ finance: true });
       const shell = await renderShellFor(Role.system_admin);
 
-      expect(visibleLabels(shell)).toContain('مالی');
+      expect(visibleLabels(shell)).toEqual(expect.arrayContaining(['فروش', 'خزانه', 'مالی']));
     });
 
     it.each([Role.system_admin, Role.sales_manager])(
-      'offers a %s no «مالی» while finance is off',
+      'offers a %s none of them while finance is off',
       async (role) => {
         session.store(fakeAccessToken());
         await switchOn({ finance: false });
         const shell = await renderShellFor(role);
 
-        expect(visibleLabels(shell)).not.toContain('مالی');
+        for (const folder of ['فروش', 'خزانه', 'مالی']) {
+          expect(visibleLabels(shell)).not.toContain(folder);
+        }
       },
     );
   });
@@ -173,38 +179,40 @@ describe('AppShell', () => {
   it('offers a System Admin every top-level category, collapsed, in menu order', async () => {
     const shell = await renderShellFor(Role.system_admin);
 
-    const categories = ['برنامه ریزی', 'کنترل کیفیت', 'فنی', 'اطلاعات پایه', 'مدیریت سیستم'];
+    // Finance is off here, so its three folders are missing.
+    const categories = [
+      'برنامه ریزی',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
+      'کنترل کیفیت حین تولید',
+      'نگهداری پیشگیرانه (PM)',
+      'اطلاعات پایه',
+      'مدیریت سیستم',
+    ];
     expect(visibleLabels(shell)).toEqual(categories);
     for (const label of categories) {
       expect(categoryButton(shell, label).getAttribute('aria-expanded')).toBe('false');
     }
   });
 
-  it('expands a category to show its children, nested categories included', async () => {
+  it('expands a category to show its pages', async () => {
     const shell = await renderShellFor(Role.system_admin);
 
-    categoryButton(shell, 'کنترل کیفیت').click();
+    categoryButton(shell, 'کنترل مصرف مواد').click();
     await settle();
 
-    expect(categoryButton(shell, 'کنترل کیفیت').getAttribute('aria-expanded')).toBe('true');
+    expect(categoryButton(shell, 'کنترل مصرف مواد').getAttribute('aria-expanded')).toBe('true');
     expect(visibleLabels(shell)).toEqual([
       'برنامه ریزی',
-      'کنترل کیفیت',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
       'آنالیز های روزانه',
-      'آنالیز های استاندارد',
-      'پرونده QC تجهیزات',
-      'بازرسی حین تولید',
-      'گزارشات',
-      'فنی',
+      'داشبورد روزانه',
+      'کنترل کیفیت حین تولید',
+      'نگهداری پیشگیرانه (PM)',
       'اطلاعات پایه',
       'مدیریت سیستم',
     ]);
-
-    categoryButton(shell, 'گزارشات').click();
-    await settle();
-
-    expect(visibleLabels(shell)).toContain('داشبورد روزانه');
-    expect(visibleLabels(shell)).toContain('پایش بازرسی حین تولید');
   });
 
   it('collapses an expanded category again', async () => {
@@ -232,14 +240,21 @@ describe('AppShell', () => {
   it('withholds the system administration category from Management', async () => {
     const shell = await renderShellFor(Role.management);
 
-    expect(visibleLabels(shell)).toEqual(['برنامه ریزی', 'کنترل کیفیت', 'اطلاعات پایه']);
+    expect(visibleLabels(shell)).toEqual([
+      'برنامه ریزی',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
+      'کنترل کیفیت حین تولید',
+      'اطلاعات پایه',
+    ]);
   });
 
   // Issue #101: the Reporter reads the orders under «برنامه ریزی» (issue #130: the QC Inspector no longer does).
-  it('offers a Reporter only planning and quality control', async () => {
+  it('offers a Reporter planning, product engineering and material consumption', async () => {
     expect(visibleLabels(await renderShellFor(Role.reporter))).toEqual([
       'برنامه ریزی',
-      'کنترل کیفیت',
+      'مهندسی محصول',
+      'کنترل مصرف مواد',
     ]);
   });
 
@@ -253,11 +268,10 @@ describe('AppShell', () => {
     expect(brand?.textContent).toContain('کابلان');
   });
 
-  it('opens the categories that hold the current page', async () => {
+  it('opens the category that holds the current page', async () => {
     const shell = await renderShellFor(Role.reporter, '/boms/dashboard');
 
-    expect(categoryButton(shell, 'کنترل کیفیت').getAttribute('aria-expanded')).toBe('true');
-    expect(categoryButton(shell, 'گزارشات').getAttribute('aria-expanded')).toBe('true');
+    expect(categoryButton(shell, 'کنترل مصرف مواد').getAttribute('aria-expanded')).toBe('true');
     expect(visibleLabels(shell)).toContain('داشبورد روزانه');
   });
 
@@ -274,15 +288,21 @@ describe('AppShell', () => {
     expect(current[0].textContent?.trim()).toBe('داشبورد روزانه');
   });
 
-  // Issue #92: an equipment's folder has no entry of its own; the board it is opened from stands in.
-  it('keeps «پرونده فنی تجهیزات» marked as current inside an equipment folder', async () => {
-    const shell = await renderShellFor(Role.technical_manager, '/pm-plans/e1');
+  // A page opened from another has no entry of its own; the one it is opened from stands in.
+  it.each([
+    ['/pm-plans/e1', 'نگهداری پیشگیرانه (PM)', 'پرونده فنی تجهیزات'],
+    ['/qc-equipment/3', 'کنترل کیفیت حین تولید', 'پرونده QC تجهیزات'],
+    ['/finance/proformas/P-1', 'فروش', 'پیش‌فاکتورها'],
+  ])('opens %s’s folder «%s» and marks «%s» as current', async (url, folder, page) => {
+    session.store(fakeAccessToken());
+    await switchOn({ finance: true });
+    const shell = await renderShellFor(Role.system_admin, url);
     const current = [...shell.querySelectorAll('nav a')].filter(
       (link) => link.getAttribute('aria-current') === 'page',
     );
 
-    expect(categoryButton(shell, 'فنی').getAttribute('aria-expanded')).toBe('true');
-    expect(current.map((link) => link.textContent?.trim())).toEqual(['پرونده فنی تجهیزات']);
+    expect(categoryButton(shell, folder).getAttribute('aria-expanded')).toBe('true');
+    expect(current.map((link) => link.textContent?.trim())).toEqual([page]);
   });
 
   it('navigates to a page when its entry is selected', async () => {
@@ -345,12 +365,7 @@ describe('AppShell', () => {
     it('shows the way from home down the tree to the current page as a breadcrumb', async () => {
       const shell = await renderShellFor(Role.system_admin, '/boms/dashboard');
 
-      expect(crumbLabels(shell)).toEqual([
-        'صفحهٔ اصلی',
-        'کنترل کیفیت',
-        'گزارشات',
-        'داشبورد روزانه',
-      ]);
+      expect(crumbLabels(shell)).toEqual(['صفحهٔ اصلی', 'کنترل مصرف مواد', 'داشبورد روزانه']);
       expect(breadcrumb(shell)?.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe(
         'داشبورد روزانه',
       );
@@ -378,7 +393,11 @@ describe('AppShell', () => {
     it('leads to the board from inside an equipment folder', async () => {
       const shell = await renderShellFor(Role.system_admin, '/pm-plans/e1');
 
-      expect(crumbLabels(shell)).toEqual(['صفحهٔ اصلی', 'فنی', 'پرونده فنی تجهیزات']);
+      expect(crumbLabels(shell)).toEqual([
+        'صفحهٔ اصلی',
+        'نگهداری پیشگیرانه (PM)',
+        'پرونده فنی تجهیزات',
+      ]);
     });
 
     it('shows no breadcrumb on home', async () => {

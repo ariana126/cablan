@@ -67,6 +67,24 @@ export const AppShell = {
       .of(AppShell.mainMenu())
       .describedAs('main menu entries'),
 
+  /**
+   * Every category button of the main menu, at any depth, in the order the menu draws them. By the
+   * `aria-expanded` each carries, not by role: that also finds one inside a shut category.
+   */
+  mainMenuCategories: () =>
+    PageElements.located(By.css('button[aria-expanded]'))
+      .of(AppShell.mainMenu())
+      .describedAs('main menu categories'),
+
+  /**
+   * The page links a category holds itself, not through a nested one. `groupId` is what its
+   * button's `aria-controls` names; the group has no role or name of its own.
+   */
+  mainMenuPagesOfGroup: (groupId: string) =>
+    PageElements.located(By.css(`[id="${groupId}"] > a`))
+      .of(AppShell.mainMenu())
+      .describedAs(`main menu entries of «${groupId}»`),
+
   logOutMenuItem: () =>
     PageElement.located(
       By.role('menuitem', { name: 'خروج از سیستم', exact: true }),

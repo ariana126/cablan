@@ -3,7 +3,7 @@ import { By, PageElement, PageElements } from '@serenity-js/web';
 const CUSTOMER_ACCOUNTS = 'حساب‌های مشتریان';
 
 /**
- * Lean Page Object for `/finance/customer-accounts` — «حساب‌های مشتریان» under «مالی» (finance area
+ * Lean Page Object for `/finance/customer-accounts` — «حساب‌های مشتریان» under «فروش» (finance area
  * 4; markup contract pinned in `docs/superpowers/plans/2026-12-21-finance-receipts-credit.md`, "UI
  * markup contract"). Locates elements and reports what they say — nothing else; the behaviour lives
  * in `screenplay/finance/receipts-and-credit.ts`.

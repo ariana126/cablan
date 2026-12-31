@@ -114,9 +114,10 @@ const failureOf = (error: unknown): PmCalendarFailure | null => {
 };
 
 /**
- * `/pm-schedule/overview` — «برنامه PM» under «فنی» (issue #90; «گزارش PM» before it). Every PM
- * occurrence in a stretch of time, past or future, as a Jalali month **calendar** (the default) or a
- * **table**, chosen with a single-selection toggle at the top. Read-only.
+ * `/pm-schedule/overview` — «برنامه PM» under «نگهداری پیشگیرانه (PM)» (issue #90; «گزارش PM»
+ * before it). Every PM occurrence in a stretch of time, past or future, as a Jalali month
+ * **calendar** (the default) or a **table**, chosen with a single-selection toggle at the top.
+ * Read-only.
  *
  * - **The filters are shared** and sit above both views: equipment, activity, status, performer and
  *   specialty (issue #108), each «همه» by default, sent to the API as query parameters — the page

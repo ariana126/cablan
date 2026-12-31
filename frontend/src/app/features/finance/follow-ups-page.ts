@@ -50,7 +50,7 @@ const addressOf = ({ customer, kind }: FollowUpFilter) => ({
 });
 
 /**
- * `/finance/follow-ups` — «مالی › پیگیری‌ها» (finance area 8, design
+ * `/finance/follow-ups` — «فروش › پیگیری‌ها» (finance area 8, design
  * `2026-12-22-finance-follow-up-design.md`): everything somebody still has to act on, a group per
  * kind with its count and total, each item leading to the page that puts it right. Read-only: an
  * item is never ticked off, it goes once its cause has.

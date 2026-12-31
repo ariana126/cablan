@@ -23,7 +23,7 @@ import { keepingTheSpotlight } from '../../screenplay/common/spotlight';
 // «آنالیز روزانه جدیدی ثبت شده باشد» — step-definitions/bom-registration/registring-bom.steps.ts
 // (reads `GET boms` for the attempt this file's registration step remembers).
 
-// قانون: هر نقش دقیقاً میانبرهای تأیید شده خود را … در صفحه اصلی می بیند
+// قانون: هر نقش دقیقاً میانبرهای تأیید شده خود را … به ترتیب آن ها، در صفحه اصلی می بیند
 
 When('{actor} صفحه اصلی را مشاهده می کند', (actor: Actor) =>
   actor.attemptsTo(ViewHomePage()),
@@ -47,7 +47,7 @@ When(
   registerDailyBomFromTheHomePage,
 );
 
-// قانون: میانبرهای صفحه اصلی همیشه از نقش فعلی کاربر پیروی می کنند
+// قانون: میانبرهای صفحه اصلی همیشه از نقش فعلی کاربر پیروی می کنند و زیر ماژول های او …
 //
 // Passive, so the API: the persona's account is provisioned (logging them in, which also leaves
 // their credentials on their own notepad for the browser login that follows), then the admin
@@ -104,13 +104,14 @@ Then('فهرست اجزا به او نشان داده شود', () =>
   actorInTheSpotlight().attemptsTo(EnsureComponentListShown()),
 );
 
-// قانون: میانبر اسکن QR تجهیز کنترل کیفیت، اسکن را مستقیماً آغاز می کند (issue #160 writes down
-// issue #130's behaviour) — the browser: the shortcut on the home page, then the page it opened.
+// قانون: میانبر اسکن QR تجهیز کنترل کیفیت حین تولید، اسکن را مستقیماً آغاز می کند (issue #160
+// writes down issue #130's behaviour) — the browser: the shortcut on the home page, then the page it
+// opened.
 
 When(
-  '{actor} میانبر اسکن QR تجهیز گروه کنترل کیفیت را در صفحه اصلی می زند',
+  '{actor} میانبر اسکن QR تجهیز گروه کنترل کیفیت حین تولید را در صفحه اصلی می زند',
   (actor: Actor) =>
-    actor.attemptsTo(UseTheScanShortcutOfTheGroup('کنترل کیفیت')),
+    actor.attemptsTo(UseTheScanShortcutOfTheGroup('کنترل کیفیت حین تولید')),
 );
 
 Then('صفحه بازرسی حین تولید با دوربین اسکن باز به او نشان داده شود', () =>
@@ -119,13 +120,14 @@ Then('صفحه بازرسی حین تولید با دوربین اسکن باز 
   ),
 );
 
-// قانون: میانبر اسکن QR تجهیز فنی، اسکن را مستقیماً در برنامه روزانه آغاز می کند (issue #161) —
-// the browser: the «فنی» group's shortcut on the home page, then the daily list it opened with the
-// camera open.
+// قانون: میانبر اسکن QR تجهیز نگهداری پیشگیرانه (PM)، اسکن را مستقیماً در برنامه روزانه آغاز
+// می کند (issue #161) — the browser: that group's shortcut on the home page, then the daily list it
+// opened with the camera open.
 
 When(
-  '{actor} میانبر اسکن QR تجهیز گروه فنی را در صفحه اصلی می زند',
-  (actor: Actor) => actor.attemptsTo(UseTheScanShortcutOfTheGroup('فنی')),
+  '{actor} میانبر اسکن QR تجهیز گروه نگهداری پیشگیرانه \\(PM) را در صفحه اصلی می زند',
+  (actor: Actor) =>
+    actor.attemptsTo(UseTheScanShortcutOfTheGroup('نگهداری پیشگیرانه (PM)')),
 );
 
 Then('برنامه روزانه با دوربین اسکن باز به او نشان داده شود', () =>
