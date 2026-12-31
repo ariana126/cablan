@@ -77,19 +77,23 @@ Design: `docs/superpowers/specs/2026-12-15-product-classification-design.md`.
   applied once `confirmed`, and is carried into every snapshot.
 - Correct the code of a folder or product in use, and switch a product's naming between automatic (its
   family's name and the values shown) and manual (typed whole). Confirmed.
+- Classify a product without a family (marked ` *`, coded `TMP-<n>`) that is in use: give it a family and
+  values, its full name and code following (design
+  `docs/superpowers/specs/2026-12-31-classify-starred-product-design.md`). Confirmed, and carried into every
+  snapshot. Management and the Factory Manager may classify one only while it has no MI.
 
 **Nobody**, the System Admin included:
 
 - makes, renames, moves or deletes a folder: folders follow from the products;
-- changes a registered product's family or values: it is deleted and registered again;
+- changes a classified product's family or values: it is deleted and registered again;
 - removes a value a product uses, or an attribute from a family with products.
 
 Every tree code is the system's, the smallest free `01`–`99` under its parent, and an edit may only set
 another free one.
 
-## Temporary products: no exception
+## Temporary products: no exception of their own
 
-They follow the rule like any product (design
+They follow the rule, and the exceptions above, like any product (design
 `docs/superpowers/specs/2026-12-16-temporary-product-registration-design.md`). While the System Admin has
 the switch on, product writers may register one by its full name alone: no family, marked ` *`, coded
 `TMP-<n>`, the one code outside `01`–`99` and never given twice.

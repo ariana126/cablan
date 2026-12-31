@@ -37,7 +37,7 @@ Only the System Admin may (`canCorrectRecordsInUse`). The dialogs save through `
   refused re-send shows. It isn't the submit button either, which is disabled while the save is pending.
 - **`correctable` is the dialog's own judgement**: a change the correction doesn't cover gets the plain refusal.
 - **`{ beforeConfirming }` is a step before the confirmation**, where `false` stops the save. **`{ impact }`** says what
-  will be touched; the buttons never wait for it.
+  will be touched; the buttons never wait for it. **`{ change }`** puts a sentence of what changes before the message.
 - **Retired equipment that nothing references answers `equipment-retired` instead**, so its dialog sends the System
   Admin's rename again with the flag directly.
 - A spec signs in with `signInAs`, then uses `answerCorrectionConfirmation` or `askedToConfirm`

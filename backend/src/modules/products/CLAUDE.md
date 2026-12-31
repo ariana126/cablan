@@ -47,9 +47,9 @@ The mechanism is in `src/framework/application/dependents/CLAUDE.md`, and who ma
 Design: `docs/superpowers/specs/2026-12-15-product-classification-design.md`. People define families, attributes
 and values; products' names and the folder tree follow from them.
 
-- **A product's family and values are fixed at registration.** Only adding an attribute to its family gives it
-  another. `classification()` is `null` for a product carried over or registered as temporary, and no route
-  gives one a family.
+- **A product's family and values are fixed once it has them.** Only adding an attribute to its family gives it
+  another. `classification()` is `null` for a product carried over or registered as temporary, and only
+  `ClassifyProductHandler` gives such a product a family.
 - **`name` holds what was typed**: the full name when naming is `manual`, `''` when `automatic`. Read
   `fullName` to show a product. No change of the classification alters a manual name, but the product's folders
   and full code still follow.
@@ -77,7 +77,8 @@ planned first (`ProductStructurePlan`), then refused or applied whole. Its comme
 ## The product tree
 
 A folder exists exactly while a product is below it, so nobody makes, names, moves or deletes one.
-Registering finds or makes them, deleting prunes them upwards, and neither records an event for a folder.
+Registering and classifying find or make them, deleting prunes them upwards, and none of these records an event
+for a folder.
 
 - **Codes**: the system gives the smallest free `01`–`99` under the parent, folders and products sharing the
   numbers. A product keeps its code when its folders change; folders made by a reorder are coded anew.

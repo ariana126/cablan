@@ -15,7 +15,7 @@ Designs in `docs/superpowers/specs/`: `2026-12-15-product-classification-design.
 - **`fullName` and `fullCode` are the server's: never derive them.** Every page that names a product shows its
   `fullName`, or the `productName` snapshot of it.
 - **Unclassified products** (`familyId: null`) have a name ending in « *» and a code `TMP-<n>`. They come from before
-  families, or were registered as temporary. Nothing puts one in a family: that takes a similar product.
+  families, or were registered as temporary. «طبقه‌بندی محصول» on its page puts one in a family, in place and once.
 - **`code` and `fullCode` may be `null`**: shown as «-».
 - **A code is checked and sent only when it changed** (`changedTreeNodeCode`). `TMP-<n>` may not be typed, but must
   survive a rename. The create form has no code, since the server assigns it.
@@ -45,8 +45,13 @@ Designs in `docs/superpowers/specs/`: `2026-12-15-product-classification-design.
 
 ## The product form
 
-- **A registered product's family and values never change**: an edit shows them as facts, and another combination is a
+- **A classified product's family and values never change**: an edit shows them as facts, and another combination is a
   similar product.
+- **`mode: 'classify'` starts from nothing**, automatic naming included: the old manual name is the one to lose. It saves
+  as an edit does, through `CorrectionConfirmation`. `product-already-classified`, and for anyone but the System Admin
+  `record-has-dependents`, go in the form's alert.
+- **Trap: an `entity-not-found` while classifying may be the product or a chosen value.** Only `entityId` tells them apart
+  (`isOutdatedChoice`).
 - **A refusal by the API that is not a 400 on a field goes in the form's alert**, never under a field: a `mat-error` is
   no alert, so a refused save would look unanswered to whatever waits for the dialog to close or to alert. So does a
   save while no family is defined, which has no field to sit under.
