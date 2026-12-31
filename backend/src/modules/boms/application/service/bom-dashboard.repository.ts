@@ -22,11 +22,11 @@ import { Identity } from '@framework/domain';
 // separate "from 1970 to 9999" pair would change the empty-set semantics in
 // subtle ways the rest of the reporting layer never agreed on.
 //
-// The approval filters are the report's own (`BomReportFilters`), with its
-// semantics unchanged: absent = unfiltered, `[]` = match nothing, several
-// values = any of them, and `''` among the reviewers = no reviewer. Both
-// reads apply them to the daily BOMs themselves, so a product row's count and
-// newest registration cover only the matching daily BOMs.
+// The approval and shift filters are the report's own (`BomReportFilters`),
+// with its semantics unchanged: absent = unfiltered, `[]` = match nothing,
+// several values = any of them, and `''` among the reviewers = no reviewer.
+// Both reads apply them to the daily BOMs themselves, so a product row's count
+// and newest registration cover only the matching daily BOMs.
 //
 // `orderNumber`/`trackingNumber` are the dashboard's own free-text searches,
 // not the report's multi-value `orderNumbers`/`trackingNumbers`: a single
@@ -35,7 +35,7 @@ import { Identity } from '@framework/domain';
 // whitespace-only means unfiltered. They AND with every other filter.
 export interface BomDashboardFilters extends Pick<
   BomReportFilters,
-  'approvalStatuses' | 'reviewers'
+  'approvalStatuses' | 'reviewers' | 'shifts' | 'registeredInWindows'
 > {
   readonly from?: Date;
   readonly to?: Date;

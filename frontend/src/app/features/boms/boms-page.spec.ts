@@ -23,6 +23,11 @@ import { BomsPage } from './boms-page';
 import { ConfirmDeleteBomDialog } from './confirm-delete-bom-dialog';
 import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
 import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 
 const filterOptions = {
   orderNumbers: ['ORD-2001', 'ORD-2002'],
@@ -557,6 +562,7 @@ describe('BomsPage', () => {
       'فیلتر کنترلگر',
       'فیلتر وضعیت تایید',
       'فیلتر تایید/رد کننده',
+      'فیلتر زمان',
     ]);
   });
 
@@ -832,67 +838,149 @@ describe('BomsPage', () => {
     expect(findButton(root, 'پاک کردن فیلترها')).toBeDefined();
   });
 
-  it('applies a picked registered-at bound as an ISO instant', async () => {
-    const { fixture, httpMock, root } = await setUp();
-    flushInitial(httpMock);
-    await fixture.whenStable();
+  describe('the time filter', () => {
+    const SHIFTS = [
+      { date: '1403/04/01', name: 'صبح' },
+      { date: '1403/05/01', name: 'صبح' },
+    ];
+    const TWO_MORNINGS: AppTimeFilter = { kind: 'shifts', shifts: SHIFTS };
+    const RANGE: AppTimeFilter = {
+      kind: 'range',
+      from: '2024-06-21T04:30:00.000Z',
+      to: '2024-06-22T16:30:00.000Z',
+    };
+    const chipOf = (filter: AppTimeFilter) => `حذف فیلتر ${timeFilterChipLabel(filter)}`;
 
-    // The fields take no typing; «اکنون» is the picker the page itself can press without a calendar.
-    const before = Date.now();
-    root.querySelector<HTMLButtonElement>('button[aria-label="اکنون برای آغاز بازه ثبت"]')?.click();
-    await fixture.whenStable();
+    async function openPage() {
+      const page = await setUp();
+      flushInitial(page.httpMock, [row1], 87);
+      await page.fixture.whenStable();
+      return page;
+    }
 
-    const form = root.querySelector('form');
-    form?.dispatchEvent(new Event('submit', { cancelable: true }));
-    tick();
+    /** Opens a filter's dialog, which answers with `result` at once. */
+    function choose(root: HTMLElement, column: string, result: unknown) {
+      const openSpy = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(result) } as MatDialogRef<unknown, unknown>);
+      filterButton(root, column)?.click();
+      tick();
+      return openSpy;
+    }
 
-    const request = expectReportRequest(httpMock);
-    const filters = (request.request.body as { filters: Record<string, string> }).filters;
-    expect(Object.keys(filters)).toEqual(['registeredAtFrom']);
-    const from = new Date(filters['registeredAtFrom']).getTime();
-    expect(from).toBeGreaterThanOrEqual(before);
-    expect(from).toBeLessThanOrEqual(Date.now());
+    const dataOf = (openSpy: ReturnType<typeof choose>) =>
+      openSpy.mock.lastCall?.[1]?.data as TimeFilterDialogData;
 
-    request.flush({ items: [row1], total: 1 });
-    await fixture.whenStable();
-  });
+    function bodyOfNextReport(httpMock: HttpTestingController): unknown {
+      const request = expectReportRequest(httpMock);
+      request.flush({ items: [row1], total: 87 });
+      return request.request.body;
+    }
 
-  it('applies a preset range on the press, without waiting for «اعمال بازه»', async () => {
-    const { fixture, httpMock, root } = await setUp();
-    flushInitial(httpMock);
-    await fixture.whenStable();
+    it('is one button beside the other filters, with no date band on the page', async () => {
+      const { root } = await openPage();
 
-    findButton(root, 'امروز')?.dispatchEvent(new Event('click'));
-    tick();
+      const button = filterButton(root, 'زمان');
+      expect(button?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      expect(button?.closest('[role="group"]')?.getAttribute('aria-label')).toBe('فیلترهای گزارش');
+      expect(root.querySelector('form')).toBeNull();
+      expect(findButton(root, 'اعمال بازه')).toBeUndefined();
+      expect(findButton(root, 'امروز')).toBeUndefined();
+    });
 
-    const request = expectReportRequest(httpMock);
-    const filters = (request.request.body as { filters: Record<string, string> }).filters;
-    const from = new Date(filters['registeredAtFrom']);
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
+    it('lists the daily BOMs of the chosen shifts from the first page, and exports the same', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      vi.spyOn(TestBed.inject(FileSaver), 'save').mockReturnValue(undefined);
+      choose(root, 'نام جز', { selected: ['مغزی'] });
+      bodyOfNextReport(httpMock);
+      await fixture.whenStable();
+      root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
+      tick();
+      expect(bodyOfNextReport(httpMock)).toMatchObject({ page: 2 });
+      await fixture.whenStable();
 
-    expect(from).toEqual(midnight);
-    expect(new Date(filters['registeredAtTo']).getTime()).toBeLessThanOrEqual(Date.now());
+      const openSpy = choose(root, 'زمان', TWO_MORNINGS);
 
-    request.flush({ items: [row1], total: 1 });
-    await fixture.whenStable();
-  });
+      expect(openSpy).toHaveBeenCalledWith(TimeFilterDialog, expect.anything());
+      expect(dataOf(openSpy).current).toBeUndefined();
+      const filters = { componentNames: ['مغزی'], shifts: SHIFTS };
+      expect(bodyOfNextReport(httpMock)).toEqual({ page: 1, pageSize: 20, filters });
+      await fixture.whenStable();
 
-  it('leaves the checkbox filters alone when a preset range is applied', async () => {
-    const { fixture, httpMock, root } = await setUp();
-    flushInitial(httpMock);
-    await fixture.whenStable();
+      openSpy.mockRestore();
+      chooseExportFormat(root, 0);
+      const exported = httpMock.expectOne({ method: 'POST', url: '/api/boms/report/export' });
+      expect(exported.request.body.filters).toEqual(filters);
+      exported.flush(new Blob(['xlsx']));
+      await fixture.whenStable();
+    });
 
-    findButton(root, '۷ روز گذشته')?.dispatchEvent(new Event('click'));
-    tick();
+    it('counts its shifts on the button and has one chip, which lifts it from the first page', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      choose(root, 'زمان', TWO_MORNINGS);
+      bodyOfNextReport(httpMock);
+      await fixture.whenStable();
+      root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
+      tick();
+      bodyOfNextReport(httpMock);
+      await fixture.whenStable();
 
-    const request = expectReportRequest(httpMock);
-    const filters = (request.request.body as { filters: Record<string, unknown> }).filters;
+      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
+        'فیلتر زمان، ۲ مقدار انتخاب شده',
+      );
+      expect(removeFilterLabels(root)).toEqual([chipOf(TWO_MORNINGS)]);
+      root.querySelector<HTMLButtonElement>(`[aria-label="${chipOf(TWO_MORNINGS)}"]`)?.click();
+      tick();
 
-    expect(Object.keys(filters).sort()).toEqual(['registeredAtFrom', 'registeredAtTo']);
+      expect(bodyOfNextReport(httpMock)).toEqual({ page: 1, pageSize: 20, filters: {} });
+      await fixture.whenStable();
+      expect(removeFilterLabels(root)).toEqual([]);
+    });
 
-    request.flush({ items: [row1], total: 1 });
-    await fixture.whenStable();
+    it('lists a free range by its bounds, in place of the shifts before it', async () => {
+      const { httpMock, root } = await openPage();
+      choose(root, 'زمان', TWO_MORNINGS);
+      bodyOfNextReport(httpMock);
+      choose(root, 'زمان', RANGE);
+
+      expect(bodyOfNextReport(httpMock)).toEqual({
+        page: 1,
+        pageSize: 20,
+        filters: { registeredAtFrom: RANGE.from, registeredAtTo: RANGE.to },
+      });
+    });
+
+    it('reopens on the filter in use, and a cancel keeps it', async () => {
+      const { httpMock, root } = await openPage();
+      choose(root, 'زمان', TWO_MORNINGS);
+      bodyOfNextReport(httpMock);
+
+      // «انصراف» closes with an empty string, Escape with nothing.
+      expect(dataOf(choose(root, 'زمان', '')).current).toEqual(TWO_MORNINGS);
+      httpMock.expectNone({ method: 'POST', url: '/api/boms/report' });
+    });
+
+    it('is cleared with every other filter from an empty list', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      choose(root, 'زمان', TWO_MORNINGS);
+      expectReportRequest(httpMock).flush({ items: [], total: 0 });
+      await fixture.whenStable();
+
+      findButton(root, 'پاک کردن فیلترها')?.click();
+      tick();
+
+      expect(bodyOfNextReport(httpMock)).toEqual({ page: 1, pageSize: 20, filters: {} });
+    });
+
+    it('gives its dialog the shift calendar to read', async () => {
+      const { httpMock, root } = await openPage();
+      const { loadDays, loadPreset } = dataOf(choose(root, 'زمان', undefined));
+
+      loadDays('2024-06-21', '2024-07-21').subscribe();
+      httpMock.expectOne('/api/shift-calendar/days?from=2024-06-21&to=2024-07-21').flush([]);
+      loadPreset('previous').subscribe();
+      httpMock.expectOne('/api/shift-calendar/recent-shifts?preset=previous').flush([]);
+    });
   });
 
   it('opens the detail dialog for the row its button was clicked on', async () => {

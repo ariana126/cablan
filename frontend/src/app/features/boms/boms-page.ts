@@ -9,7 +9,6 @@ import {
   untracked,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form, submit } from '@angular/forms/signals';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatDivider } from '@angular/material/divider';
@@ -31,16 +30,7 @@ import {
   MatTable,
 } from '@angular/material/table';
 
-import {
-  DateRangeFormModel,
-  EMPTY_DATE_RANGE,
-  appliedDateRange,
-  dateRangeSchema,
-  toIsoDateRange,
-} from '../../core/date/date-range-form';
 import { formatJalaliDay, formatLocalTime } from '../../core/date/jalali-datetime';
-import { DateRange, DateRangePresets } from '../../ui/date-range-presets/date-range-presets';
-import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import {
   AppBomDetail,
   AppBomReportFilterOptions,
@@ -76,12 +66,24 @@ import {
 } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { PageHeader } from '../../ui/page-header/page-header';
 import {
+  AppTimeFilter,
+  TIME_FILTER_FIELD,
+  timeFilterChip,
+  timeFilterCount,
+  timeFilterCriteria,
+} from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
+import {
   AppApprovalStatus,
   approvalStatusLabel,
   reviewerLabel,
   NO_REVIEWER_FILTER_LABEL,
   NO_REVIEWER_FILTER_VALUE,
 } from '../../core/i18n/approval-labels';
+import { ShiftSchedulingGateway } from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { BomEditDetailsDialog, BomEditDetailsDialogData } from './bom-edit-details-dialog';
 import { BomFormDialog, BomResampleSource } from './bom-form-dialog';
@@ -121,8 +123,7 @@ const BOM_EXPORT_FORMATS: readonly { key: BomExportFormat; label: string }[] = [
 ];
 
 /** The eight Excel-style checkbox filters, keyed exactly as `AppBomReportFilters`/`BomReportFiltersDto`
- * shape them. "تاریخ و زمان ثبت" is deliberately not one of them — see this file's own date-range
- * section for why. */
+ * shape them. The registration time is not one of them: «زمان» has a dialog of its own. */
 type CheckboxFilterKey =
   | 'orderNumbers'
   | 'trackingNumbers'
@@ -217,13 +218,9 @@ function toAppBom(detail: AppBomDetail): AppBom {
  *
  * **Filterable fields do not mirror the list's columns 1:1, on purpose**: "نام جز" is filterable but
  * never a column (components only ever appear in the detail dialog), and "تاریخ و زمان ثبت" is a
- * column filtered by a range instead (below). The filter buttons below live in their own toolbar
- * rather than inside a column header for exactly that reason.
- *
- * **"تاریخ و زمان ثبت" gets a persistent range control, never an Excel-style checkbox panel** —
- * `filter-options` returns no distinct values for it, so there is nothing to build a checkbox list
- * from. It stays visible at all times (not behind its own "فیلتر" button) since applying it is a
- * single action, not a multi-value selection to build up.
+ * column filtered by «زمان»: shifts, or a free range, picked in the shared `TimeFilterDialog`. The
+ * filter buttons below live in their own toolbar rather than inside a column header for exactly that
+ * reason.
  *
  * **A tenth "عملیات" column carries the "جزئیات", "ویرایش" and "حذف" buttons.** The feature's own
  * "لیست فقط شامل ستون های زیر باشد" rule enumerates the nine *business* columns this page must
@@ -254,11 +251,9 @@ function toAppBom(detail: AppBomDetail): AppBom {
   imports: [
     ActiveFilters,
     DataSheet,
-    DateRangePresets,
     EmptyState,
     ErrorBanner,
     FilterButton,
-    JalaliDatetimeField,
     MatButton,
     MatCell,
     MatCellDef,
@@ -364,38 +359,6 @@ function toAppBom(detail: AppBomDetail): AppBom {
         }
       </mat-menu>
 
-      <!-- The date range: presets, the two bounds and «اعمال بازه», on a low band. -->
-      <div class="filter-bar" role="group" aria-label="بازهٔ ثبت">
-        <app-date-range-presets
-          label="بازه‌های آماده تاریخ و زمان ثبت"
-          (rangeSelected)="onPresetSelected($event)"
-        />
-
-        <form
-          novalidate
-          class="filter-bar__form"
-          (submit)="onApplyDateRange(); $event.preventDefault()"
-        >
-          <app-jalali-datetime-field
-            [field]="dateRangeForm.from"
-            dateLabel="از تاریخ ثبت"
-            timeLabel="از ساعت ثبت"
-            boundName="آغاز بازه ثبت"
-          />
-
-          <app-jalali-datetime-field
-            [field]="dateRangeForm.to"
-            dateLabel="تا تاریخ ثبت"
-            timeLabel="تا ساعت ثبت"
-            boundName="پایان بازه ثبت"
-          />
-
-          <button matButton="outlined" type="submit">
-            <mat-icon appIcon="calendar-check" />اعمال بازه
-          </button>
-        </form>
-      </div>
-
       <app-data-sheet
         heading="فهرست آنالیزها"
         [count]="loading() || reportResource.error() ? null : total()"
@@ -413,6 +376,11 @@ function toAppBom(detail: AppBomDetail): AppBom {
               (pressed)="openFilterDialog(field)"
             />
           }
+          <app-filter-button
+            [label]="timeFilterField.label"
+            [selectedCount]="timeFilterCount()"
+            (pressed)="openTimeFilterDialog()"
+          />
         </div>
 
         <app-active-filters
@@ -677,6 +645,7 @@ function toAppBom(detail: AppBomDetail): AppBom {
 })
 export class BomsPage {
   private readonly gateway = inject(BomReportGateway);
+  private readonly shiftCalendar = inject(ShiftSchedulingGateway);
   private readonly misGateway = inject(ManufacturingInstructionsGateway);
   private readonly currentUser = inject(CurrentUserStore);
   private readonly dialog = inject(MatDialog);
@@ -703,6 +672,7 @@ export class BomsPage {
     return code === null ? ['-'] : code.split(/(?<=\/)/);
   }
   protected readonly checkboxFilterFields = CHECKBOX_FILTER_FIELDS;
+  protected readonly timeFilterField = TIME_FILTER_FIELD;
   protected readonly exportFormats = BOM_EXPORT_FORMATS;
   protected readonly exporting = signal(false);
   protected readonly approvalStatusLabel = approvalStatusLabel;
@@ -726,17 +696,18 @@ export class BomsPage {
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   private readonly checkboxFilters = signal<CheckboxFilterSelections>(NO_CHECKBOX_FILTERS);
-  private readonly dateRangeFilters = signal<
-    Pick<AppBomReportFilters, 'registeredAtFrom' | 'registeredAtTo'>
-  >({});
+  private readonly timeFilter = signal<AppTimeFilter | undefined>(undefined);
 
   private readonly filters = computed<AppBomReportFilters>(() => {
     const { approvalStatuses, ...checkboxFilters } = this.checkboxFilters();
+    const { shifts, from, to } = timeFilterCriteria(this.timeFilter());
     return {
       ...checkboxFilters,
       // The dialog only ever offers the statuses `filter-options` listed, so these are statuses.
       approvalStatuses: approvalStatuses as AppApprovalStatus[] | undefined,
-      ...this.dateRangeFilters(),
+      shifts,
+      registeredAtFrom: from,
+      registeredAtTo: to,
     };
   });
 
@@ -745,20 +716,34 @@ export class BomsPage {
     return this.checkboxFilters()[key]?.length ?? 0;
   }
 
-  /** One chip per chosen value: «نام جز: مغزی» and «نام جز: روکش», each removable on its own. */
-  protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() =>
-    multiValueFilterChips(CHECKBOX_FILTER_FIELDS, this.checkboxFilters(), filterValueLabel),
-  );
+  protected readonly timeFilterCount = computed(() => {
+    const filter = this.timeFilter();
+    return filter === undefined ? 0 : timeFilterCount(filter);
+  });
+
+  /** One chip per chosen value, «نام جز: مغزی» and «نام جز: روکش», and one for the time. */
+  protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() => {
+    const timeFilter = this.timeFilter();
+    return [
+      ...multiValueFilterChips(CHECKBOX_FILTER_FIELDS, this.checkboxFilters(), filterValueLabel),
+      ...(timeFilter === undefined ? [] : [timeFilterChip(timeFilter)]),
+    ];
+  });
 
   protected readonly hasActiveFilters = computed(() => this.activeChips().length > 0);
 
   protected onRemoveFilter(chip: ActiveFilterChip): void {
-    this.checkboxFilters.update((current) => withoutFilterValue(current, chip));
+    if (chip.filterKey === TIME_FILTER_FIELD.key) {
+      this.timeFilter.set(undefined);
+    } else {
+      this.checkboxFilters.update((current) => withoutFilterValue(current, chip));
+    }
     this.pageIndex.set(0);
   }
 
   protected onClearFilters(): void {
     this.checkboxFilters.set(NO_CHECKBOX_FILTERS);
+    this.timeFilter.set(undefined);
     this.pageIndex.set(0);
   }
 
@@ -816,10 +801,6 @@ export class BomsPage {
   protected readonly rows = computed<AppBomReportRow[]>(() => this.reportResource.value().items);
   protected readonly total = computed(() => this.reportResource.value().total);
 
-  private readonly dateRangeModel = signal<DateRangeFormModel>(EMPTY_DATE_RANGE);
-
-  protected readonly dateRangeForm = form(this.dateRangeModel, dateRangeSchema);
-
   constructor() {
     effect(() => {
       if (this.register() !== 'true' || this.registerHandled) {
@@ -869,24 +850,6 @@ export class BomsPage {
     this.pageSize.set(event.pageSize);
   }
 
-  protected onApplyDateRange(): Promise<boolean> {
-    return submit(this.dateRangeForm, async () => {
-      const { from, to } = toIsoDateRange(this.dateRangeModel());
-
-      this.dateRangeFilters.set({ registeredAtFrom: from, registeredAtTo: to });
-      this.pageIndex.set(0);
-      return undefined;
-    });
-  }
-
-  /** A preset fills the two fields and applies immediately — pressing «۷ روز گذشته» and then having
-   * to press «اعمال بازه» as well would make the shortcut no shorter than picking the dates. The
-   * nine checkbox filters are left alone: this presets the range, it does not reset the report. */
-  protected onPresetSelected(range: DateRange): void {
-    this.dateRangeModel.set(appliedDateRange(range.from, range.to));
-    void this.onApplyDateRange();
-  }
-
   /** Exports the entire *filtered* result set — `this.filters()`, the same computed signal
    * `reportResource` consumes — never the currently rendered page: there is no page/pageSize
    * parameter on `BomReportGateway#export` at all, by design, so nothing here narrows the request to
@@ -922,6 +885,24 @@ export class BomsPage {
         }
         this.checkboxFilters.update((current) => ({ ...current, [field.key]: result.selected }));
         this.pageIndex.set(0);
+      });
+  }
+
+  protected openTimeFilterDialog(): void {
+    const data: TimeFilterDialogData = {
+      current: this.timeFilter(),
+      loadDays: (from, to) => this.shiftCalendar.days({ from, to }),
+      loadPreset: (preset) => this.shiftCalendar.recentShifts(preset),
+    };
+
+    this.dialog
+      .open(TimeFilterDialog, { data })
+      .afterClosed()
+      .subscribe((filter: AppTimeFilter | '' | undefined) => {
+        if (filter) {
+          this.timeFilter.set(filter);
+          this.pageIndex.set(0);
+        }
       });
   }
 

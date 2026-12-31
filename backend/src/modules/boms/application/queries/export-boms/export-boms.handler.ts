@@ -2,6 +2,7 @@ import {
   BomExportRecord,
   BomReportRepository,
 } from '@boms/application/service/bom-report.repository';
+import { ShiftWindowsResolver } from '@boms/application/service/shift-windows-resolver';
 import {
   roundWeight,
   StandardBomWeights,
@@ -30,10 +31,13 @@ export class ExportBomsHandler implements IQueryHandler<ExportBomsQuery> {
   constructor(
     private readonly bomReportRepository: BomReportRepository,
     private readonly standardBomWeights: StandardBomWeights,
+    private readonly shiftWindows: ShiftWindowsResolver,
   ) {}
 
   async execute(query: ExportBomsQuery): Promise<BomExportResult> {
-    const records = await this.bomReportRepository.exportRecords(query.filters);
+    const records = await this.bomReportRepository.exportRecords(
+      await this.shiftWindows.resolve(query.filters),
+    );
 
     const tablesById = new Map<string, StandardWeightTable | null>();
     const items: BomExportItem[] = [];

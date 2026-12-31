@@ -50,11 +50,11 @@ import { ProductDailyBomsDto } from './dto/product-daily-boms.dto';
 // gone (issue #130). See src/modules/boms/CLAUDE.md.
 //
 // Both endpoints take the same optional filters — the `from`/`to` pair
-// (inclusive on both ends) and the report's `approvalStatuses`/`reviewers`
-// — where an absent key means "unfiltered" and `[]` means "match nothing",
-// and are wired
-// through the `QueryBus` to their own application handlers — no direct
-// call into the dashboard repository from here.
+// (inclusive on both ends) and the report's
+// `approvalStatuses`/`reviewers`/`shifts` — where an absent key means
+// "unfiltered" and `[]` means "match nothing", and are wired through the
+// `QueryBus` to their own application handlers — no direct call into the
+// dashboard repository from here.
 //
 // One intentional non-404: a `:productId` that doesn't resolve to an
 // existing product is *not* a 404 from this controller. The application
@@ -178,7 +178,7 @@ export class BomDashboardController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      "List every product with at least one daily BOM in the given range matching the approval filters, with each product's count and newest registration over those matching daily BOMs, sorted by product name ascending",
+      "List every product with at least one daily BOM in the given range matching the approval and shift filters, with each product's count and newest registration over those matching daily BOMs, sorted by product name ascending",
   })
   @ApiOkResponse({ schema: DashboardProductsResponseSchema })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
@@ -201,7 +201,7 @@ export class BomDashboardController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      "List every daily BOM for the given product in the given range matching the approval filters, with each BOM's score (sum of |actualWeight - standardWeight| over its material lines) and a breakdown of those lines, sorted by score descending",
+      "List every daily BOM for the given product in the given range matching the approval and shift filters, with each BOM's score (sum of |actualWeight - standardWeight| over its material lines) and a breakdown of those lines, sorted by score descending",
   })
   @ApiOkResponse({ schema: ProductDailyBomsResponseSchema })
   @ApiBadRequestResponse({ schema: ValidationErrorSchema })
@@ -230,6 +230,7 @@ function toDashboardFilters(
     to: body.to === undefined ? undefined : new Date(body.to),
     approvalStatuses: body.approvalStatuses,
     reviewers: body.reviewers,
+    shifts: body.shifts,
     orderNumber: body.orderNumber,
     trackingNumber: body.trackingNumber,
   };

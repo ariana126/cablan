@@ -1,4 +1,5 @@
 import { BomDashboardRepository } from '@boms/application/service/bom-dashboard.repository';
+import { ShiftWindowsResolver } from '@boms/application/service/shift-windows-resolver';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
 import { ListDashboardProductsQuery } from './list-dashboard-products.query';
@@ -12,13 +13,14 @@ import { ProductDashboardSummary } from './product-dashboard-summary.read-model'
 export class ListDashboardProductsHandler implements IQueryHandler<ListDashboardProductsQuery> {
   constructor(
     private readonly bomDashboardRepository: BomDashboardRepository,
+    private readonly shiftWindows: ShiftWindowsResolver,
   ) {}
 
   async execute(
     query: ListDashboardProductsQuery,
   ): Promise<ProductDashboardSummary[]> {
     const records = await this.bomDashboardRepository.listDashboardProducts(
-      query.filters,
+      await this.shiftWindows.resolve(query.filters),
     );
     return records.map(
       (record) =>

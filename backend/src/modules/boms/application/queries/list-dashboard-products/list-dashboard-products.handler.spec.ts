@@ -3,6 +3,12 @@ import {
   BomDashboardRepository,
   ProductDashboardSummaryRecord,
 } from '@boms/application/service/bom-dashboard.repository';
+import {
+  noShifts,
+  SHIFTS,
+  shiftsResolvedToWindows,
+  WINDOWS,
+} from '@boms/application/support/shift-filter.fixtures';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 
 import { ListDashboardProductsHandler } from './list-dashboard-products.handler';
@@ -54,7 +60,7 @@ describe('ListDashboardProductsHandler', () => {
         lastRegisteredAt: new Date('2026-06-21T04:00:00.000Z'),
       },
     ]);
-    const sut = new ListDashboardProductsHandler(repository);
+    const sut = new ListDashboardProductsHandler(repository, noShifts());
 
     const result = await sut.execute(new ListDashboardProductsQuery({}));
 
@@ -78,7 +84,7 @@ describe('ListDashboardProductsHandler', () => {
 
   it('passes an absent from/to pair through to the repository unchanged', async () => {
     const repository = new InMemoryBomDashboardRepository();
-    const sut = new ListDashboardProductsHandler(repository);
+    const sut = new ListDashboardProductsHandler(repository, noShifts());
 
     await sut.execute(new ListDashboardProductsQuery({}));
 
@@ -87,7 +93,7 @@ describe('ListDashboardProductsHandler', () => {
 
   it('passes the date-range, approval and number filters through to the repository unchanged', async () => {
     const repository = new InMemoryBomDashboardRepository();
-    const sut = new ListDashboardProductsHandler(repository);
+    const sut = new ListDashboardProductsHandler(repository, noShifts());
     const filters: BomDashboardFilters = {
       from: new Date('2026-06-01T00:00:00.000Z'),
       to: new Date('2026-06-30T23:59:59.000Z'),
@@ -104,7 +110,7 @@ describe('ListDashboardProductsHandler', () => {
 
   it('keeps an empty approval filter as an empty list, not as absent', async () => {
     const repository = new InMemoryBomDashboardRepository();
-    const sut = new ListDashboardProductsHandler(repository);
+    const sut = new ListDashboardProductsHandler(repository, noShifts());
 
     await sut.execute(
       new ListDashboardProductsQuery({ approvalStatuses: [], reviewers: [] }),
@@ -118,10 +124,25 @@ describe('ListDashboardProductsHandler', () => {
 
   it('returns an empty list when the repository reports no products with daily BOMs in the range', async () => {
     const repository = new InMemoryBomDashboardRepository();
-    const sut = new ListDashboardProductsHandler(repository);
+    const sut = new ListDashboardProductsHandler(repository, noShifts());
 
     const result = await sut.execute(new ListDashboardProductsQuery({}));
 
     expect(result).toEqual([]);
+  });
+
+  it('counts within the stretches of the shifts asked for', async () => {
+    const repository = new InMemoryBomDashboardRepository();
+    const sut = new ListDashboardProductsHandler(
+      repository,
+      shiftsResolvedToWindows(),
+    );
+
+    await sut.execute(new ListDashboardProductsQuery({ shifts: SHIFTS }));
+
+    expect(repository.lastListFilters).toEqual({
+      shifts: SHIFTS,
+      registeredInWindows: WINDOWS,
+    });
   });
 });

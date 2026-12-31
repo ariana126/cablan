@@ -1,11 +1,10 @@
-import { AppBomDashboardRange } from '../../core/bom-dashboard/bom-dashboard-gateway';
-import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   AppApprovalStatus,
   approvalStatusLabel,
   NO_REVIEWER_FILTER_LABEL,
   NO_REVIEWER_FILTER_VALUE,
 } from '../../core/i18n/approval-labels';
+import { AppTimeFilter, timeFilterChip } from '../../ui/time-filter-dialog/time-filter';
 import { DashboardApprovalFilters } from './approval-filters';
 
 /** One line of the dashboard's scope summary: what is narrowed, and to what. */
@@ -15,7 +14,7 @@ export interface ScopeLine {
 }
 
 export interface DashboardScopeInput {
-  readonly range: AppBomDashboardRange;
+  readonly timeFilter: AppTimeFilter | undefined;
   readonly approvalFilters: DashboardApprovalFilters;
   /** Whether the visitor applied «وضعیت تایید» themselves — until then «در انتظار تایید» is the
    * page's default, and the summary says so. */
@@ -25,23 +24,6 @@ export interface DashboardScopeInput {
 
 const LIST_SEPARATOR = '، ';
 const NONE = 'هیچ‌کدام';
-
-function jalali(iso: string): string {
-  return formatJalaliDateTime(new Date(iso));
-}
-
-function rangeText({ from, to }: AppBomDashboardRange): string {
-  if (from && to) {
-    return `از ${jalali(from)} تا ${jalali(to)}`;
-  }
-  if (from) {
-    return `از ${jalali(from)}`;
-  }
-  if (to) {
-    return `تا ${jalali(to)}`;
-  }
-  return 'همهٔ تاریخ‌ها';
-}
 
 function statusText(
   statuses: readonly AppApprovalStatus[] | undefined,
@@ -69,18 +51,21 @@ function reviewerText(reviewers: readonly string[]): string {
 }
 
 /**
- * What the dashboard is showing, line by line (issue #113): the date range and the approval status
+ * What the dashboard is showing, line by line (issue #113): the time and the approval status
  * always — the latter calling out the page's «در انتظار تایید» default — then the reviewer filter and
  * the number searches when set. Every value in the visitor's words; derived from the filters alone.
  */
 export function dashboardScope({
-  range,
+  timeFilter,
   approvalFilters,
   statusesChosen,
   numberSearch,
 }: DashboardScopeInput): ScopeLine[] {
   const lines: ScopeLine[] = [
-    { label: 'بازهٔ زمانی', value: rangeText(range) },
+    {
+      label: 'بازهٔ زمانی',
+      value: timeFilter === undefined ? 'همهٔ تاریخ‌ها' : timeFilterChip(timeFilter).value,
+    },
     {
       label: 'وضعیت تایید',
       value: statusText(approvalFilters.approvalStatuses, statusesChosen),

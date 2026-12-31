@@ -14251,7 +14251,7 @@
             "bearer": []
           }
         ],
-        "summary": "List every product with at least one daily BOM in the given range matching the approval filters, with each product's count and newest registration over those matching daily BOMs, sorted by product name ascending",
+        "summary": "List every product with at least one daily BOM in the given range matching the approval and shift filters, with each product's count and newest registration over those matching daily BOMs, sorted by product name ascending",
         "tags": [
           "boms-dashboard"
         ]
@@ -14488,7 +14488,7 @@
             "bearer": []
           }
         ],
-        "summary": "List every daily BOM for the given product in the given range matching the approval filters, with each BOM's score (sum of |actualWeight - standardWeight| over its material lines) and a breakdown of those lines, sorted by score descending",
+        "summary": "List every daily BOM for the given product in the given range matching the approval and shift filters, with each BOM's score (sum of |actualWeight - standardWeight| over its material lines) and a breakdown of those lines, sorted by score descending",
         "tags": [
           "boms-dashboard"
         ]
@@ -24865,9 +24865,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "Not a shift planner"
           }
         },
         "security": [
@@ -24960,9 +24957,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "Not a shift planner"
           }
         },
         "security": [
@@ -25092,9 +25086,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "Not a shift planner"
           }
         },
         "security": [
@@ -38023,6 +38014,24 @@
           "rejected"
         ]
       },
+      "BomShiftFilterDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}/\\d{2}/\\d{2}$",
+            "example": "1405/10/16"
+          },
+          "name": {
+            "type": "string",
+            "example": "شب"
+          }
+        },
+        "required": [
+          "date",
+          "name"
+        ]
+      },
       "BomReportFiltersDto": {
         "type": "object",
         "properties": {
@@ -38107,6 +38116,14 @@
           "registeredAtTo": {
             "type": "string",
             "example": "2026-06-26T00:00:00.000Z"
+          },
+          "shifts": {
+            "maxItems": 400,
+            "description": "Matches daily BOMs registered during any of these shifts. Absent = unfiltered, `[]` = match nothing.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomShiftFilterDto"
+            }
           }
         }
       },
@@ -38189,6 +38206,14 @@
               "type": "string"
             }
           },
+          "shifts": {
+            "maxItems": 400,
+            "description": "Matches daily BOMs registered during any of these shifts. Absent = unfiltered, `[]` = match nothing.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomShiftFilterDto"
+            }
+          },
           "from": {
             "type": "string",
             "example": "2026-06-21T00:00:00.000Z"
@@ -38230,6 +38255,14 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "shifts": {
+            "maxItems": 400,
+            "description": "Matches daily BOMs registered during any of these shifts. Absent = unfiltered, `[]` = match nothing.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BomShiftFilterDto"
             }
           },
           "from": {

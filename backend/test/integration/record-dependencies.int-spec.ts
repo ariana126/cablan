@@ -60,6 +60,7 @@ import { ComponentName } from '@products/domain/value/component-name.vo';
 import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 
 import {
   madeBy,
@@ -308,6 +309,7 @@ describe('record dependencies: a referenced record is locked', () => {
         ProductsModule,
         ManufacturingInstructionsModule,
         BomsModule,
+        ShiftSchedulingModule,
         MaintenanceModule,
       ],
     }).compile();

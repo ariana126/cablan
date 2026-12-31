@@ -91,7 +91,7 @@ const LINE_COLUMNS = {
 } as const;
 
 /** The feature's "بازه زمانی امروز" — the background comment fixes the test clock on 1403/06/15.
- * Entered into the date-range control as written (`OpenProductDailyBomList`), and parsed with
+ * Entered into «زمان»'s free range as written (`OpenProductDailyBomList`), and parsed with
  * `parseJalaliDateTime` for the API door — the same interpretation the fixtures froze the clock
  * with when they registered each daily BOM, so the API range selects exactly the rows the UI's
  * does. */
@@ -256,7 +256,7 @@ const DailyBomLinesInPanel = (
  * The "with بازه زمانی امروز" wording is the feature's own shorthand for the
  * "1403/06/15 00:00" to "1403/06/16 00:00" range (the dashboard's own background comment confirms
  * the test clock is frozen to `1403/06/15`), so the literal from/to are passed straight through
- * the date-range control — exactly the way `ViewBomDashboard.filteredByDateRangeBetween` does,
+ * «زمان»'s free range — exactly the way `ViewBomDashboard.filteredByDateRangeBetween` does,
  * no `parseJalaliDateTime` here either.
  *
  * The wait is on the panel's **heading**, not the whole panel, and `Scroll.to` brings that heading

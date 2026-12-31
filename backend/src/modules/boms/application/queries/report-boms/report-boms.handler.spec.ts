@@ -1,5 +1,11 @@
 import { BomReportItemRecord } from '@boms/application/service/bom-report.repository';
 import { InMemoryBomReportRepository } from '@boms/application/support/in-memory-bom-report-repository';
+import {
+  noShifts,
+  SHIFTS,
+  shiftsResolvedToWindows,
+  WINDOWS,
+} from '@boms/application/support/shift-filter.fixtures';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
 
@@ -48,7 +54,7 @@ function reportRecord(
 describe('ReportBomsHandler', () => {
   it('passes the query’s page, pageSize and filters through to the repository unchanged', async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     await sut.execute(
       new ReportBomsQuery(2, 10, {
@@ -93,7 +99,7 @@ describe('ReportBomsHandler', () => {
       ],
       total: 1,
     });
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
 
@@ -127,7 +133,7 @@ describe('ReportBomsHandler', () => {
       items: [reportRecord({ standardBomId: null })],
       total: 1,
     });
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
 
@@ -140,7 +146,7 @@ describe('ReportBomsHandler', () => {
       items: [reportRecord({ editHistory: [CORRECTION] })],
       total: 1,
     });
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
 
@@ -160,7 +166,7 @@ describe('ReportBomsHandler', () => {
         items: [reportRecord({ approvalStatus, isLatestOfTrackingNumber })],
         total: 1,
       });
-      const sut = new ReportBomsHandler(bomReportRepository);
+      const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
       const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
 
@@ -170,7 +176,7 @@ describe('ReportBomsHandler', () => {
 
   it("passes an reviewer filter's '' (no reviewer) through to the repository untouched", async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     await sut.execute(new ReportBomsQuery(1, 20, { reviewers: ['مصطفی', ''] }));
 
@@ -181,10 +187,25 @@ describe('ReportBomsHandler', () => {
 
   it('lists no BOMs when none match', async () => {
     const bomReportRepository = new InMemoryBomReportRepository();
-    const sut = new ReportBomsHandler(bomReportRepository);
+    const sut = new ReportBomsHandler(bomReportRepository, noShifts());
 
     const result = await sut.execute(new ReportBomsQuery(1, 20, {}));
 
     expect(result).toEqual({ items: [], total: 0 });
+  });
+
+  it('searches within the stretches of the shifts asked for', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    const sut = new ReportBomsHandler(
+      bomReportRepository,
+      shiftsResolvedToWindows(),
+    );
+
+    await sut.execute(new ReportBomsQuery(1, 20, { shifts: SHIFTS }));
+
+    expect(bomReportRepository.lastSearchCriteria?.filters).toEqual({
+      shifts: SHIFTS,
+      registeredInWindows: WINDOWS,
+    });
   });
 });

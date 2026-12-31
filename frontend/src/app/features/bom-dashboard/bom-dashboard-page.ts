@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { MediaMatcher } from '@angular/cdk/layout';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form, FormField, submit } from '@angular/forms/signals';
+import { form, FormField } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -32,19 +32,11 @@ import {
   MatTable,
 } from '@angular/material/table';
 
-import {
-  DateRangeFormModel,
-  EMPTY_DATE_RANGE,
-  appliedDateRange,
-  dateRangeSchema,
-  toIsoDateRange,
-} from '../../core/date/date-range-form';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
+import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
-import { DateRange, DateRangePresets } from '../../ui/date-range-presets/date-range-presets';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
-import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { StatTile } from '../../ui/stat-tile/stat-tile';
 import {
@@ -54,15 +46,26 @@ import {
   CheckboxFilterDialogResult,
 } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { FilterButton } from '../../ui/filter-button/filter-button';
+import {
+  AppTimeFilter,
+  TIME_FILTER_FIELD,
+  timeFilterChip,
+  timeFilterCount,
+  timeFilterCriteria,
+} from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canApproveBoms } from '../../core/identity/permissions';
 import {
   AppBomDashboardDailyBom,
   AppBomDashboardProduct,
-  AppBomDashboardRange,
   BomDashboardGateway,
 } from '../../core/bom-dashboard/bom-dashboard-gateway';
 import { AppBomReportFilterOptions, BomReportGateway } from '../../core/boms/bom-report-gateway';
+import { ShiftSchedulingGateway } from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
 import { DailyBomCard } from './daily-bom-card';
 import { DailyBomChange, dashboardScope, reviewFeedback } from './dashboard-scope';
@@ -102,8 +105,6 @@ const NO_FILTER_OPTIONS: AppBomReportFilterOptions = {
   reviewers: [],
 };
 
-const EMPTY_RANGE: AppBomDashboardRange = {};
-
 /** The two free-text number searches, as typed. */
 interface NumberSearch {
   readonly orderNumber: string;
@@ -130,17 +131,15 @@ const EMPTY_DAILY_BOM_LIST: AppBomDashboardDailyBom[] = [];
 
 /**
  * "داشبورد بررسی روزانه آنالیز ها" (`bom-dashboard.feature`) — the read side of the daily-BOM
- * domain's dashboard view. Top-down layout: a date-range form (matches
- * `bom-reports-page.ts`'s identical "تاریخ و زمان ثبت" range control, so a visitor who knows one
- * page knows the other) on top, three equal stat tiles under it, the product list below them at
- * their combined width, and the per-product panel below *that* on selection. Stacking rather than
- * side-by-side keeps the RTL reading order natural and avoids a cramped two-pane at the widths a
- * Persian-language wide table already stretches to.
+ * domain's dashboard view. Top-down layout: the filters on top, three equal stat tiles under them,
+ * the product list below those at their combined width, and the per-product panel below *that* on
+ * selection. Stacking rather than side-by-side keeps the RTL reading order natural and avoids a
+ * cramped two-pane at the widths a Persian-language wide table already stretches to.
  *
- * **The three tiles are one size**: each counts something in the applied range — the daily BOMs
+ * **The three tiles are one size**: each counts something the filters let through — the daily BOMs
  * registered, the products analysed, and the newest registration — and the timestamp is set at the
  * same size as the two counts, so the row reads as one band. Each label says in full what it
- * counts and over what range, so no tile carries a separate note.
+ * counts, so no tile carries a separate note.
  *
  * **The product list is deliberately minimal**: only product name and a per-row daily-BOM count
  * come back from the API (`POST /api/boms/dashboard`), and the per-product daily-BOM list is
@@ -156,22 +155,20 @@ const EMPTY_DAILY_BOM_LIST: AppBomDashboardDailyBom[] = [];
  *
  * **«وضعیت تایید» and «تایید/رد کننده» filter the whole dashboard, server-side** — Excel-style, with the
  * same filter buttons and checkbox dialog as the daily-BOM report, in a «فیلتر تایید» group beside
- * the date range. They narrow the product list (its counts and newest registration included) and a
- * selected product's analyses alike, so both requests carry them; their values come from the
- * report's own `filter-options`. A dialog's «اعمال» applies at once — no «اعمال بازه» needed. A
- * product the filters (or the range) leave out of the list closes its panel for good rather than
+ * «زمان», the shared time filter. All three narrow the product list (its counts and newest
+ * registration included) and a selected product's analyses alike, so both requests carry them; the
+ * two approval filters' values come from the report's own `filter-options`. A dialog's «اعمال»
+ * applies at once. A product the filters leave out of the list closes its panel for good rather than
  * springing back when it returns.
  *
  * **«شماره سفارش» and «شماره ردیابی» search the whole dashboard, server-side**, as substrings — two
- * plain text fields in the filter bar. The text applies once typing pauses, at once on Enter, and
- * with «اعمال بازه» (which reads whatever the fields hold), so a visitor who types and then sets the
- * range gets both in one request. The gateway trims it and turns Persian digits into Latin ones.
- * «پاک کردن فیلترها» empties them too.
+ * plain text fields in the filter bar. The text applies once typing pauses, or at once on Enter. The
+ * gateway trims it and turns Persian digits into Latin ones. «پاک کردن فیلترها» empties them too.
  *
  * **«وضعیت تایید» opens on «در انتظار تایید»** (`DEFAULT_DASHBOARD_APPROVAL_FILTERS`) — the dashboard is
  * where daily BOMs get reviewed, so it starts on the ones still waiting. The default is an ordinary
  * filter value: sent with both requests, ticked in the dialog, counted on the button, and it makes
- * an empty list offer «پاک کردن فیلترها», which lifts every approval filter, the default included.
+ * an empty list offer «پاک کردن فیلترها», which lifts every filter, the default included.
  * It lives in this component, not a service, the URL or storage, so every visit starts on it again.
  * The daily-BOM report has no such default.
  *
@@ -186,11 +183,10 @@ const EMPTY_DAILY_BOM_LIST: AppBomDashboardDailyBom[] = [];
 @Component({
   selector: 'app-bom-dashboard-page',
   imports: [
+    ActiveFilters,
     DataSheet,
-    DateRangePresets,
     EmptyState,
     ErrorBanner,
-    JalaliDatetimeField,
     DailyBomCard,
     FilterButton,
     FormField,
@@ -222,6 +218,7 @@ const EMPTY_DAILY_BOM_LIST: AppBomDashboardDailyBom[] = [];
 })
 export class BomDashboardPage {
   private readonly gateway = inject(BomDashboardGateway);
+  private readonly shiftCalendar = inject(ShiftSchedulingGateway);
   private readonly reportGateway = inject(BomReportGateway);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -231,6 +228,7 @@ export class BomDashboardPage {
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly productColumns = PRODUCT_COLUMNS;
+  protected readonly timeFilterField = TIME_FILTER_FIELD;
   protected readonly approvalFilterFields = APPROVAL_FILTER_FIELDS;
 
   /**
@@ -244,7 +242,7 @@ export class BomDashboardPage {
   /** Management and System Admin review daily BOMs here: approve, reject, correct a weight. */
   protected readonly canApprove = computed(() => canApproveBoms(this.currentUser.role()));
 
-  private readonly range = signal<AppBomDashboardRange>(EMPTY_RANGE);
+  protected readonly timeFilter = signal<AppTimeFilter | undefined>(undefined);
   // Held by the page, not a service or the URL, so every visit starts again on «در انتظار تایید».
   private readonly approvalFilters = signal<DashboardApprovalFilters>(
     DEFAULT_DASHBOARD_APPROVAL_FILTERS,
@@ -263,7 +261,7 @@ export class BomDashboardPage {
 
   /** Every filter as one request body — both lists are narrowed by it. */
   private readonly filters = computed(() => ({
-    ...this.range(),
+    ...timeFilterCriteria(this.timeFilter()),
     ...this.approvalFilters(),
     ...this.numberSearch(),
   }));
@@ -277,7 +275,7 @@ export class BomDashboardPage {
   protected readonly products = computed<AppBomDashboardProduct[]>(
     () => this.productListResource.value().items,
   );
-  /** A first load for the range or filters; a re-read after a card's write keeps the list up. */
+  /** A first load for the filters; a re-read after a card's write keeps the list up. */
   protected readonly productsLoading = computed(
     () => this.productListResource.status() === 'loading',
   );
@@ -318,7 +316,7 @@ export class BomDashboardPage {
     }
     return this.dailyBomResource.value().items;
   });
-  /** A first load for the picked product (or range): nothing to show until it answers. */
+  /** A first load for the picked product (or filters): nothing to show until it answers. */
   protected readonly dailyBomsLoading = computed(() => {
     if (this.selected() === null) {
       return false;
@@ -335,9 +333,10 @@ export class BomDashboardPage {
     defaultValue: NO_FILTER_OPTIONS,
   });
 
-  /** Whether anything but the range narrows the lists — what «پاک کردن فیلترها» would lift. */
+  /** Whether anything narrows the lists — what «پاک کردن فیلترها» would lift. */
   protected readonly hasFilters = computed(
     () =>
+      this.timeFilter() !== undefined ||
       Object.values(this.approvalFilters()).some((values) => values !== undefined) ||
       !sameNumberSearch(this.numberSearch(), NO_NUMBER_SEARCH),
   );
@@ -345,12 +344,40 @@ export class BomDashboardPage {
   /** The scope summary under the header (issue #113), from the filters as applied. */
   protected readonly scope = computed(() =>
     dashboardScope({
-      range: this.range(),
+      timeFilter: this.timeFilter(),
       approvalFilters: this.approvalFilters(),
       statusesChosen: this.statusesChosen(),
       numberSearch: this.numberSearch(),
     }),
   );
+
+  protected readonly timeFilterCount = computed(() => {
+    const filter = this.timeFilter();
+    return filter === undefined ? 0 : timeFilterCount(filter);
+  });
+
+  /** One chip, or none. The approval filters have none: their default would always show one. */
+  protected readonly timeFilterChips = computed(() => {
+    const filter = this.timeFilter();
+    return filter === undefined ? [] : [timeFilterChip(filter)];
+  });
+
+  protected openTimeFilterDialog(): void {
+    const data: TimeFilterDialogData = {
+      current: this.timeFilter(),
+      loadDays: (from, to) => this.shiftCalendar.days({ from, to }),
+      loadPreset: (preset) => this.shiftCalendar.recentShifts(preset),
+    };
+
+    this.dialog
+      .open(TimeFilterDialog, { data })
+      .afterClosed()
+      .subscribe((filter: AppTimeFilter | '' | undefined) => {
+        if (filter) {
+          this.timeFilter.set(filter);
+        }
+      });
+  }
 
   /** How many values are chosen for an approval filter; 0 while it has none. */
   protected approvalFilterCount(key: ApprovalFilterKey): number {
@@ -381,15 +408,15 @@ export class BomDashboardPage {
       });
   }
 
-  /** Lifts every filter but the range — the default «در انتظار تایید» and the number searches
-   * included: the visitor asked for all. */
+  /** Lifts every filter, the default «در انتظار تایید» included: the visitor asked for all. */
   protected clearFilters(): void {
+    this.timeFilter.set(undefined);
     this.approvalFilters.set(NO_APPROVAL_FILTERS);
     this.numberSearchModel.set(NO_NUMBER_SEARCH);
     this.numberSearch.set(NO_NUMBER_SEARCH);
   }
 
-  /** Applies what the number fields hold now (Enter, or «اعمال بازه»). */
+  /** Applies what the number fields hold now, on Enter. */
   protected applyNumberSearch(): void {
     this.numberSearch.set(this.numberSearchModel());
   }
@@ -420,12 +447,12 @@ export class BomDashboardPage {
     return this.dailyBomResource.error();
   });
 
-  /** Every daily BOM in the range, summed over the products. */
+  /** Every daily BOM the filters let through, summed over the products. */
   protected readonly totalAnalyses = computed(() =>
     this.products().reduce((sum, product) => sum + product.dailyBomCount, 0),
   );
 
-  /** The newest registration anywhere in the range, as Jalali text; a dash when there is none. */
+  /** The newest registration among them, as Jalali text; a dash when there is none. */
   protected readonly lastRegistered = computed(() => {
     const newest = this.products()
       .map((product) => new Date(product.lastRegisteredAt))
@@ -440,25 +467,6 @@ export class BomDashboardPage {
   protected formatRegisteredAt(iso: string): string {
     const parsed = new Date(iso);
     return Number.isNaN(parsed.getTime()) ? '—' : formatJalaliDateTime(parsed);
-  }
-
-  private readonly dateRangeModel = signal<DateRangeFormModel>(EMPTY_DATE_RANGE);
-
-  protected readonly dateRangeForm = form(this.dateRangeModel, dateRangeSchema);
-
-  protected onApplyDateRange(): Promise<boolean> {
-    return submit(this.dateRangeForm, async () => {
-      this.range.set(toIsoDateRange(this.dateRangeModel()));
-      this.applyNumberSearch();
-      return undefined;
-    });
-  }
-
-  /** A preset fills the two fields and applies immediately — pressing «۷ روز گذشته» and then having
-   * to press «اعمال بازه» as well would make the shortcut no shorter than picking the dates. */
-  protected onPresetSelected(range: DateRange): void {
-    this.dateRangeModel.set(appliedDateRange(range.from, range.to));
-    void this.onApplyDateRange();
   }
 
   /** Set by a pick, cleared once the picked product's panel has been brought into view. */
@@ -479,7 +487,7 @@ export class BomDashboardPage {
       onCleanup(() => clearTimeout(timer));
     });
 
-    // A product the new range or filters leave out is let go of, so its panel stays closed even if
+    // A product the new filters leave out is let go of, so its panel stays closed even if
     // a later change brings the product back — the visitor picks it again if they still want it.
     effect(() => {
       const selected = this.selected();

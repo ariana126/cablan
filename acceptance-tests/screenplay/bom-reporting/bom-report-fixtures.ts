@@ -3,7 +3,10 @@ import { actorCalled, notes } from '@serenity-js/core';
 import { AuthNotes, LogIn } from '../common/login';
 import { LogInAsPersona, PersonaCredentialsNotes } from '../common/personas';
 import { FreezeTimeAt } from '../common/clock';
-import { parseJalaliDateTime } from '../common/jalali-datetime';
+import {
+  parseJalaliDateTime,
+  tehranWallClockInstant,
+} from '../common/jalali-datetime';
 import {
   freshMaterialInComponent,
   freshProductDetails,
@@ -205,6 +208,19 @@ const unionComponentsByProductName = (
   return unions;
 };
 
+let registrationInstant: (text: string) => Date = parseJalaliDateTime;
+
+/** Whether this scenario's «تاریخ و زمان ثبت» is Tehran time rather than UTC (see this area's
+ * `CLAUDE.md`). Set before every scenario. */
+export const readRegistrationTimesAsTehran = (asTehran: boolean): void => {
+  registrationInstant = asTehran
+    ? (text) => {
+        const [date, time] = text.trim().split(/\s+/);
+        return tehranWallClockInstant(date, time);
+      }
+    : parseJalaliDateTime;
+};
+
 /** Tracks every order number the background has registered, in registration (chronological) order
  * — "تمام آنالیز های روزانه ثبت شده" needs the full set, and the sorting rule's own scenario needs
  * to know the same set exists, reversed, since it registers oldest-first. Plain module state, the
@@ -340,7 +356,7 @@ const registerTheRows = async (
     // groups in this background can be days or months apart in Jalali time (e.g. نیکروش's own
     // ORD-2001 group freezes to 1403/04/01, its ORD-2003 group nearly a month later to 1403/05/01).
     await controller.attemptsTo(
-      FreezeTimeAt(parseJalaliDateTime(group.registeredAtText)),
+      FreezeTimeAt(registrationInstant(group.registeredAtText)),
     );
 
     if (!loggedInControllers.has(group.registeredBy)) {

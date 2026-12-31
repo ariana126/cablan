@@ -5,6 +5,7 @@ import { BomDashboardRepository } from '@boms/application/service/bom-dashboard.
 import { BomReportRepository } from '@boms/application/service/bom-report.repository';
 import { ManufacturingInstructionLookup } from '@boms/application/service/manufacturing-instruction-lookup';
 import { OrderReadRepository } from '@boms/application/service/order-read.repository';
+import { ShiftWindowsResolver } from '@boms/application/service/shift-windows-resolver';
 import { StandardBomWeights } from '@boms/application/service/standard-bom-weights';
 import { BomRepository } from '@boms/domain/service/bom.repository';
 import { OrderRepository } from '@boms/domain/service/order.repository';
@@ -56,6 +57,7 @@ import { PrismaOrderReadRepository } from './persistence/order-read.repository';
     BomCompositionFactory,
     StandardBomWeights,
     ManufacturingInstructionLookup,
+    ShiftWindowsResolver,
     {
       provide: BomRepository,
       useClass: PrismaBomRepository,

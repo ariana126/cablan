@@ -47,6 +47,7 @@ import {
   TIME_FILTER_FIELD,
   timeFilterChip,
   timeFilterCount,
+  timeFilterCriteria,
 } from '../../ui/time-filter-dialog/time-filter';
 import {
   TimeFilterDialog,
@@ -406,7 +407,7 @@ export class AuditLogPage {
     const recordId = this.appliedRecordId().trim();
     return {
       ...this.listFilters(),
-      ...toTimeFilters(this.timeFilter()),
+      ...timeFilterCriteria(this.timeFilter()),
       ...(recordId === '' ? {} : { recordId }),
     };
   });
@@ -618,14 +619,3 @@ export class AuditLogPage {
       });
   }
 }
-
-const toTimeFilters = (filter: AppTimeFilter | undefined): AppAuditLogFilters => {
-  switch (filter?.kind) {
-    case 'shifts':
-      return { shifts: filter.shifts };
-    case 'range':
-      return { from: filter.from, to: filter.to };
-    case undefined:
-      return {};
-  }
-};

@@ -4,6 +4,12 @@ import {
   ProductDailyBomRecord,
 } from '@boms/application/service/bom-dashboard.repository';
 import { StandardBomWeights } from '@boms/application/service/standard-bom-weights';
+import {
+  noShifts,
+  SHIFTS,
+  shiftsResolvedToWindows,
+  WINDOWS,
+} from '@boms/application/support/shift-filter.fixtures';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
@@ -134,6 +140,7 @@ async function dailyBomWith(
   const sut = new GetProductDailyBomsHandler(
     dashboardRepository,
     new StandardBomWeights(queryBus as unknown as QueryBus),
+    noShifts(),
   );
 
   const [bom] = await sut.execute(new GetProductDailyBomsQuery(productId, {}));
@@ -232,6 +239,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const result = await sut.execute(
@@ -371,6 +379,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const result = await sut.execute(
@@ -391,6 +400,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
     const from = new Date('2026-06-01T00:00:00.000Z');
     const to = new Date('2026-06-30T23:59:59.000Z');
@@ -455,6 +465,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const result = await sut.execute(
@@ -568,6 +579,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const result = await sut.execute(
@@ -604,6 +616,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const result = await sut.execute(
@@ -659,6 +672,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     await sut.execute(new GetProductDailyBomsQuery(productId, {}));
@@ -698,6 +712,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const [bom] = await sut.execute(
@@ -736,6 +751,7 @@ describe('GetProductDailyBomsHandler', () => {
     const sut = new GetProductDailyBomsHandler(
       dashboardRepository,
       new StandardBomWeights(queryBus as unknown as QueryBus),
+      noShifts(),
     );
 
     const [bom] = await sut.execute(
@@ -745,5 +761,23 @@ describe('GetProductDailyBomsHandler', () => {
     expect(bom.approvalStatus).toBe('approved');
     expect(bom.reviewedBy).toBe('مصطفی');
     expect(bom.managementNote).toBe('وزن مس اصلاح شد');
+  });
+
+  it('lists from within the stretches of the shifts asked for', async () => {
+    const dashboardRepository = new InMemoryBomDashboardRepository();
+    const sut = new GetProductDailyBomsHandler(
+      dashboardRepository,
+      new StandardBomWeights(new StubQueryBus() as unknown as QueryBus),
+      shiftsResolvedToWindows(),
+    );
+
+    await sut.execute(
+      new GetProductDailyBomsQuery(Identity.new(), { shifts: SHIFTS }),
+    );
+
+    expect(dashboardRepository.lastFilters).toEqual({
+      shifts: SHIFTS,
+      registeredInWindows: WINDOWS,
+    });
   });
 });

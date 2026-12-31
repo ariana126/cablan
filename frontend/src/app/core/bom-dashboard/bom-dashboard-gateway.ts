@@ -6,6 +6,7 @@ import { AppBomEditRecord, toAppBomEditHistory } from '../boms/bom-edit-history'
 import { measuredOrNull } from '../boms/unmeasured-weight';
 import { AppApprovalStatus } from '../i18n/approval-labels';
 import { toLatinDigits } from '../i18n/persian-numerals';
+import { AppShiftRef } from '../shift-scheduling/shift-scheduling-gateway';
 import {
   BomDashboardControllerListProductDailyBoms200,
   BomDashboardControllerListProductDailyBoms200ItemsItem,
@@ -98,15 +99,16 @@ export interface AppBomDashboardRange {
 }
 
 /**
- * Everything the dashboard narrows by: the range, the two approval filters and the two number
- * searches, which apply to the product list and to a product's daily BOMs alike. For each approval
- * field **`undefined` means "no filter" and is sent as an absent key, `[]` means "match nothing" and
- * is sent as given**; in `reviewers`, `''` (`NO_REVIEWER_FILTER_VALUE`) matches a daily BOM nobody
- * has reviewed yet. A number search is the text as typed: it is sent trimmed and with Latin digits
- * (stored numbers carry them), and left out when blank — the API matches it as a case-insensitive
- * substring.
+ * Everything the dashboard narrows by: the registration time (a range or a set of shifts), the two
+ * approval filters and the two number searches, which apply to the product list and to a product's
+ * daily BOMs alike. For the shifts and each approval field **`undefined` means "no filter" and is
+ * sent as an absent key, `[]` means "match nothing" and is sent as given**; in `reviewers`, `''`
+ * (`NO_REVIEWER_FILTER_VALUE`) matches a daily BOM nobody has reviewed yet. A number search is the
+ * text as typed: it is sent trimmed and with Latin digits (stored numbers carry them), and left out
+ * when blank — the API matches it as a case-insensitive substring.
  */
 export interface AppBomDashboardFilters extends AppBomDashboardRange {
+  readonly shifts?: readonly AppShiftRef[];
   readonly approvalStatuses?: readonly AppApprovalStatus[];
   readonly reviewers?: readonly string[];
   readonly orderNumber?: string;
@@ -127,6 +129,9 @@ function toFiltersDto(filters: AppBomDashboardFilters): DashboardProductsDto {
   }
   if (filters.to !== undefined) {
     dto.to = filters.to;
+  }
+  if (filters.shifts !== undefined) {
+    dto.shifts = filters.shifts.map(({ date, name }) => ({ date, name }));
   }
   if (filters.approvalStatuses !== undefined) {
     dto.approvalStatuses = [...filters.approvalStatuses];

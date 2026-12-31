@@ -189,6 +189,36 @@ describe('BomReportGateway', () => {
     });
   });
 
+  describe('the shift filter', () => {
+    const shifts = [
+      { date: '1403/04/01', name: 'صبح' },
+      { date: '1403/05/01', name: 'صبح' },
+    ];
+
+    it.each([
+      ['its shifts', shifts],
+      ['an empty list, which matches nothing', []],
+    ])('sends %s in the report and the export alike', (_what, chosen) => {
+      gateway.report(1, 20, { shifts: chosen }).subscribe();
+      const report = httpMock.expectOne({ method: 'POST', url: '/api/boms/report' });
+      expect(report.request.body.filters).toEqual({ shifts: chosen });
+      report.flush({ items: [], total: 0 });
+
+      gateway.export('perBom', { shifts: chosen }, 'UTC').subscribe();
+      const exported = httpMock.expectOne({ method: 'POST', url: '/api/boms/report/export' });
+      expect(exported.request.body.filters).toEqual({ shifts: chosen });
+      exported.flush(new Blob());
+    });
+
+    it('is left out while it is unset', () => {
+      gateway.report(1, 20, { shifts: undefined }).subscribe();
+
+      const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/report' });
+      expect(request.request.body.filters).not.toHaveProperty('shifts');
+      request.flush({ items: [], total: 0 });
+    });
+  });
+
   describe('order- and tracking-number filters', () => {
     it('sends the order-number and tracking-number filters as given, in the report request', () => {
       gateway.report(1, 20, { orderNumbers: ['ORD-2001'], trackingNumbers: [] }).subscribe();

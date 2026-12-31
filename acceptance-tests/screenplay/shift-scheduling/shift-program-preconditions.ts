@@ -1,6 +1,8 @@
 import { Activity, actorCalled } from '@serenity-js/core';
 import { Ensure, equals } from '@serenity-js/assertions';
 import { LastResponse } from '@serenity-js/rest';
+import { systemClock } from '../../support/system-clock';
+import { FreezeTimeAt } from '../common/clock';
 import { performAsTheSystemAdmin } from '../common/observer';
 import { LogInAsPersona } from '../common/personas';
 import { keepingTheSpotlight } from '../common/spotlight';
@@ -86,3 +88,26 @@ export const shiftDayWasCorrectedBy = (
     personaName,
     accepted(CorrectShiftDay.viaApiUsing(date, shifts)),
   );
+
+const turnTheClockTo = (instant: Date): Promise<void> =>
+  keepingTheSpotlight(() =>
+    actorCalled('یاشار').attemptsTo(FreezeTimeAt(instant)),
+  );
+
+/**
+ * «… اجرا شده باشد». A program can't be defined to start in the past, so where the clock is already
+ * past `start` — a feature's background registered its records first — it is turned back there to
+ * define it, and then put back.
+ */
+export const aProgramHasRunSince = async (
+  start: Date,
+  spec: ShiftProgramSpec,
+): Promise<void> => {
+  const now = systemClock.now();
+  if (start >= now) {
+    return aProgramIsDefined(spec);
+  }
+  await turnTheClockTo(start);
+  await aProgramIsDefined(spec);
+  await turnTheClockTo(now);
+};

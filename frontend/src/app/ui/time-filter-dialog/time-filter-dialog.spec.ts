@@ -4,6 +4,7 @@ import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fromJalaliDate, toIsoCalendarDate } from '../../core/date/calendar-date';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import {
   AppShiftDay,
@@ -95,13 +96,14 @@ describe('TimeFilterDialog', () => {
       .find((field) => text(field.querySelector('mat-label')) === label)
       ?.querySelector('input');
 
-  /** Picks a day in the calendar of a field, `monthsBack` before the one it opens on. */
+  /** Picks a day in the calendar of a field, `monthsBack` before the one it opens on, or after it. */
   function pickDay(label: string, day: string, monthsBack = 0) {
     input(label)!.click();
     tick();
     const calendar = [...document.querySelectorAll('mat-datepicker-content')].at(-1)!;
-    for (let month = 0; month < monthsBack; month++) {
-      calendar.querySelector<HTMLButtonElement>('.mat-calendar-previous-button')!.click();
+    const turn = monthsBack < 0 ? '.mat-calendar-next-button' : '.mat-calendar-previous-button';
+    for (let month = 0; month < Math.abs(monthsBack); month++) {
+      calendar.querySelector<HTMLButtonElement>(turn)!.click();
       tick();
     }
     [...calendar.querySelectorAll<HTMLElement>('.mat-calendar-body-cell')]
@@ -334,6 +336,201 @@ describe('TimeFilterDialog', () => {
 
       await press('اعمال');
       expect(await result()).toEqual({ kind: 'shifts', shifts: [ref(16, 'صبح'), ref(18, 'شب')] });
+    });
+  });
+
+  describe('across day ranges', () => {
+    const on = (date: string, name: string): AppShiftRef => ({ date, name });
+    const dayOn = (date: string, ...names: string[]): AppShiftDay => ({
+      ...dayOf(16, ...names),
+      date,
+    });
+    const MORNINGS_APART = [on('1403/04/01', 'صبح'), on('1403/05/01', 'صبح')];
+
+    /** Answers with the days of the asked range alone, as the server does. */
+    function calendarOf(...days: AppShiftDay[]) {
+      loadDays.mockImplementation((from, to) =>
+        of(
+          days.filter(({ date }) => {
+            const day = toIsoCalendarDate(fromJalaliDate(date));
+            return from <= day && day <= to;
+          }),
+        ),
+      );
+    }
+
+    /** The first day alone of the month so many before the shown one, or after it. */
+    async function showFirstOfMonth(monthsBack: number) {
+      pickDay('از روز', '۱', monthsBack);
+      pickDay('تا روز', '۱', monthsBack);
+      await settle();
+    }
+
+    const elsewhere = () =>
+      [...root.querySelectorAll('[role="group"]')].find(
+        (group) => nameOf(group) === 'انتخاب‌شده در روزهای دیگر:',
+      );
+    const removers = () => [...(elsewhere()?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
+    const listedElsewhere = () => removers().map((remover) => remover.getAttribute('aria-label'));
+    const removerOf = (shift: string) => `حذف «${shift}» از انتخاب‌ها`;
+
+    beforeEach(() => {
+      vi.setSystemTime(new Date(2024, 6, 22, 9));
+      calendarOf(dayOn('1403/04/01', 'صبح', 'شب'), dayOn('1403/05/01', 'صبح', 'شب'));
+    });
+
+    it('closes with the shifts of days further apart than one range holds, by date', async () => {
+      await open();
+      await tap(0, 'صبح');
+      expect(elsewhere()).toBeUndefined();
+
+      await showFirstOfMonth(1);
+      expect(rows()).toEqual(['۱۴۰۳/۰۴/۰۱: صبح، شب']);
+      await tap(0, 'صبح');
+      expect(statuses()).toEqual(['۲ شیفت انتخاب شده']);
+
+      await press('اعمال');
+      expect(await result()).toEqual({ kind: 'shifts', shifts: MORNINGS_APART });
+    });
+
+    it('lists the shifts selected on other days, each with a button that drops it', async () => {
+      await open({ kind: 'shifts', shifts: [on('1403/04/01', 'صبح'), on('1403/04/01', 'شب')] });
+      await showFirstOfMonth(-1);
+      await tap(0, 'صبح');
+
+      expect(removers().map((remover) => text(remover.parentElement))).toEqual([
+        'صبح ۱۴۰۳/۰۴/۰۱',
+        'شب ۱۴۰۳/۰۴/۰۱',
+      ]);
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۴/۰۱'), removerOf('شب ۱۴۰۳/۰۴/۰۱')]);
+      expect(listboxes()).toHaveLength(1);
+
+      await press(removerOf('صبح ۱۴۰۳/۰۴/۰۱'));
+
+      expect(listedElsewhere()).toEqual([removerOf('شب ۱۴۰۳/۰۴/۰۱')]);
+      await press('اعمال');
+      expect(await result()).toEqual({
+        kind: 'shifts',
+        shifts: [on('1403/04/01', 'شب'), on('1403/05/01', 'صبح')],
+      });
+    });
+
+    it('moves focus to the next of them, and to the days after the last', async () => {
+      calendarOf(...['01', '02', '03'].map((day) => dayOn(`1403/03/${day}`, 'صبح')));
+      await open({
+        kind: 'shifts',
+        shifts: [on('1403/03/01', 'صبح'), on('1403/03/02', 'صبح'), on('1403/03/03', 'صبح')],
+      });
+      await showFirstOfMonth(-2);
+      // The dialog takes the focus once its opening animation ends.
+      await vi.waitFor(() =>
+        expect(root.closest('mat-dialog-container')).toBe(document.activeElement),
+      );
+
+      await press(removerOf('صبح ۱۴۰۳/۰۳/۰۱'));
+      expect(document.activeElement).toBe(removers()[0]);
+      expect(listedElsewhere()[0]).toBe(removerOf('صبح ۱۴۰۳/۰۳/۰۲'));
+
+      await press(removerOf('صبح ۱۴۰۳/۰۳/۰۳'));
+      expect(document.activeElement).toBe(removers()[0]);
+
+      await press(removerOf('صبح ۱۴۰۳/۰۳/۰۲'));
+      expect(elsewhere()).toBeUndefined();
+      expect(document.activeElement).toBe(input('از روز'));
+    });
+
+    it('replaces the selection of the shown days alone with a quick button', async () => {
+      await open({ kind: 'shifts', shifts: [on('1403/04/01', 'شب')] });
+      await showFirstOfMonth(-1);
+
+      await press('همه');
+      expect(statuses()).toEqual(['۳ شیفت انتخاب شده']);
+      await press('فقط صبح');
+      expect(selected()).toEqual(['صبح ۱۴۰۳/۰۵/۰۱']);
+
+      await press('اعمال');
+      expect(await result()).toEqual({
+        kind: 'shifts',
+        shifts: [on('1403/04/01', 'شب'), on('1403/05/01', 'صبح')],
+      });
+    });
+
+    it('drops a shift a shown day no longer has, and keeps those of other days', async () => {
+      await open({
+        kind: 'shifts',
+        shifts: [on('1403/03/01', 'صبح'), on('1403/05/01', 'عصر'), on('1403/05/01', 'صبح')],
+      });
+
+      expect(selected()).toEqual(['صبح ۱۴۰۳/۰۵/۰۱']);
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۳/۰۱')]);
+      expect(statuses()).toEqual(['۲ شیفت انتخاب شده']);
+    });
+
+    it('applies them from days without a shift of their own', async () => {
+      calendarOf(dayOn('1403/04/01', 'صبح'));
+      await open({ kind: 'shifts', shifts: [on('1403/04/01', 'صبح')] });
+      await showFirstOfMonth(-1);
+      expect(statuses()).toEqual([EMPTY_NOTICE, '۱ شیفت انتخاب شده']);
+
+      await press('اعمال');
+      expect(await result()).toEqual({ kind: 'shifts', shifts: [on('1403/04/01', 'صبح')] });
+    });
+
+    it('loses none while the days are read, or couldn’t be', async () => {
+      await open({ kind: 'shifts', shifts: [on('1403/04/01', 'صبح')] });
+      const answer = new Subject<AppShiftDay[]>();
+      loadDays.mockReturnValueOnce(answer);
+      pickDay('از روز', '۱', -1);
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۴/۰۱')]);
+      pickDay('تا روز', '۱', -1);
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۴/۰۱')]);
+      expect(statuses()).toEqual(['۱ شیفت انتخاب شده']);
+
+      answer.error(new Error('x'));
+      await settle();
+      expect(alerts()[0]).toContain('شیفت‌ها بارگذاری نشد.');
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۴/۰۱')]);
+
+      await press('تلاش دوباره');
+      await press('فقط صبح');
+      await press('اعمال');
+      expect(await result()).toEqual({ kind: 'shifts', shifts: MORNINGS_APART });
+    });
+
+    it('opens on the last 31 days of a longer selection, with the earlier ones listed', async () => {
+      await open({ kind: 'shifts', shifts: MORNINGS_APART });
+
+      expect(errors()).toEqual([]);
+      expect(loadDays).toHaveBeenCalledExactlyOnceWith('2024-06-22', '2024-07-22');
+      expect(input('از روز')?.value).toBe('1403/04/02');
+      expect(selected()).toEqual(['صبح ۱۴۰۳/۰۵/۰۱']);
+      expect(listedElsewhere()).toEqual([removerOf('صبح ۱۴۰۳/۰۴/۰۱')]);
+    });
+
+    it.each([
+      [400, []],
+      [401, ['حداکثر ۴۰۰ شیفت را می‌توان انتخاب کرد.']],
+    ])('takes up to the 400 shifts the API does: %i of them', async (count, refusal) => {
+      const names = Array.from({ length: count }, (_, index) => `شیفت ${index + 1}`);
+      const shifts = names.map((name) => on('1403/04/01', name));
+      calendarOf(dayOn('1403/04/01', ...names));
+      await open({ kind: 'shifts', shifts });
+      await showFirstOfMonth(-1);
+
+      await press('اعمال');
+
+      expect(alerts()).toEqual(refusal);
+      if (refusal.length) {
+        stayedOpen();
+      } else {
+        expect(await result()).toEqual({ kind: 'shifts', shifts });
+      }
+    });
+
+    it('opens on all of a selection 31 days long', async () => {
+      await open({ kind: 'shifts', shifts: [on('1403/04/01', 'صبح'), on('1403/04/31', 'صبح')] });
+
+      expect(loadDays).toHaveBeenCalledExactlyOnceWith('2024-06-21', '2024-07-21');
     });
   });
 

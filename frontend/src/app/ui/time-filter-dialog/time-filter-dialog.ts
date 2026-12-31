@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   effect,
   ElementRef,
   inject,
+  Injector,
   linkedSignal,
   signal,
   untracked,
@@ -24,7 +26,7 @@ import {
 } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
-import { differenceInCalendarDays } from 'date-fns';
+import { differenceInCalendarDays, max, subDays } from 'date-fns';
 import { Observable } from 'rxjs';
 
 import { fromJalaliDate, toIsoCalendarDate } from '../../core/date/calendar-date';
@@ -47,7 +49,7 @@ import { Icon, IconName } from '../icon/icon';
 import { JalaliDatetimeField } from '../jalali-datetime-field/jalali-datetime-field';
 import { PersianNumberPipe } from '../persian-number/persian-number-pipe';
 import { RevealFormErrors } from '../reveal-form-errors/reveal-form-errors';
-import { AppTimeFilter, dateSpan, SHIFT_PRESET_LABELS } from './time-filter';
+import { AppTimeFilter, dateSpan, SHIFT_PRESET_LABELS, shiftLabel } from './time-filter';
 
 /** What the host page gives: the filter in use, and how to read the shift calendar. */
 export interface TimeFilterDialogData {
@@ -61,7 +63,10 @@ interface ShiftsModel {
   /** Days at local midnight, both included. */
   readonly from: Date | null;
   readonly to: Date | null;
-  /** The keys of the selected chips. */
+  /**
+   * The keys of the selected shifts by date, those of the days not shown too. Keys, since the form
+   * tags the objects of an array it holds, and these belong to the page.
+   */
   readonly selected: readonly string[];
 }
 
@@ -72,6 +77,9 @@ interface DayRow {
 }
 
 const MAX_DAYS = 31;
+
+/** The API's limit on one request's shifts. */
+const MAX_SHIFTS = 400;
 
 const PRESETS: readonly { readonly value: AppShiftPreset; readonly icon: IconName }[] = [
   { value: 'current', icon: 'clock' },
@@ -85,10 +93,23 @@ const QUICK_NAMES = ['صبح', 'عصر', 'شب'] as const;
 
 const keyOf = ({ date, name }: AppShiftRef): string => `${date} ${name}`;
 
+/** A date has no space in it; a name may. */
+const refOf = (key: string): AppShiftRef => {
+  const space = key.indexOf(' ');
+  return { date: key.slice(0, space), name: key.slice(space + 1) };
+};
+
+/** The sort is stable, so the shifts of one date stay in the calendar's order. */
+const keysByDate = (shifts: readonly AppShiftRef[]): readonly string[] =>
+  [...shifts].sort((one, other) => one.date.localeCompare(other.date)).map(keyOf);
+
 /**
  * Picks the time a page is filtered by: shifts of a range of days, a preset, or a free range. It
  * reads the calendar through the functions its host gives, so any page can open it. Closes with the
  * filter, or with nothing.
+ *
+ * Shifts selected on days outside the shown range are kept, and listed apart: the range holds 31 days,
+ * a selection up to 400 shifts of any days.
  *
  * A name stands for all of a date's time under it, so it is offered once however many segments, or
  * shift days starting on that date, carry it.
@@ -229,6 +250,27 @@ const keyOf = ({ date, name }: AppShiftRef): string => `${date} ${name}`;
               }
             </div>
 
+            @if (selectedElsewhere().length) {
+              <div class="elsewhere" role="group" aria-labelledby="time-filter-elsewhere">
+                <span id="time-filter-elsewhere" class="elsewhere__label"
+                  >انتخاب‌شده در روزهای دیگر:</span
+                >
+                @for (shift of selectedElsewhere(); track keyOf(shift)) {
+                  <span class="elsewhere__chip">
+                    <span class="elsewhere__text">{{ shiftLabel(shift) }}</span>
+                    <button
+                      type="button"
+                      class="elsewhere__remove"
+                      [attr.aria-label]="'حذف «' + shiftLabel(shift) + '» از انتخاب‌ها'"
+                      (click)="onRemoved(shift, $index)"
+                    >
+                      <mat-icon class="elsewhere__remove-icon" appIcon="close" />
+                    </button>
+                  </span>
+                }
+              </div>
+            }
+
             <div>
               @for (row of rows(); track row.date) {
                 <div class="day">
@@ -271,8 +313,8 @@ const keyOf = ({ date, name }: AppShiftRef): string => `${date} ${name}`;
       <mat-dialog-actions class="dialog-footer">
         <!-- In the footer, so that it stays in sight of a long list. -->
         <span class="footer__count" role="status">
-          @if (mode() === 'shifts' && offered().length) {
-            {{ chosen().length | persianNumber }} شیفت انتخاب شده
+          @if (mode() === 'shifts' && (offered().length || selected().length)) {
+            {{ selected().length | persianNumber }} شیفت انتخاب شده
           }
         </span>
         <span class="footer__actions">
@@ -292,7 +334,10 @@ export class TimeFilterDialog {
   private readonly dialogRef = inject(MatDialogRef<TimeFilterDialog, AppTimeFilter>);
   private readonly data = inject<TimeFilterDialogData>(MAT_DIALOG_DATA);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
 
+  protected readonly keyOf = keyOf;
+  protected readonly shiftLabel = shiftLabel;
   protected readonly persian = toPersianDigits;
   protected readonly presets = PRESETS;
   protected readonly presetLabels = SHIFT_PRESET_LABELS;
@@ -361,11 +406,19 @@ export class TimeFilterDialog {
     })),
   );
 
+  protected readonly selected = computed(() => this.shiftsModel().selected.map(refOf));
+
   private readonly selectedKeys = computed(() => new Set(this.shiftsModel().selected));
 
-  protected readonly chosen = computed(() =>
-    this.offered().filter((shift) => this.isSelected(shift)),
-  );
+  /** Those no row can show: on days outside the range, or on any while the range is invalid. */
+  protected readonly selectedElsewhere = computed(() => {
+    const [asked, rows] = [this.askedDays(), this.rows() ?? []];
+    return this.selected().filter(({ date }) => {
+      const day = toIsoCalendarDate(fromJalaliDate(date));
+      const inRange = asked !== undefined && asked.from <= day && day <= asked.to;
+      return !inRange && !rows.some((row) => row.date === date);
+    });
+  });
 
   /**
    * What each date's listbox holds. Bound as its value rather than on the chips: it keeps what was last
@@ -415,12 +468,17 @@ export class TimeFilterDialog {
       }
     });
 
-    // Dropped from the model, not just hidden, or it would come back with a later range that has it.
+    // What a shown day no longer has is dropped from the model, not just hidden, or it would come back
+    // with a later range that has it.
     effect(() => {
       const rows = this.rows();
       untracked(() => {
-        if (rows !== undefined && this.chosen().length < this.selectedKeys().size) {
-          this.select(this.chosen());
+        const shown = this.offered().filter((shift) => this.isSelected(shift));
+        if (
+          rows !== undefined &&
+          shown.length + this.selectedElsewhere().length < this.selected().length
+        ) {
+          this.selectShown(shown);
         }
       });
     });
@@ -449,18 +507,41 @@ export class TimeFilterDialog {
   }
 
   protected onRowChanged({ shifts }: DayRow, names: readonly string[]): void {
-    const others = this.chosen().filter((shift) => !shifts.includes(shift));
-    this.onPicked([...others, ...shifts.filter(({ name }) => names.includes(name))]);
+    this.onPicked(
+      this.offered().filter((shift) =>
+        shifts.includes(shift) ? names.includes(shift.name) : this.isSelected(shift),
+      ),
+    );
   }
 
-  /** A pick of the visitor's own drops a preset still being read, which would close over it. */
+  /**
+   * These, of the shown days, and no other of them. A pick of the visitor's own drops a preset still
+   * being read, which would close over it.
+   */
   protected onPicked(shifts: readonly AppShiftRef[]): void {
     this.askedPreset.set(undefined);
-    this.select(shifts);
+    this.selectShown(shifts);
+  }
+
+  /** The button goes with its shift, so focus moves to the next one, or to the days after the last. */
+  protected onRemoved(removed: AppShiftRef, index: number): void {
+    this.askedPreset.set(undefined);
+    this.select(this.selected().filter((shift) => shift !== removed));
+    afterNextRender(
+      () => {
+        const left = this.host.querySelectorAll<HTMLElement>('.elsewhere__remove');
+        (left[Math.min(index, left.length - 1)] ?? this.host.querySelector('input'))?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private selectShown(shifts: readonly AppShiftRef[]): void {
+    this.select([...this.selectedElsewhere(), ...shifts]);
   }
 
   private select(shifts: readonly AppShiftRef[]): void {
-    this.shiftsModel.update((model) => ({ ...model, selected: shifts.map(keyOf) }));
+    this.shiftsModel.update((model) => ({ ...model, selected: keysByDate(shifts) }));
   }
 
   /** The banner takes its button with it, so focus goes to the days rather than out of the dialog. */
@@ -477,9 +558,15 @@ export class TimeFilterDialog {
 
   private applyShifts(): Promise<boolean> {
     return submit(this.shiftsForm, async () => {
-      const shifts = this.chosen();
+      const shifts = this.selected();
       if (shifts.length === 0) {
         return { kind: 'nothingSelected', message: 'دست‌کم یک شیفت را انتخاب کنید.' };
+      }
+      if (shifts.length > MAX_SHIFTS) {
+        return {
+          kind: 'tooManyShifts',
+          message: `حداکثر ${toPersianDigits(`${MAX_SHIFTS}`)} شیفت را می‌توان انتخاب کرد.`,
+        };
       }
       this.close({ kind: 'shifts', shifts });
       return undefined;
@@ -505,15 +592,19 @@ export class TimeFilterDialog {
   }
 }
 
-/** The days the filter's shifts span, with those shifts selected; today, with none, without them. */
+/**
+ * The days the filter's shifts span, or the last of them the range can hold, with all its shifts
+ * selected; today without any.
+ */
 function shiftsModelOf(current: AppTimeFilter | undefined): ShiftsModel {
   const shifts = current?.kind === 'shifts' ? current.shifts : [];
+  const selected = keysByDate(shifts);
   const span = dateSpan(shifts);
-  return {
-    from: span ? fromJalaliDate(span.first) : tehranToday(),
-    to: span ? fromJalaliDate(span.last) : tehranToday(),
-    selected: shifts.map(keyOf),
-  };
+  if (span === undefined) {
+    return { from: tehranToday(), to: tehranToday(), selected };
+  }
+  const to = fromJalaliDate(span.last);
+  return { from: max([fromJalaliDate(span.first), subDays(to, MAX_DAYS - 1)]), to, selected };
 }
 
 function rangeModelOf(current: AppTimeFilter | undefined): DateRangeFormModel {

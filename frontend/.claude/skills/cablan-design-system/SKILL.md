@@ -71,8 +71,8 @@ the focus ring. **Do not paint headers, cards or the toolbar green.**
 `--mat-sys-surface`; containers (the data sheet, cards, panels), dialogs, menus and the toolbar sit
 on `--mat-sys-surface-container-lowest` with a 1px `--mat-sys-outline-variant` frame; secondary
 bands (the drawer, the filter bar, table headers, dialog footers, the active-filter strip, row
-hover) on `--mat-sys-surface-container-low`; hover fills and tags on `-container-high`; the presets
-track on `-container-highest`. `--mat-sys-surface-container` is the middle step. Also available:
+hover) on `--mat-sys-surface-container-low`; hover fills and tags on `-container-high`.
+`--mat-sys-surface-container` is the middle step. Also available: `--mat-sys-surface-container-highest`,
 `--mat-sys-surface-dim`, `-surface-bright`, `-surface-variant`.
 
 Borders: `--mat-sys-outline` for an input's border (it must hold 3:1), `--mat-sys-outline-variant`

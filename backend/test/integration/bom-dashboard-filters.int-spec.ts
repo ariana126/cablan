@@ -252,4 +252,47 @@ describe('daily-BOM dashboard approval filters', () => {
     expect(byBothNumbers.map((record) => record.id)).toEqual([second.id]);
     expect(blank).toHaveLength(2);
   });
+
+  it('keeps what was registered inside any shift window, its start included and its end not', async () => {
+    const standardBom = await standardBomOfNewProduct();
+    const morning = {
+      start: new Date('2024-06-21T03:30:00.000Z'),
+      end: new Date('2024-06-21T11:30:00.000Z'),
+    };
+    const night = {
+      start: new Date('2024-07-22T19:30:00.000Z'),
+      end: new Date('2024-07-23T03:30:00.000Z'),
+    };
+    // Postgres stamps `createdAt` itself, so it is moved after the save.
+    async function registeredAt(instant: Date): Promise<string> {
+      const { id } = await savedBom(standardBom);
+      await prisma.bom.update({
+        where: { id },
+        data: { createdAt: instant },
+      });
+      return id;
+    }
+    const atMorningStart = await registeredAt(morning.start);
+    await registeredAt(morning.end);
+    // Between the two windows.
+    await registeredAt(new Date('2024-07-01T08:00:00.000Z'));
+    const insideNight = await registeredAt(
+      new Date('2024-07-23T00:00:00.000Z'),
+    );
+    const filters = { registeredInWindows: [morning, night] };
+
+    const products = await dashboard.listDashboardProducts(filters);
+    const dailyBoms = await dashboard.listProductDailyBoms(
+      Identity.fromString(standardBom.productId),
+      filters,
+    );
+
+    expect(rowOf(products, standardBom.productId)).toEqual(
+      expect.objectContaining({ dailyBomCount: 2 }),
+    );
+    expect(dailyBoms).toHaveLength(2);
+    expect(dailyBoms.map((record) => record.id)).toEqual(
+      expect.arrayContaining([atMorningStart, insideNight]),
+    );
+  });
 });

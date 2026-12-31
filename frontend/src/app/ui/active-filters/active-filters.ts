@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 
@@ -22,7 +22,12 @@ import { Icon } from '../icon/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (chips().length > 0) {
-      <div class="active-filters" role="group" aria-label="فیلترهای فعال">
+      <div
+        class="active-filters"
+        [class.active-filters--inline]="inline()"
+        role="group"
+        aria-label="فیلترهای فعال"
+      >
         @for (chip of chips(); track chip.id) {
           <span class="active-filters__chip">
             <span class="active-filters__text"
@@ -49,10 +54,12 @@ import { Icon } from '../icon/icon';
             </button>
           </span>
         }
-        <button matButton class="button--small" type="button" (click)="clearedAll.emit()">
-          <mat-icon appIcon="clear" />
-          پاک کردن همه
-        </button>
+        @if (!inline()) {
+          <button matButton class="button--small" type="button" (click)="clearedAll.emit()">
+            <mat-icon appIcon="clear" />
+            پاک کردن همه
+          </button>
+        }
       </div>
     }
   `,
@@ -60,6 +67,8 @@ import { Icon } from '../icon/icon';
 })
 export class ActiveFilters {
   readonly chips = input.required<readonly ActiveFilterChip[]>();
+  /** For a page whose filters have a band, and a clear button, of their own: the chips alone. */
+  readonly inline = input(false, { transform: booleanAttribute });
   /** The chip whose remove button was pressed — its `filterKey` and `filterValue` say what goes. */
   readonly removed = output<ActiveFilterChip>();
   readonly clearedAll = output<void>();

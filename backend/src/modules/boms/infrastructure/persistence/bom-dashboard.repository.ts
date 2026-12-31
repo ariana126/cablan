@@ -154,7 +154,7 @@ export class PrismaBomDashboardRepository implements BomDashboardRepository {
 // semantics, so they go through the report's own translation rather than a
 // copy of it: the date range as `registeredAtFrom`/`registeredAtTo`, the
 // approval filters as they are (absent = unfiltered, `[]` = match nothing,
-// `''` among the reviewers = `reviewed_by IS NULL`).
+// `''` among the reviewers = `reviewed_by IS NULL`), and the shift windows.
 //
 // The order/tracking-number searches are the dashboard's own and are ANDed on
 // top: each trimmed text, when not blank, is a case-insensitive substring
@@ -165,6 +165,7 @@ function toBomWhere(filters: BomDashboardFilters): Prisma.BomWhereInput {
     registeredAtTo: filters.to,
     approvalStatuses: filters.approvalStatuses,
     reviewers: filters.reviewers,
+    registeredInWindows: filters.registeredInWindows,
   });
 
   const searches: Prisma.BomWhereInput[] = [];

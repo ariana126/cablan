@@ -8,6 +8,7 @@ import {
   BomReportRepository,
   BomReportSearchResult,
 } from '@boms/application/service/bom-report.repository';
+import { TimeWindow } from '@framework/application';
 import { Identity } from '@framework/domain';
 import { PrismaService } from '@framework/infrastructure';
 import { Injectable } from '@nestjs/common';
@@ -317,6 +318,10 @@ export function toWhereInput(filters: BomReportFilters): Prisma.BomWhereInput {
     });
   }
 
+  if (filters.registeredInWindows !== undefined) {
+    conditions.push(registeredWithin(filters.registeredInWindows));
+  }
+
   return conditions.length === 0 ? {} : { AND: conditions };
 }
 
@@ -336,4 +341,19 @@ function toReviewerWhere(reviewers: string[]): Prisma.BomWhereInput {
     return { reviewedBy: null };
   }
   return { OR: [{ reviewedBy: { in: names } }, { reviewedBy: null }] };
+}
+
+// Any of the windows, each end excluded. Prisma documents no meaning for
+// `OR: []`, so no window is spelled out as matching nothing.
+function registeredWithin(
+  windows: readonly TimeWindow[],
+): Prisma.BomWhereInput {
+  if (windows.length === 0) {
+    return { id: { in: [] } };
+  }
+  return {
+    OR: windows.map(({ start, end }) => ({
+      createdAt: { gte: start, lt: end },
+    })),
+  };
 }

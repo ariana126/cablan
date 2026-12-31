@@ -4,6 +4,7 @@ import {
   BomDashboardRepository,
   ProductDailyBomRecord,
 } from '@boms/application/service/bom-dashboard.repository';
+import { ShiftWindowsResolver } from '@boms/application/service/shift-windows-resolver';
 import {
   roundWeight,
   StandardBomWeights,
@@ -30,12 +31,13 @@ export class GetProductDailyBomsHandler implements IQueryHandler<GetProductDaily
   constructor(
     private readonly bomDashboardRepository: BomDashboardRepository,
     private readonly standardBomWeights: StandardBomWeights,
+    private readonly shiftWindows: ShiftWindowsResolver,
   ) {}
 
   async execute(query: GetProductDailyBomsQuery): Promise<ProductDailyBom[]> {
     const records = await this.bomDashboardRepository.listProductDailyBoms(
       query.productId,
-      query.filters,
+      await this.shiftWindows.resolve(query.filters),
     );
 
     const tablesById = new Map<string, StandardWeightTable>();

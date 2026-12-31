@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DateRangeFormModel,
   EMPTY_DATE_RANGE,
-  appliedDateRange,
   dateRangeSchema,
   toIsoDateRange,
 } from './date-range-form';
@@ -19,17 +18,19 @@ const rangeForm = (initial: DateRangeFormModel) =>
 
 describe('dateRangeSchema', () => {
   it('accepts a range whose end follows its start', () => {
-    const { tree } = rangeForm(
-      appliedDateRange(new Date(2024, 5, 21, 8, 0), new Date(2024, 5, 21, 9, 0)),
-    );
+    const { tree } = rangeForm({
+      from: new Date(2024, 5, 21, 8, 0),
+      to: new Date(2024, 5, 21, 9, 0),
+    });
 
     expect(tree.to().errors()).toEqual([]);
   });
 
   it('rejects a range that ends before it starts', () => {
-    const { tree } = rangeForm(
-      appliedDateRange(new Date(2024, 5, 21, 9, 0), new Date(2024, 5, 21, 8, 0)),
-    );
+    const { tree } = rangeForm({
+      from: new Date(2024, 5, 21, 9, 0),
+      to: new Date(2024, 5, 21, 8, 0),
+    });
 
     expect(tree.to().errors()[0].message).toBe('پایان بازه نباید پیش از آغاز آن باشد.');
   });
@@ -54,7 +55,7 @@ describe('toIsoDateRange', () => {
     const from = new Date(2024, 5, 21, 8, 30);
     const to = new Date(2024, 6, 22, 9, 15);
 
-    expect(toIsoDateRange(appliedDateRange(from, to))).toEqual({
+    expect(toIsoDateRange({ from, to })).toEqual({
       from: from.toISOString(),
       to: to.toISOString(),
     });

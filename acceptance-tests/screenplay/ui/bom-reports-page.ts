@@ -1,6 +1,5 @@
 import { equals } from '@serenity-js/assertions';
 import { By, PageElement, PageElements, Text } from '@serenity-js/web';
-import { JalaliDateTimeField } from './jalali-datetime-field';
 
 /**
  * Lean Page Object for the daily-BOM list's *reporting* surface
@@ -14,7 +13,7 @@ import { JalaliDateTimeField } from './jalali-datetime-field';
  * pages: `/boms` is one screen carrying both the report and the register/edit/delete actions. Only
  * the heading is shared between them, and it has to stay in step in both files.
  *
- * Reconciled against the real frontend markup — five things worth knowing that the ASSUMPTION-only
+ * Reconciled against the real frontend markup — three things worth knowing that the ASSUMPTION-only
  * first pass got wrong or had to guess at:
  * - **The checkbox-filter buttons are located by name alone** (`فیلتر {field}`), not by container:
  *   the list's own columns (`columnHeaders` below) don't 1:1 match the filterable fields (`نام جز`
@@ -22,16 +21,12 @@ import { JalaliDateTimeField } from './jalali-datetime-field';
  *   (`app-data-sheet`) rather than in column headers. Where they sit is a layout decision the
  *   frontend is free to revisit; the accessible name is the contract.
  * - **"تاریخ و زمان ثبت" carries NO checkbox filter panel** — `columnFilterButton('تاریخ و زمان
- *   ثبت')` matches nothing; only the persistent range control below exists for it. The domain layer
- *   (`bom-report-list.ts`) routes that field's "single value selected" step through the range
- *   control instead (from = to = the one value), never through `columnFilterButton`.
+ *   ثبت')` matches nothing; «زمان» filters it (`ui/time-filter-dialog.ts`). The domain layer
+ *   (`bom-report-list.ts`) routes that field's "single value selected" step through its free range
+ *   (from = to = the one value), never through `columnFilterButton`.
  * - **The checkbox filter panel is a real `MatDialog`** (the shared `CheckboxFilterDialog`, the
  *   same one `/standard-boms`, the dashboard and `/audit-log` open since issue #113) — applying it
  *   really does close it, so `applyFilterButton`/`WaitForTheFilterPanelToClose` needed no change.
- * - **The date-range "اعمال بازه" button is a plain in-page `<button type="submit">`, not a dialog
- *   trigger** — it never disappears, applied or not, so waiting for it to vanish (as the filter
- *   dialog's own button legitimately does) never resolves. See `bom-report-list.ts`'s own
- *   `WaitForTheDateRangeToApply` for how it actually waits for the answer.
  * - **The list carries a trailing "عملیات" column** (sticky to the inline end), holding the
  *   "جزئیات" detail button —
  *   `columnHeaders` below excludes it (`:not(.mat-column-actions)`, the class Angular Material's
@@ -108,39 +103,13 @@ export const BomReportsPage = {
       By.role('button', { name: 'اعمال', exact: true }),
     ).describedAs('apply filter button'),
 
-  /** The "تاریخ و زمان ثبت" field's own persistent range control — never behind a "فیلتر" button,
-   * and never a checkbox panel; see this module's class-level comment. Each bound is one
-   * `app-jalali-datetime-field` (`ui/jalali-datetime-field.ts`): a date textbox and a time
-   * combobox, each with its own shorter label — "از تاریخ ثبت"/"از ساعت ثبت" here, not "از تاریخ و
-   * زمان ثبت" — while the bound name its buttons carry ("آغاز بازه ثبت") has the fuller sense.
-   * `screenplay/common/pick-jalali-date-time.ts` sets one from a Gherkin "YYYY/MM/DD HH:mm". */
-  registeredAtFrom: () =>
-    JalaliDateTimeField.labelled({
-      dateLabel: 'از تاریخ ثبت',
-      timeLabel: 'از ساعت ثبت',
-      boundName: 'آغاز بازه ثبت',
-    }),
-
-  /** The to-side bound of the same range — see `registeredAtFrom`. */
-  registeredAtTo: () =>
-    JalaliDateTimeField.labelled({
-      dateLabel: 'تا تاریخ ثبت',
-      timeLabel: 'تا ساعت ثبت',
-      boundName: 'پایان بازه ثبت',
-    }),
-
-  applyDateRangeButton: () =>
-    PageElement.located(
-      By.role('button', { name: 'اعمال بازه', exact: true }),
-    ).describedAs('apply date range button'),
-
   /** The visible loading indicator while the report re-fetches — rendered only `@if (loading())`,
    * so its mere presence (not just visibility) is the signal `WaitForTheReportToSettle`
-   * (`bom-report-list.ts`) polls on to know a filter/page/date-range change has been answered. */
+   * (`bom-report-list.ts`) polls on to know a filter or page change has been answered. */
   loadingIndicator: () =>
     PageElement.located(
       By.css(
-        'mat-progress-bar[aria-label="در حال بارگذاری گزارش آنالیز های روزانه"]',
+        'mat-progress-bar[aria-label="در حال بارگذاری فهرست آنالیز های روزانه"]',
       ),
     ).describedAs('report loading indicator'),
 

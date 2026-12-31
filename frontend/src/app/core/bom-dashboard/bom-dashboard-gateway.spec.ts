@@ -22,6 +22,39 @@ describe('BomDashboardGateway', () => {
     httpMock.verify();
   });
 
+  describe('the shift filter', () => {
+    const shifts = [
+      { date: '1403/04/01', name: 'صبح' },
+      { date: '1403/05/01', name: 'صبح' },
+    ];
+
+    it.each([
+      ['its shifts', shifts],
+      ['an empty list, which matches nothing', []],
+    ])('sends %s for the products and for one product’s daily BOMs alike', (_what, chosen) => {
+      gateway.products({ shifts: chosen }).subscribe();
+      const products = httpMock.expectOne({ method: 'POST', url: '/api/boms/dashboard' });
+      expect(products.request.body).toEqual({ shifts: chosen });
+      products.flush({ items: [] });
+
+      gateway.dailyBoms('p1', { shifts: chosen }).subscribe();
+      const dailyBoms = httpMock.expectOne({
+        method: 'POST',
+        url: '/api/boms/dashboard/p1/daily-boms',
+      });
+      expect(dailyBoms.request.body).toEqual({ shifts: chosen });
+      dailyBoms.flush({ items: [] });
+    });
+
+    it('is left out while it is unset', () => {
+      gateway.products({ shifts: undefined }).subscribe();
+
+      const request = httpMock.expectOne({ method: 'POST', url: '/api/boms/dashboard' });
+      expect(request.request.body).not.toHaveProperty('shifts');
+      request.flush({ items: [] });
+    });
+  });
+
   describe('products', () => {
     it('requests the product list with no range key at all when none is given', () => {
       gateway.products().subscribe();

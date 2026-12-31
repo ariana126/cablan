@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
 import { dashboardScope, reviewFeedback } from './dashboard-scope';
 
 const NOTHING = {
-  range: {},
+  timeFilter: undefined,
   approvalFilters: {},
   statusesChosen: false,
   numberSearch: { orderNumber: '', trackingNumber: '' },
@@ -28,12 +28,15 @@ describe('dashboardScope', () => {
   });
 
   it('names statuses the visitor chose, the range, reviewers and number searches', () => {
-    const from = '2026-11-01T00:00:00.000Z';
-    const to = '2026-11-08T00:00:00.000Z';
+    const timeFilter: AppTimeFilter = {
+      kind: 'range',
+      from: '2026-11-01T00:00:00.000Z',
+      to: '2026-11-08T00:00:00.000Z',
+    };
 
     expect(
       dashboardScope({
-        range: { from, to },
+        timeFilter,
         approvalFilters: { approvalStatuses: ['approved', 'rejected'], reviewers: ['مصطفی', ''] },
         statusesChosen: true,
         numberSearch: { orderNumber: ' ORD-5 ', trackingNumber: '' },
@@ -41,12 +44,21 @@ describe('dashboardScope', () => {
     ).toEqual([
       {
         label: 'بازهٔ زمانی',
-        value: `از ${formatJalaliDateTime(new Date(from))} تا ${formatJalaliDateTime(new Date(to))}`,
+        value: timeFilterChipLabel(timeFilter).replace('زمان: ', ''),
       },
       { label: 'وضعیت تایید', value: 'تایید، عدم تایید' },
       { label: 'تایید/رد کننده', value: 'مصطفی، بدون تایید/رد کننده' },
       { label: 'شماره سفارش', value: 'شامل «ORD-5»' },
     ]);
+  });
+
+  it('names the shifts of a time filter', () => {
+    const shifts = [{ date: '1403/04/01', name: 'صبح' }];
+
+    expect(dashboardScope({ ...NOTHING, timeFilter: { kind: 'shifts', shifts } })[0]).toEqual({
+      label: 'بازهٔ زمانی',
+      value: 'صبح ۱۴۰۳/۰۴/۰۱',
+    });
   });
 
   it('states a filter that matches nothing', () => {

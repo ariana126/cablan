@@ -3,18 +3,8 @@
   min-width: 0;
 }
 
-/* The band holds three groups: the range takes the room it needs, the number searches and the
-   approval filters follow it on the same row and drop under it, each still together, once the
-   row is full. */
-.dashboard-filters__range {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--cablan-space-4);
-  min-inline-size: 0;
-}
-
+/* The number searches take the room there is, with the filter buttons after them on the same row, or
+   under it once the row is full. The time filter's chip has a row of its own. */
 .dashboard-filters__numbers {
   display: flex;
   flex: 1 1 20rem;
@@ -29,6 +19,11 @@
   min-inline-size: 0;
 }
 
+.dashboard-filters__chips {
+  flex: 1 1 100%;
+}
+
+.dashboard-filters__buttons,
 .dashboard-filters__approval {
   display: flex;
   flex-wrap: wrap;

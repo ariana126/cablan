@@ -25,7 +25,7 @@ import { BomDashboardPage } from '../ui/bom-dashboard-page';
 import { HomePage } from '../ui/home-page';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes, realNameFor } from '../common/personas';
-import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
+import { FilterByFreeRange, FilterByShifts } from '../common/time-filter';
 
 /**
  * Domain layer for "داشبورد بررسی روزانه آنالیز ها" (`bom-dashboard.feature`) — every scenario's
@@ -35,7 +35,7 @@ import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
  * `bom-dashboard-product-details.ts`.)
  *
  * Mirrors `screenplay/bom-reporting/bom-report-list.ts` exactly: same `EstablishBrowserSession` →
- * `Locate…Page` chain, same `WaitForTheReportToSettle` for the date-range control, same
+ * `Locate…Page` chain, same `WaitForTheReportToSettle` for «زمان», same
  * `anonymousVisitorActorName` for the unauthenticated rule. The dashboard's per-product
  * selection is implemented on the dispatch's "fetch each product's boms with their details when
  * the user selects that product" — the product list itself comes back with only id/name/count
@@ -65,7 +65,7 @@ const LocateBomDashboardPage = (): Task =>
   );
 
 /**
- * Polls until the dashboard's own loading indicator has cleared — the signal a date-range apply
+ * Polls until the dashboard's own loading indicator has cleared — the signal an apply of a filter
  * has been answered. Mirrors `bom-report-list.ts#WaitForTheReportToSettle` (same dashboard-side
  * pattern, same `loadingIndicator` semantics). A brief settle delay precedes the poll: the
  * loading state flips reactively but not necessarily perfectly synchronously with the click that
@@ -115,7 +115,7 @@ const SortedProductNameCells = (): QuestionAdapter<string[]> =>
     },
   );
 
-/** The two Excel-style filters beside the dashboard's date range, by the name the page gives them. */
+/** The two Excel-style filters beside «زمان», by the name the page gives them. */
 export type ApprovalFilterField = 'وضعیت تایید' | 'تایید/رد کننده';
 
 /** One approval filter as the visitor sets it: the field, and the values ticked in its dialog —
@@ -168,7 +168,7 @@ export const ApprovalFilter = {
   }),
 };
 
-/** The two free-text fields beside the dashboard's date range, by the name the page gives them. */
+/** The two free-text fields beside «زمان», by the name the page gives them. */
 export type NumberSearchField = 'شماره سفارش' | 'شماره ردیابی';
 
 /** One number search as the visitor types it: the field, and all or part of a number — a daily BOM
@@ -196,14 +196,11 @@ export const NumberSearch = {
   },
 };
 
-/** Sets the dashboard's date range from each bound's calendar and clock, applies it, and waits for
- * the product list to be re-fetched. */
+/** Sets the dashboard's «زمان» to a free range and waits for the product list to be re-fetched. */
 const ApplyTheDateRange = (from: string, to: string): Task =>
   Task.where(
     d`#actor applies the dashboard date range "${from}" to "${to}"`,
-    PickJalaliDateTime.of(from).in(BomDashboardPage.registeredAtFrom()),
-    PickJalaliDateTime.of(to).in(BomDashboardPage.registeredAtTo()),
-    Click.on(BomDashboardPage.applyDateRangeButton()),
+    FilterByFreeRange.using(from, to),
     WaitForTheDashboardToSettle(),
   );
 
@@ -245,9 +242,8 @@ const TickEveryValueInTheOpenFilter = (): Task =>
 
 /** Opens one approval filter's dialog, clears every value (`ClearEveryValueInTheOpenFilter` — it
  * may open with a default already ticked), ticks exactly `values` — or every value, for
- * `everyValue` — and applies. The filter is applied server-side the moment the dialog applies — no
- * «اعمال بازه» click — so the task waits for the dialog to close and then for the product list to
- * settle. */
+ * `everyValue` — and applies. The filter is applied server-side the moment the dialog applies, so
+ * the task waits for the dialog to close and then for the product list to settle. */
 const ApplyTheApprovalFilter = ({
   field,
   values,
@@ -274,9 +270,9 @@ const ApplyTheApprovalFilter = ({
 /**
  * Types all or part of a number into its search field, replacing whatever it held. Typed *before*
  * the date range is applied (`ViewBomDashboard.filteredByDateRangeAndNumbersBetween`), so the
- * range's own «اعمال بازه» and its settle wait cover the search too — whether the page applies the
- * text as it is typed (debounced) or only with the next request, by the time the product list has
- * settled it reflects every filter at once.
+ * range's apply and its settle wait cover the search too — whether the page applies the text as it
+ * is typed (debounced) or only with the next request, by the time the product list has settled it
+ * reflects every filter at once.
  */
 const TypeTheNumberSearch = ({ field, text }: NumberSearch): Task => {
   const searchField = BomDashboardPage.numberSearchField(field);
@@ -301,9 +297,8 @@ export const ViewBomDashboard = {
   /** "نیکروش داشبورد ... را با تاریخ و زمان ثبت بین ... و ... مشاهده می کند" — the date-range
    * filter step from the feature's "فیلتر بر اساس بازه زمانی" rule. Strings are the literal
    * Jalali "YYYY/MM/DD HH:mm" text from the Gherkin — user-facing field values, not
-   * backend-clock inputs, so no `parseJalaliDateTime` here. Each bound is picked from its
-   * calendar and clock (`screenplay/common/pick-jalali-date-time.ts`), since the inputs are
-   * read-only. Mirrors `bom-report-list.ts#ViewBomReportList.filteredByDateRangeBetween`. */
+   * backend-clock inputs, so no `parseJalaliDateTime` here. Mirrors
+   * `bom-report-list.ts#ViewBomReportList.filteredByDateRangeBetween`. */
   filteredByDateRangeBetween: (from: string, to: string): Task =>
     Task.where(
       d`#actor views the daily BOM dashboard, filtering "تاریخ و زمان ثبت" between "${from}" and "${to}"`,
@@ -312,8 +307,8 @@ export const ViewBomDashboard = {
     ),
 
   /** "... بین ... و ... و انتخاب مقادیر ... برای فیلتر ... مشاهده می کند" and the two-filter
-   * "... و وضعیت تایید ... و تایید/رد کننده ... مشاهده می کند" — the date range first, through its own
-   * apply, then each approval filter beside it, in turn. */
+   * "... و وضعیت تایید ... و تایید/رد کننده ... مشاهده می کند" — the date range first,
+   * then each approval filter beside it, in turn. */
   filteredByDateRangeAndApprovalBetween: (
     from: string,
     to: string,
@@ -337,6 +332,15 @@ export const ViewBomDashboard = {
       LocateBomDashboardPage(),
       ...searches.map(TypeTheNumberSearch),
       ApplyTheDateRange(from, to),
+    ),
+
+  /** «با فیلتر شیفت های …» — each label is «<name> <date>». */
+  filteredByShifts: (labels: string[]): Task =>
+    Task.where(
+      d`#actor views the daily BOM dashboard, filtering by the shifts ${labels.join('، ')}`,
+      LocateBomDashboardPage(),
+      FilterByShifts.using(labels),
+      WaitForTheDashboardToSettle(),
     ),
 
   /** The approval filters alone, no date range — the earlier visit in

@@ -1,5 +1,9 @@
 import { ShiftRef } from '@framework/application';
-import { Identity, SHIFT_PLANNER_ROLES } from '@framework/domain';
+import {
+  Identity,
+  SHIFT_CALENDAR_READER_ROLES,
+  SHIFT_PLANNER_ROLES,
+} from '@framework/domain';
 import {
   JwtAuthGuard,
   JwtUnauthorizedSchema,
@@ -62,9 +66,7 @@ import {
 @ApiBearerAuth()
 @Controller('shift-calendar')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(...SHIFT_PLANNER_ROLES)
 @ApiUnauthorizedResponse({ schema: JwtUnauthorizedSchema })
-@ApiForbiddenResponse({ description: 'Not a shift planner' })
 export class ShiftCalendarController {
   constructor(
     private readonly commandBus: CommandBus,
@@ -72,6 +74,7 @@ export class ShiftCalendarController {
   ) {}
 
   @Get('days')
+  @Roles(...SHIFT_CALENDAR_READER_ROLES)
   @ApiOperation({
     summary: 'The shift days that start on a range of Tehran dates, in order',
   })
@@ -90,6 +93,7 @@ export class ShiftCalendarController {
   }
 
   @Get('current')
+  @Roles(...SHIFT_CALENDAR_READER_ROLES)
   @ApiOperation({ summary: 'The shift, or closed stretch, running now' })
   @ApiOkResponse({ schema: CurrentShiftSchema })
   async current(@Res() response: Response): Promise<void> {
@@ -102,6 +106,7 @@ export class ShiftCalendarController {
   }
 
   @Get('recent-shifts')
+  @Roles(...SHIFT_CALENDAR_READER_ROLES)
   @ApiOperation({
     summary:
       'The shifts a preset means now, each day and name once, in time order',
@@ -115,6 +120,8 @@ export class ShiftCalendarController {
   }
 
   @Put('days/:date')
+  @Roles(...SHIFT_PLANNER_ROLES)
+  @ApiForbiddenResponse({ description: 'Not a shift planner' })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Replace the shifts of one shift day, past or future',

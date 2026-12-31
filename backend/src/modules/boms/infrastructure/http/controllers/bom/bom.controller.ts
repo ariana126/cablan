@@ -920,6 +920,7 @@ function toReportFilters(
     registeredByUsers: filters?.registeredByUsers,
     approvalStatuses: filters?.approvalStatuses,
     reviewers: filters?.reviewers,
+    shifts: filters?.shifts,
     registeredAtFrom:
       filters?.registeredAtFrom === undefined
         ? undefined

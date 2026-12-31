@@ -89,9 +89,7 @@ mat-icon.icon--small {
 }
 
 /**
- * The report filter bar: a low band above a data sheet holding the date-range controls (presets, the
- * two bounds, «اعمال بازه»), items bottom-aligned. Shared by every page that filters by date.
- * Each date field takes at least half the row, so the two bounds sit side by side when there is room.
+ * The report filter bar: a low band holding a page's filters, items bottom-aligned.
  */
 .filter-bar {
   display: flex;
@@ -101,19 +99,6 @@ mat-icon.icon--small {
   padding: var(--cablan-space-4);
   border-radius: var(--mat-sys-corner-medium);
   background-color: var(--mat-sys-surface-container-low);
-}
-
-.filter-bar__form {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--cablan-space-3);
-}
-
-.filter-bar__form > app-jalali-datetime-field {
-  flex: 1 1 26rem;
-  min-inline-size: 0;
 }
 
 /**

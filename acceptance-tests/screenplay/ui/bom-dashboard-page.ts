@@ -1,6 +1,5 @@
 import { equals } from '@serenity-js/assertions';
 import { By, PageElement, PageElements, Text } from '@serenity-js/web';
-import { JalaliDateTimeField } from './jalali-datetime-field';
 
 const LINES_TABLE = '[aria-label="اجزا و مواد اولیه"]';
 
@@ -64,12 +63,12 @@ const inPanel = (productName: string, selector: string): string =>
  * `screenplay/bom-analyzing/bom-dashboard-list.ts` and `bom-dashboard-product-details.ts`.
  *
  * ASSUMPTION: this page is the closest visual analogue of `bom-reports-page.ts`/`boms-page.ts` —
- * a date-range control (`from`/`to` date-and-time pickers + "اعمال بازه" apply button) above a list of
- * products that have daily BOMs in that range, with the per-product daily BOM rows loaded lazily
+ * a filter bar («زمان» is `ui/time-filter-dialog.ts`'s) above a list of
+ * products that have daily BOMs matching it, with the per-product daily BOM rows loaded lazily
  * on selection (mirrors the dispatch's "fetch each product's boms with their details when the user
  * selects that product" instruction). The exact container element the per-product panel renders
  * into is intentionally left to the frontend to decide — the locators below anchor on accessible
- * names where one exists (the heading, the apply button, the per-product select button) and on
+ * names where one exists (the heading, the per-product select button) and on
  * structural selectors where one doesn't (the per-row component/material/weight cells), so the
  * frontend agent can rearrange wrapper markup without breaking the suite.
  */
@@ -85,32 +84,7 @@ export const BomDashboardPage = {
       }),
     ).describedAs('page heading'),
 
-  /** The from-side bound of the persistent date-range control — one `app-jalali-datetime-field`
-   * (`ui/jalali-datetime-field.ts`). The dashboard's wording ("از تاریخ ثبت آنالیز", bound name
-   * "آغاز بازه ثبت آنالیز") is longer than the daily-BOM report's ("از تاریخ ثبت") by design, so
-   * these names are the dashboard's own, not the report's. */
-  registeredAtFrom: () =>
-    JalaliDateTimeField.labelled({
-      dateLabel: 'از تاریخ ثبت آنالیز',
-      timeLabel: 'از ساعت ثبت آنالیز',
-      boundName: 'آغاز بازه ثبت آنالیز',
-    }),
-
-  /** The to-side bound of the same range — see `registeredAtFrom`. */
-  registeredAtTo: () =>
-    JalaliDateTimeField.labelled({
-      dateLabel: 'تا تاریخ ثبت آنالیز',
-      timeLabel: 'تا ساعت ثبت آنالیز',
-      boundName: 'پایان بازه ثبت آنالیز',
-    }),
-
-  /** The "اعمال بازه" submit button — mirrors `BomReportsPage.applyDateRangeButton`. */
-  applyDateRangeButton: () =>
-    PageElement.located(
-      By.role('button', { name: 'اعمال بازه', exact: true }),
-    ).describedAs('apply date range button'),
-
-  /** The visible loading indicator while the product list re-fetches after a date-range change —
+  /** The visible loading indicator while the product list re-fetches after a filter change —
    * rendered only `@if (loading())` (mirrors `BomReportsPage.loadingIndicator`). */
   loadingIndicator: () =>
     PageElement.located(
@@ -120,7 +94,7 @@ export const BomDashboardPage = {
     ).describedAs('dashboard loading indicator'),
 
   /** The product-name cells of the dashboard's top-level product list (i.e. the list of products
-   * that have at least one daily BOM in the currently-applied range), in rendered (top-to-bottom)
+   * that have at least one daily BOM under the applied filters), in rendered (top-to-bottom)
    * order. The dashboard's product list is itself a `mat-table` whose product name genuinely does
    * lead each row, so `td:first-child` reaches the right cells here — the per-product panel's own
    * cells (which `orderNumberCellsInPanel` below scopes to that panel by `aria-label`) don't match
@@ -446,9 +420,8 @@ export const BomDashboardPage = {
     PageElements.located(By.role('listitem')).describedAs('edit details lines'),
 
   /**
-   * The group holding the dashboard's two Excel-style approval filters, beside the date-range
-   * control — they filter the whole dashboard (the product list and a selected product's panel),
-   * server-side.
+   * The group holding the dashboard's two Excel-style approval filters, beside «زمان» — they filter
+   * the whole dashboard (the product list and a selected product's panel), server-side.
    *
    * ASSUMPTION (not built yet): a wrapper with `role="group"` and accessible name «فیلتر تایید».
    */
@@ -478,8 +451,8 @@ export const BomDashboardPage = {
   /**
    * One of the two free-text number searches in the dashboard's filter bar, «شماره سفارش» or
    * «شماره ردیابی» — a daily BOM matches when its number contains the typed text. They filter the
-   * whole dashboard (the product list and a selected product's panel), server-side, alongside the
-   * date range and the approval filters.
+   * whole dashboard (the product list and a selected product's panel), server-side, alongside
+   * «زمان» and the approval filters.
    *
    * ASSUMPTION (not built yet): a Material text field (`mat-form-field` + `<mat-label>`) whose
    * label is exactly the field's name, so its `<input>` is a textbox of that accessible name —

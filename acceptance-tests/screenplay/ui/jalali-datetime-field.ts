@@ -15,8 +15,8 @@ export interface JalaliDateTimeFieldNames {
 
 /**
  * Lean Page Object for the shared date-and-time control (`app-jalali-datetime-field`) every
- * date-range filter in the app is built from — the daily-BOM report's and the dashboard's. Each
- * page object hands out one per bound (`BomReportsPage.registeredAtFrom()`, …), and the domain
+ * date field in the app is built from. Each
+ * page object hands out one per bound (`TimeFilterDialog.rangeFrom()`, …), and the domain
  * layer's `screenplay/common/pick-jalali-date-time.ts` is what drives it. Locates elements and
  * reports what they say — nothing else.
  *

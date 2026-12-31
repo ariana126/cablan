@@ -20,6 +20,7 @@ import {
   shiftsFrom,
 } from '../../screenplay/shift-scheduling/shift-program-details';
 import {
+  aProgramHasRunSince,
   aProgramIsDefined,
   programWasDefinedBy,
   shiftDayWasCorrectedBy,
@@ -63,14 +64,16 @@ Given(
     date: string,
     time: string,
     table: DataTable,
-  ) =>
-    aProgramIsDefined({
+  ) => {
+    const start = tehranWallClockInstant(date, time);
+    return aProgramHasRunSince(start, {
       name,
       kind: 'repeating',
       cycleDays,
-      start: tehranWallClockInstant(date, time),
+      start,
       days: cycleFrom(table.hashes(), cycleDays),
-    }),
+    });
+  },
 );
 
 Given(

@@ -3,12 +3,14 @@ import { ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { IsDateString, IsOptional, IsString } from 'class-validator';
 
 // Same shape as `DashboardProductsDto`: the same `from`/`to` "absent means
-// unfiltered" convention, and the report's `approvalStatuses`/`reviewers`
-// picked from `BomReportFiltersDto` with their validation and Swagger docs.
-// `productId` itself is a path parameter, not part of this body.
+// unfiltered" convention, and the report's
+// `approvalStatuses`/`reviewers`/`shifts` picked from `BomReportFiltersDto`
+// with their validation and Swagger docs. `productId` itself is a path
+// parameter, not part of this body.
 export class ProductDailyBomsDto extends PickType(BomReportFiltersDto, [
   'approvalStatuses',
   'reviewers',
+  'shifts',
 ] as const) {
   @IsOptional()
   @IsDateString()

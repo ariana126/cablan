@@ -13,6 +13,7 @@ import {
 import { BomsService } from '../../api/boms/boms.service';
 import { DownloadedFile, toDownloadedFile } from '../files/downloaded-file';
 import { AppApprovalStatus } from '../i18n/approval-labels';
+import { AppShiftRef } from '../shift-scheduling/shift-scheduling-gateway';
 import { AppBomEditRecord, toAppBomEditHistory } from './bom-edit-history';
 import { measuredOrNull } from './unmeasured-weight';
 
@@ -50,7 +51,7 @@ export interface AppBomReportPage {
 }
 
 /**
- * The nine Excel-style checkbox fields plus the "تاریخ و زمان ثبت" range, exactly as
+ * The Excel-style checkbox fields plus the registration time, a range or a set of shifts, exactly as
  * `BomReportFiltersDto` shapes them. **A field left `undefined` means "no filter" and must be sent
  * as an absent key; `[]` means "match nothing" and must be sent as an explicit empty array** — the
  * backend distinguishes the two on purpose, so nothing in this gateway or its caller may collapse
@@ -68,6 +69,7 @@ export interface AppBomReportFilters {
   readonly reviewers?: string[];
   readonly registeredAtFrom?: string;
   readonly registeredAtTo?: string;
+  readonly shifts?: readonly AppShiftRef[];
 }
 
 export interface AppBomReportFilterOptions {
@@ -162,6 +164,9 @@ function toFiltersDto(filters: AppBomReportFilters): BomReportFiltersDto {
   }
   if (filters.registeredAtTo !== undefined) {
     dto.registeredAtTo = filters.registeredAtTo;
+  }
+  if (filters.shifts !== undefined) {
+    dto.shifts = filters.shifts.map(({ date, name }) => ({ date, name }));
   }
 
   return dto;

@@ -270,6 +270,43 @@ describe('PrismaBomDashboardRepository approval filters', () => {
     });
   });
 
+  it('counts only the daily BOMs registered inside the shift windows', async () => {
+    const groupBy = whereRecordingQuery();
+    const prisma = { bom: { groupBy } };
+    const sut = new PrismaBomDashboardRepository(
+      prisma as unknown as PrismaService,
+    );
+    const registeredInWindows = [{ start: from, end: to }];
+
+    await sut.listDashboardProducts({ registeredInWindows });
+
+    expect(groupBy.mock.calls[0][0].where).toEqual(
+      toWhereInput({ registeredInWindows }),
+    );
+  });
+
+  it('lists only the product’s daily BOMs registered inside the shift windows', async () => {
+    const findMany = whereRecordingQuery();
+    const prisma = {
+      bom: { findMany },
+      manufacturingInstruction: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 'mi-1', productName: 'Alpha' }]),
+      },
+    };
+    const sut = new PrismaBomDashboardRepository(
+      prisma as unknown as PrismaService,
+    );
+
+    await sut.listProductDailyBoms(Identity.new(), { registeredInWindows: [] });
+
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      manufacturingInstructionId: { in: ['mi-1'] },
+      AND: [{ id: { in: [] } }],
+    });
+  });
+
   it('leaves an absent filter unfiltered', async () => {
     const groupBy = whereRecordingQuery();
     const prisma = { bom: { groupBy } };

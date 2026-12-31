@@ -1,7 +1,7 @@
 import { schema, validate } from '@angular/forms/signals';
 
 /**
- * The shape every date-range filter in the app binds to — `features/boms`, `features/bom-dashboard` and
+ * The shape every date-range filter in the app binds to — the pages with a range of their own and
  * `ui/time-filter-dialog` all ask the same "between when and when?" question, and answering it
  * three slightly different ways is how they would drift.
  *
@@ -21,9 +21,6 @@ export interface DateRangeFormModel {
 
 /** An unset range: both bounds open. Every page starts here and returns here on "clear". */
 export const EMPTY_DATE_RANGE: DateRangeFormModel = { from: null, to: null };
-
-/** A range with both bounds set — what a preset produces, replacing whatever was picked. */
-export const appliedDateRange = (from: Date, to: Date): DateRangeFormModel => ({ from, to });
 
 const UNORDERED_RANGE_ERROR = {
   kind: 'unorderedDateRange',

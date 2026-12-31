@@ -1,4 +1,4 @@
-import { When, Then, DataTable } from '@cucumber/cucumber';
+import { Before, When, Then, DataTable } from '@cucumber/cucumber';
 import { Actor, actorCalled, actorInTheSpotlight } from '@serenity-js/core';
 import {
   AttemptToViewBomReportListWithoutLoggingIn,
@@ -9,7 +9,12 @@ import {
   ViewBomReportList,
 } from '../../screenplay/bom-reporting/bom-report-list';
 import { OpenBomReportDetails } from '../../screenplay/bom-reporting/bom-report-details';
-import { theBackgroundOrderNumbers } from '../../screenplay/bom-reporting/bom-report-fixtures';
+import {
+  readRegistrationTimesAsTehran,
+  theBackgroundOrderNumbers,
+} from '../../screenplay/bom-reporting/bom-report-fixtures';
+import { setCurrentDailyBomList } from '../../screenplay/common/daily-bom-list-context';
+import { parseShiftList } from '../../screenplay/common/time-filter';
 import { realNameFor } from '../../screenplay/common/personas';
 
 const splitValues = (csv: string): string[] =>
@@ -18,6 +23,25 @@ const splitValues = (csv: string): string[] =>
 When(
   '{actor} لیست آنالیز های روزانه را بدون فیلتر مشاهده می کند',
   (actor: Actor) => actor.attemptsTo(ViewBomReportList.unfiltered()),
+);
+
+// A shift is a span of Tehran time, so a scenario that filters by shifts needs the background's
+// «تاریخ و زمان ثبت» registered as Tehran time — read off the pickle, since the background runs
+// before the step that says so (see `readRegistrationTimesAsTehran`).
+Before(({ pickle }) => {
+  readRegistrationTimesAsTehran(
+    pickle.steps.some((step) => step.text.includes('با فیلتر شیفت های')),
+  );
+});
+
+When(
+  '{actor} لیست آنالیز های روزانه را با فیلتر شیفت های {string} مشاهده می کند',
+  (actor: Actor, shifts: string) => {
+    setCurrentDailyBomList('report');
+    return actor.attemptsTo(
+      ViewBomReportList.filteredByShifts(parseShiftList(shifts)),
+    );
+  },
 );
 
 Then('تمام آنالیز های روزانه ثبت شده نمایش داده شود', () =>

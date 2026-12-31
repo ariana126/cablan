@@ -156,3 +156,41 @@ describe('ReportBomsDto', () => {
     expect(errors.some((error) => error.property === 'filters')).toBe(true);
   });
 });
+
+function shiftErrorsOf(shifts: unknown): Promise<ValidationError[]> {
+  return validate(
+    plainToInstance(ReportBomsDto, {
+      page: 1,
+      pageSize: 20,
+      filters: { shifts },
+    }),
+    { forbidNonWhitelisted: true, whitelist: true },
+  );
+}
+
+describe('ReportBomsDto shift filter', () => {
+  const morning = { date: '1403/05/01', name: 'صبح' };
+
+  it.each([
+    ['one shift', [morning]],
+    ['an empty list, which means match nothing', []],
+    ['400 shifts', Array.from({ length: 400 }, () => morning)],
+  ])('accepts %s', async (_case, shifts) => {
+    expect(await shiftErrorsOf(shifts)).toHaveLength(0);
+  });
+
+  it.each([
+    ['401 shifts', Array.from({ length: 401 }, () => morning)],
+    ['a value that is not a list', morning],
+    ['a date written with dashes', [{ date: '1403-05-01', name: 'صبح' }]],
+    ['an empty name', [{ date: '1403/05/01', name: '' }]],
+    ['a name that is not a string', [{ date: '1403/05/01', name: 1 }]],
+    ['a shift with no date', [{ name: 'صبح' }]],
+    ['an entry that is a list', [[]]],
+    ['an entry that is not an object', ['صبح']],
+  ])('rejects %s', async (_case, shifts) => {
+    const errors = await shiftErrorsOf(shifts);
+
+    expect(errors.map((error) => error.property)).toEqual(['filters']);
+  });
+});

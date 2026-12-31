@@ -123,17 +123,24 @@ describe.each([
   });
 });
 
+// As the app's `ValidationPipe` reads a body: an unknown property is an error.
+function strictErrorsOf(
+  dtoClass: new () => DashboardProductsDto | ProductDailyBomsDto,
+  body: Record<string, unknown>,
+): Promise<ValidationError[]> {
+  return validate(plainToInstance(dtoClass, body), {
+    forbidNonWhitelisted: true,
+    whitelist: true,
+  });
+}
+
 // Both dashboard reads take the same two free-text number searches.
 describe.each([
   ['DashboardProductsDto', DashboardProductsDto],
   ['ProductDailyBomsDto', ProductDailyBomsDto],
 ])('%s number searches', (_name, dtoClass) => {
-  function errorsOf(body: Record<string, unknown>): Promise<ValidationError[]> {
-    return validate(plainToInstance(dtoClass, body), {
-      forbidNonWhitelisted: true,
-      whitelist: true,
-    });
-  }
+  const errorsOf = (body: Record<string, unknown>) =>
+    strictErrorsOf(dtoClass, body);
 
   it('accepts an order number and a tracking number alongside the other filters', async () => {
     const errors = await errorsOf({
@@ -164,5 +171,39 @@ describe.each([
     expect(errors.some((error) => error.property === 'trackingNumber')).toBe(
       true,
     );
+  });
+});
+
+// Both dashboard reads take the report's shift filter, validated as there.
+describe.each([
+  ['DashboardProductsDto', DashboardProductsDto],
+  ['ProductDailyBomsDto', ProductDailyBomsDto],
+])('%s shift filter', (_name, dtoClass) => {
+  const errorsOf = (body: Record<string, unknown>) =>
+    strictErrorsOf(dtoClass, body);
+
+  it('accepts shifts alongside the other filters', async () => {
+    const errors = await errorsOf({
+      approvalStatuses: ['pending'],
+      shifts: [{ date: '1403/05/01', name: 'صبح' }],
+    });
+
+    expect(errors).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      '401 shifts',
+      Array.from({ length: 401 }, () => ({
+        date: '1403/05/01',
+        name: 'صبح',
+      })),
+    ],
+    ['a date written with dashes', [{ date: '1403-05-01', name: 'صبح' }]],
+    ['an entry that is a list', [[]]],
+  ])('rejects %s', async (_case, shifts) => {
+    const errors = await errorsOf({ shifts });
+
+    expect(errors.map((error) => error.property)).toEqual(['shifts']);
   });
 });

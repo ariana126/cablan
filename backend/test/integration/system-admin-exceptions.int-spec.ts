@@ -46,6 +46,7 @@ import { MaterialCode } from '@products/domain/value/material-code.vo';
 import { MaterialName } from '@products/domain/value/material-name.vo';
 import { ProductName } from '@products/domain/value/product-name.vo';
 import { ProductsModule } from '@products/infrastructure/products.module';
+import { ShiftSchedulingModule } from '@shift-scheduling/infrastructure/shift-scheduling.module';
 
 import {
   madeBy,
@@ -256,6 +257,7 @@ describe('the System Admin’s exceptions to the dependency rule', () => {
         ProductsModule,
         ManufacturingInstructionsModule,
         BomsModule,
+        ShiftSchedulingModule,
         MaintenanceModule,
       ],
     }).compile();

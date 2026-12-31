@@ -44,6 +44,24 @@ export const dateSpan = (
   return dates.length === 0 ? undefined : { first: dates[0], last: dates[dates.length - 1] };
 };
 
+/** The filter as a request narrows by it: its shifts, or its bounds; nothing without one. */
+export const timeFilterCriteria = (
+  filter: AppTimeFilter | undefined,
+): {
+  readonly shifts?: readonly AppShiftRef[];
+  readonly from?: string;
+  readonly to?: string;
+} => {
+  switch (filter?.kind) {
+    case 'shifts':
+      return { shifts: filter.shifts };
+    case 'range':
+      return { from: filter.from, to: filter.to };
+    case undefined:
+      return {};
+  }
+};
+
 /** What the filter's button counts: its shifts, or one for a range. */
 export const timeFilterCount = (filter: AppTimeFilter): number =>
   filter.kind === 'shifts' ? filter.shifts.length : 1;

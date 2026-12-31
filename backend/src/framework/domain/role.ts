@@ -7,7 +7,8 @@ export enum Role {
   Management = 'management',
   QcInspector = 'qc_inspector',
   Reporter = 'reporter',
-  // Maintenance (CMMS, issue #69) only: neither reaches any other section.
+  // Maintenance (CMMS, issue #69) only: neither reaches any other section, past
+  // the shift calendar's reads, which are every role's.
   TechnicalManager = 'technical_manager',
   PmInspector = 'pm_inspector',
   // Issue #130: everything Management, the technical manager, both
@@ -15,12 +16,14 @@ export enum Role {
   // shift programs — never managing users, never a System-Admin-only power,
   // never one of the System Admin's dependency exceptions.
   FactoryManager = 'factory_manager',
-  // Finance (ADR 0012) only: «حسابدار فروش» and «مدیر فروش» reach the
-  // finance module and nothing else; the system admin reaches it too.
+  // Finance (ADR 0012) only: «حسابدار فروش» and «مدیر فروش» reach the finance
+  // module and nothing else but the shift calendar's reads, which are every
+  // role's; the system admin reaches finance too.
   SalesAccountant = 'sales_accountant',
   SalesManager = 'sales_manager',
   // «خزانه‌دار»: reaches finance's receipt triage only, and nothing else in
-  // finance or outside it.
+  // finance or outside it but the shift calendar's reads, which are every
+  // role's.
   Treasurer = 'treasurer',
 }
 
@@ -51,8 +54,8 @@ export const PRODUCTION_OVERSIGHT_ROLES: readonly Role[] =
 
 /**
  * Who reaches the sales side of finance (ADR 0012): the system admin and the
- * two sales roles, who reach nothing else. Not the treasurer, whose part is
- * `RECEIPT_TRIAGE_ROLES`.
+ * two sales roles, who reach nothing else but the shift calendar's reads, which
+ * are every role's. Not the treasurer, whose part is `RECEIPT_TRIAGE_ROLES`.
  */
 export const FINANCE_ROLES: readonly Role[] = [
   Role.SystemAdmin,
@@ -68,6 +71,14 @@ export const SHIFT_PLANNER_ROLES: readonly Role[] = [
   Role.SystemAdmin,
   Role.FactoryManager,
 ];
+
+/**
+ * Who reads the shift calendar those programs make: every role, so one added
+ * later too. The time filters need it, and the timetable is operational,
+ * non-personal data. The one thing the maintenance and finance roles share with
+ * other sections.
+ */
+export const SHIFT_CALENDAR_READER_ROLES: readonly Role[] = Object.values(Role);
 
 /** Who decides what each customer receipt is for («دریافت پرداخت»): the system admin and the treasurer. */
 export const RECEIPT_TRIAGE_ROLES: readonly Role[] = [

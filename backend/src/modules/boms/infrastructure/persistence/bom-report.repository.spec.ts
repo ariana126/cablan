@@ -202,3 +202,37 @@ describe('toWhereInput order and tracking number filters', () => {
     });
   });
 });
+
+describe('toWhereInput shift windows', () => {
+  const morning = {
+    start: new Date('2024-06-21T03:30:00.000Z'),
+    end: new Date('2024-06-21T11:30:00.000Z'),
+  };
+  const night = {
+    start: new Date('2024-07-22T19:30:00.000Z'),
+    end: new Date('2024-07-23T03:30:00.000Z'),
+  };
+
+  it('matches a registration inside any window, the end excluded', () => {
+    expect(toWhereInput({ registeredInWindows: [morning, night] })).toEqual({
+      AND: [
+        {
+          OR: [
+            { createdAt: { gte: morning.start, lt: morning.end } },
+            { createdAt: { gte: night.start, lt: night.end } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('matches nothing for an empty window list', () => {
+    expect(toWhereInput({ registeredInWindows: [] })).toEqual({
+      AND: [{ id: { in: [] } }],
+    });
+  });
+
+  it('adds no condition for absent windows', () => {
+    expect(toWhereInput({ registeredInWindows: undefined })).toEqual({});
+  });
+});

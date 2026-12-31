@@ -54,6 +54,15 @@ describe('ActiveFilters', () => {
     expect(root.textContent).toContain('کنترلگر:');
   });
 
+  it('leaves clearing them all to a page that has its own button, within a band of its own', async () => {
+    const { fixture, root } = await render(chips);
+    fixture.componentRef.setInput('inline', true);
+    await fixture.whenStable();
+
+    expect(root.querySelectorAll('button')).toHaveLength(chips.length);
+    expect(root.textContent).not.toContain('پاک کردن همه');
+  });
+
   it('gives every chip a remove button named for what it removes', async () => {
     const { root } = await render(chips);
 

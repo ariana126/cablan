@@ -47,15 +47,19 @@ const aProgram = {
 
 type Method = 'get' | 'post' | 'put' | 'delete';
 
-const ROUTES: readonly [Method, string, object?][] = [
+/** What the planners alone may do: the programs, and correcting a day. */
+const PLANNER_ROUTES: readonly [Method, string, object?][] = [
   ['get', '/api/shift-programs'],
   ['post', '/api/shift-programs', aProgram],
   ['put', `/api/shift-programs/${UNKNOWN_ID}`, aProgram],
   ['delete', `/api/shift-programs/${UNKNOWN_ID}`],
-  ['get', `/api/shift-calendar/days?from=${TODAY}&to=${TODAY}`],
-  ['get', '/api/shift-calendar/current'],
-  ['get', '/api/shift-calendar/recent-shifts?preset=current'],
   ['put', `/api/shift-calendar/days/${TODAY}`, { shifts: [] }],
+];
+
+const CALENDAR_READS = [
+  `/api/shift-calendar/days?from=${TODAY}&to=${TODAY}`,
+  '/api/shift-calendar/current',
+  '/api/shift-calendar/recent-shifts?preset=current',
 ];
 
 const OUTSIDERS = Object.values(Role).filter(
@@ -108,18 +112,30 @@ describe('the shift-scheduling routes', () => {
   const correct = (body: object, date = TODAY) =>
     send('put', `/api/shift-calendar/days/${date}`, body);
 
-  it.each(ROUTES)('%s %s admits the shift planners alone', async (...route) => {
+  it.each(PLANNER_ROUTES)(
+    '%s %s admits the shift planners alone',
+    async (...route) => {
+      await start(everyDay());
+
+      for (const role of SHIFT_PLANNER_ROLES) {
+        const [method, path, body] = route;
+        const { status } = await send(method, path, body, role);
+        expect([role, [401, 403, 500].includes(status)]).toEqual([role, false]);
+      }
+      for (const role of OUTSIDERS) {
+        const [method, path, body] = route;
+        const { status } = await send(method, path, body, role);
+        expect([role, status]).toEqual([role, 403]);
+      }
+    },
+  );
+
+  it.each(CALENDAR_READS)('get %s admits every role', async (path) => {
     await start(everyDay());
 
-    for (const role of SHIFT_PLANNER_ROLES) {
-      const [method, path, body] = route;
-      const { status } = await send(method, path, body, role);
-      expect([role, [401, 403, 500].includes(status)]).toEqual([role, false]);
-    }
-    for (const role of OUTSIDERS) {
-      const [method, path, body] = route;
-      const { status } = await send(method, path, body, role);
-      expect([role, status]).toEqual([role, 403]);
+    for (const role of Object.values(Role)) {
+      const { status } = await send('get', path, undefined, role);
+      expect([role, status]).toEqual([role, 200]);
     }
   });
 

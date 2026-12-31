@@ -15,6 +15,11 @@ import { SessionStore } from '../../core/identity/session-store';
 import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { BomDashboardPage } from './bom-dashboard-page';
 
 const product1 = {
@@ -504,33 +509,6 @@ describe('BomDashboardPage', () => {
     expect(root.querySelector('.analysis__description')?.textContent?.trim()).toBe('—');
   });
 
-  it('applies a picked date range as ISO instants on the next fetch', async () => {
-    const { fixture, httpMock, root } = setUp();
-    flushProducts(httpMock);
-    await fixture.whenStable();
-
-    // The fields take no typing; «اکنون» is the picker the page itself can press without a calendar.
-    const before = Date.now();
-    for (const bound of ['آغاز بازه ثبت آنالیز', 'پایان بازه ثبت آنالیز']) {
-      root.querySelector<HTMLButtonElement>(`button[aria-label="اکنون برای ${bound}"]`)?.click();
-      await fixture.whenStable();
-    }
-
-    const form = root.querySelector('form');
-    form?.dispatchEvent(new Event('submit', { cancelable: true }));
-    tick();
-
-    const request = expectProductsRequest(httpMock);
-    const body = request.request.body as { from: string; to: string };
-    const from = new Date(body.from).getTime();
-    const to = new Date(body.to).getTime();
-    expect(from).toBeGreaterThanOrEqual(before);
-    expect(to).toBeGreaterThanOrEqual(from);
-    expect(to).toBeLessThanOrEqual(Date.now());
-
-    request.flush({ items: [product1] });
-  });
-
   it('closes the panel and returns focus to the product that opened it', async () => {
     const { fixture, httpMock, root } = setUp();
     flushProducts(httpMock);
@@ -858,6 +836,174 @@ describe('BomDashboardPage', () => {
     });
   });
 
+  describe("the dashboard's time filter", () => {
+    const SHIFTS = [
+      { date: '1403/04/01', name: 'صبح' },
+      { date: '1403/05/01', name: 'صبح' },
+    ];
+    const TWO_MORNINGS: AppTimeFilter = { kind: 'shifts', shifts: SHIFTS };
+    const RANGE: AppTimeFilter = {
+      kind: 'range',
+      from: '2024-06-21T04:30:00.000Z',
+      to: '2024-06-22T16:30:00.000Z',
+    };
+    const chipOf = (filter: AppTimeFilter) => `حذف فیلتر ${timeFilterChipLabel(filter)}`;
+
+    const timeButton = (root: HTMLElement) =>
+      root.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر زمان"]');
+    const chips = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button[aria-label^="حذف فیلتر"]'));
+    const clearButtons = (root: HTMLElement) =>
+      Array.from(root.querySelectorAll('button')).filter((button) =>
+        button.textContent?.includes('پاک کردن'),
+      );
+    const rangeLine = (root: HTMLElement) =>
+      root.querySelector('.scope__item dd')?.textContent?.trim();
+
+    async function openPage() {
+      const page = setUp();
+      flushProducts(page.httpMock);
+      await page.fixture.whenStable();
+      return page;
+    }
+
+    /** Opens the time dialog, which answers with `result` at once. */
+    function chooseTime(root: HTMLElement, result: unknown) {
+      const openSpy = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(result) } as MatDialogRef<unknown, unknown>);
+      timeButton(root)?.click();
+      tick();
+      return openSpy;
+    }
+
+    const dataOf = (openSpy: ReturnType<typeof chooseTime>) =>
+      openSpy.mock.lastCall?.[1]?.data as TimeFilterDialogData;
+
+    function bodyOfNextProducts(httpMock: HttpTestingController): unknown {
+      const request = expectProductsRequest(httpMock);
+      request.flush({ items: [product1, product2] });
+      return request.request.body;
+    }
+
+    function bodyOfNextDailyBoms(httpMock: HttpTestingController): unknown {
+      const request = expectDailyBomsRequest(httpMock, product1.productId);
+      request.flush({ items: [dailyBom2] });
+      return request.request.body;
+    }
+
+    it('is one button in the filter band, with no date range on the page', async () => {
+      const { root } = await openPage();
+
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      expect(timeButton(root)?.closest('.filter-bar')).not.toBeNull();
+      expect(root.querySelector('form')).toBeNull();
+      expect(root.querySelector('[role="group"][aria-label="بازهٔ زمانی"]')).toBeNull();
+      expect(root.textContent).not.toContain('اعمال بازه');
+      expect(rangeLine(root)).toBe('همهٔ تاریخ‌ها');
+    });
+
+    it('narrows the products, and the daily BOMs of one opened after it, to the same shifts', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      const openSpy = chooseTime(root, TWO_MORNINGS);
+      expect(openSpy).toHaveBeenCalledWith(TimeFilterDialog, expect.anything());
+      expect(bodyOfNextProducts(httpMock)).toEqual({ ...DEFAULT_FILTERS, shifts: SHIFTS });
+      await fixture.whenStable();
+
+      detailsButton(root, product1.productName)?.click();
+      tick();
+
+      expect(bodyOfNextDailyBoms(httpMock)).toEqual({ ...DEFAULT_FILTERS, shifts: SHIFTS });
+      await fixture.whenStable();
+    });
+
+    it('narrows an open panel with the products whenever it changes', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      detailsButton(root, product1.productName)?.click();
+      tick();
+      expect(bodyOfNextDailyBoms(httpMock)).toEqual(DEFAULT_FILTERS);
+      await fixture.whenStable();
+
+      chooseTime(root, TWO_MORNINGS);
+      const byShifts = { ...DEFAULT_FILTERS, shifts: SHIFTS };
+      expect(bodyOfNextProducts(httpMock)).toEqual(byShifts);
+      expect(bodyOfNextDailyBoms(httpMock)).toEqual(byShifts);
+      await fixture.whenStable();
+
+      chooseTime(root, RANGE);
+      const byRange = { ...DEFAULT_FILTERS, from: RANGE.from, to: RANGE.to };
+      expect(bodyOfNextProducts(httpMock)).toEqual(byRange);
+      expect(bodyOfNextDailyBoms(httpMock)).toEqual(byRange);
+      await fixture.whenStable();
+    });
+
+    it('has one chip, which lifts it alone, and says what it is in the scope', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, TWO_MORNINGS);
+      bodyOfNextProducts(httpMock);
+      await fixture.whenStable();
+
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر زمان، ۲ مقدار انتخاب شده');
+      expect(chips(root).map((chip) => chip.getAttribute('aria-label'))).toEqual([
+        chipOf(TWO_MORNINGS),
+      ]);
+      expect(rangeLine(root)).toBe('صبح ۱۴۰۳/۰۴/۰۱، صبح ۱۴۰۳/۰۵/۰۱');
+
+      chips(root)[0].click();
+      tick();
+
+      expect(bodyOfNextProducts(httpMock)).toEqual(DEFAULT_FILTERS);
+      await fixture.whenStable();
+      expect(chips(root)).toEqual([]);
+      expect(rangeLine(root)).toBe('همهٔ تاریخ‌ها');
+    });
+
+    it('is lifted with every other filter by the page’s one «پاک کردن فیلترها»', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, RANGE);
+      bodyOfNextProducts(httpMock);
+      await fixture.whenStable();
+      expect(clearButtons(root).map((button) => button.textContent?.trim())).toEqual([
+        'پاک کردن فیلترها',
+      ]);
+
+      clearButtons(root)[0].click();
+      tick();
+      expect(bodyOfNextProducts(httpMock)).toEqual({});
+      await fixture.whenStable();
+      expect(clearButtons(root)).toEqual([]);
+
+      // Alone, with the default status gone, it can still be lifted from an empty dashboard.
+      chooseTime(root, TWO_MORNINGS);
+      expectProductsRequest(httpMock).flush({ items: [] });
+      await fixture.whenStable();
+      expect(clearButtons(root)).toHaveLength(1);
+      clearButtons(root)[0].click();
+      tick();
+      expect(bodyOfNextProducts(httpMock)).toEqual({});
+    });
+
+    it('reopens on the filter in use, and a cancel keeps it', async () => {
+      const { httpMock, root } = await openPage();
+      chooseTime(root, TWO_MORNINGS);
+      bodyOfNextProducts(httpMock);
+
+      // «انصراف» closes with an empty string, Escape with nothing.
+      expect(dataOf(chooseTime(root, '')).current).toEqual(TWO_MORNINGS);
+      httpMock.expectNone({ method: 'POST', url: '/api/boms/dashboard' });
+    });
+
+    it('gives its dialog the shift calendar to read', async () => {
+      const { httpMock, root } = await openPage();
+      const { loadDays, loadPreset } = dataOf(chooseTime(root, undefined));
+
+      loadDays('2024-06-21', '2024-07-21').subscribe();
+      httpMock.expectOne('/api/shift-calendar/days?from=2024-06-21&to=2024-07-21').flush([]);
+      loadPreset('previous').subscribe();
+      httpMock.expectOne('/api/shift-calendar/recent-shifts?preset=previous').flush([]);
+    });
+  });
+
   describe("the dashboard's number searches", () => {
     const FIELDS = ['شماره سفارش', 'شماره ردیابی'];
 
@@ -879,8 +1025,8 @@ describe('BomDashboardPage', () => {
       tick();
     }
 
-    function applyDateRange(root: HTMLElement): void {
-      root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    function pressEnter(root: HTMLElement, label: string): void {
+      searchField(root, label)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       tick();
     }
 
@@ -907,12 +1053,12 @@ describe('BomDashboardPage', () => {
       }
     });
 
-    it('sends the typed text with «اعمال بازه», alongside the default status filter', async () => {
+    it('applies both texts at once on Enter, alongside the default status filter', async () => {
       const { httpMock, root } = await loaded();
 
       type(root, 'شماره سفارش', 'ORD-20');
       type(root, 'شماره ردیابی', 'TRK-6');
-      applyDateRange(root);
+      pressEnter(root, 'شماره سفارش');
 
       const request = expectProductsRequest(httpMock);
       expect(request.request.body).toEqual({
@@ -933,7 +1079,7 @@ describe('BomDashboardPage', () => {
       await fixture.whenStable();
 
       type(root, 'شماره ردیابی', 'TRK-6002');
-      applyDateRange(root);
+      pressEnter(root, 'شماره سفارش');
 
       expectProductsRequest(httpMock).flush({ items: [product1] });
       const request = expectDailyBomsRequest(httpMock, product1.productId);
@@ -966,32 +1112,15 @@ describe('BomDashboardPage', () => {
       request.flush({ items: [product1] });
     });
 
-    it('applies the text at once on Enter', async () => {
+    it('asks for nothing new when Enter finds the same text already applied', async () => {
       const { httpMock, root } = await loaded();
 
       type(root, 'شماره سفارش', 'ORD-20');
-      searchField(root, 'شماره سفارش')?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter' }),
-      );
-      tick();
-
-      const request = expectProductsRequest(httpMock);
-      expect(request.request.body).toEqual({ ...DEFAULT_FILTERS, orderNumber: 'ORD-20' });
-      request.flush({ items: [product1] });
-    });
-
-    it('asks for nothing new when «اعمال بازه» finds the same text already applied', async () => {
-      const { httpMock, root } = await loaded();
-
-      type(root, 'شماره سفارش', 'ORD-20');
-      applyDateRange(root);
+      pressEnter(root, 'شماره سفارش');
       expectProductsRequest(httpMock).flush({ items: [product1] });
 
       type(root, 'شماره سفارش', ' ORD-20 ');
-      searchField(root, 'شماره سفارش')?.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter' }),
-      );
-      tick();
+      pressEnter(root, 'شماره سفارش');
 
       httpMock.expectNone({ method: 'POST', url: '/api/boms/dashboard' });
     });
@@ -1000,7 +1129,7 @@ describe('BomDashboardPage', () => {
       const { fixture, httpMock, root } = await loaded();
 
       type(root, 'شماره سفارش', 'NOPE');
-      applyDateRange(root);
+      pressEnter(root, 'شماره سفارش');
       expectProductsRequest(httpMock).flush({ items: [] });
       await fixture.whenStable();
 

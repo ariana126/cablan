@@ -20,7 +20,7 @@ import {
 import { BomReportsPage } from '../ui/bom-reports-page';
 import { AuthNotes, LogIn } from '../common/login';
 import { PersonaCredentialsNotes } from '../common/personas';
-import { PickJalaliDateTime } from '../common/pick-jalali-date-time';
+import { FilterByFreeRange, FilterByShifts } from '../common/time-filter';
 
 /**
  * Domain layer for "مشاهده آنالیز روزانه" (`reporting-bom.feature`) — every scenario is UI-voiced
@@ -63,22 +63,20 @@ const LocateBomReportsPage = (): Task =>
  * Polls until the filter dialog this feature's checkbox-filtering tasks open has closed again — the
  * signal that the report has re-fetched and re-rendered against the newly applied filter. Mirrors
  * this suite's "submitting means clicking *and* waiting for the answer" convention
- * (`acceptance-tests/CLAUDE.md`), applied to a `MatDialog` rather than a form. Only ever used for the
- * checkbox-filterable fields — "تاریخ و زمان ثبت" has no such dialog to close
- * (`ui/bom-reports-page.ts`'s own class-level comment), so its own apply button gets
- * `WaitForTheReportToSettle` below instead.
+ * (`acceptance-tests/CLAUDE.md`), applied to a `MatDialog` rather than a form. Only for the
+ * checkbox-filterable fields — «زمان» has its own dialog (`common/time-filter.ts`), followed by
+ * `WaitForTheReportToSettle` below.
  */
 const WaitForTheFilterPanelToClose = () =>
   WaitUntil(BomReportsPage.applyFilterButton(), not(isVisible()));
 
 /**
- * Polls until the report's own loading indicator has cleared — the signal a page change, a
- * checkbox-filter dialog's apply, or the date-range's own apply button (which, unlike the filter
- * dialog, never disappears on its own — `ui/bom-reports-page.ts`'s own class-level comment) has been
+ * Polls until the report's own loading indicator has cleared — the signal «زمان»'s apply has been
  * answered. A brief settle delay precedes the poll: `reportResource`'s loading state flips
  * reactively but not necessarily perfectly synchronously with the click that triggered it, and
  * polling from the very first tick risks reading "not loading" from BEFORE the request even started
- * rather than after it finished.
+ * rather than after it finished. An answer that came within the delay leaves no bar, and the poll
+ * ends at once.
  */
 const WaitForTheReportToSettle = (): Interaction =>
   Interaction.where(
@@ -111,27 +109,25 @@ const TickEveryValueInTheOpenFilter = (): Task =>
     WaitUntil(BomReportsPage.filterSelectAllCheckbox(), isSelected()),
   );
 
-/** The one field with no checkbox filter dialog at all — see `ui/bom-reports-page.ts`'s own
- * class-level comment. */
+/** The one field with no checkbox filter dialog: «زمان» filters it. */
 const REGISTERED_AT_FIELD = 'تاریخ و زمان ثبت';
 
-/** "تاریخ و زمان ثبت"'s own "با انتخاب مقادیر ... برای فیلتر ..." step: the field carries no
- * checkbox panel to select values from, only the persistent range control — so a single exact value
- * is expressed as a from/to range of that one instant (the backend's own `registeredAtFrom`/
- * `registeredAtTo` are both inclusive, confirmed against `bom-report.repository.ts`), matching only
- * that instant. Every value the scenario outline exercises for this field is a single one; sorting
- * before taking the first/last keeps this correct if that ever changes. */
-const SelectRegisteredAtExactly = (values: string[]): Task => {
-  const sorted = [...values].sort();
-  return Task.where(
-    d`#actor filters "${REGISTERED_AT_FIELD}" to exactly ${values.join('، ')}`,
-    PickJalaliDateTime.of(sorted[0]).in(BomReportsPage.registeredAtFrom()),
-    PickJalaliDateTime.of(sorted[sorted.length - 1]).in(
-      BomReportsPage.registeredAtTo(),
-    ),
-    Click.on(BomReportsPage.applyDateRangeButton()),
+/** «زمان»'s free range, then the report's answer. */
+const FilterTheReportByRange = (from: string, to: string | null): Task =>
+  Task.where(
+    d`#actor filters "${REGISTERED_AT_FIELD}" from "${from}" to "${to ?? 'now'}"`,
+    FilterByFreeRange.using(from, to),
     WaitForTheReportToSettle(),
   );
+
+/** "تاریخ و زمان ثبت"'s own "با انتخاب مقادیر ... برای فیلتر ..." step: the field carries no
+ * checkbox panel to select values from, only «زمان» — so a single exact value is a free range of
+ * that one instant (the backend's `registeredAtFrom`/`registeredAtTo` are both inclusive). Every
+ * value the scenario outline exercises for this field is a single one; sorting before taking the
+ * first/last keeps this correct if that ever changes. */
+const SelectRegisteredAtExactly = (values: string[]): Task => {
+  const sorted = [...values].sort();
+  return FilterTheReportByRange(sorted[0], sorted[sorted.length - 1]);
 };
 
 /** Opens `field`'s Excel-style filter dialog, checks exactly `values` and applies — "با انتخاب
@@ -228,28 +224,28 @@ export const ViewBomReportList = {
       WaitForTheFilterPanelToClose(),
     ),
 
-  /** "بین دو تاریخ و زمان" — each bound is picked from its calendar and clock
-   * (`screenplay/common/pick-jalali-date-time.ts`); the inputs are read-only, so typing is not an
-   * option a visitor has. */
+  /** "بین دو تاریخ و زمان" — «زمان»'s free range. */
   filteredByDateRangeBetween: (from: string, to: string): Task =>
     Task.where(
       d`#actor views the daily BOM report list, filtering "تاریخ و زمان ثبت" between "${from}" and "${to}"`,
       LocateBomReportsPage(),
-      PickJalaliDateTime.of(from).in(BomReportsPage.registeredAtFrom()),
-      PickJalaliDateTime.of(to).in(BomReportsPage.registeredAtTo()),
-      Click.on(BomReportsPage.applyDateRangeButton()),
-      WaitForTheReportToSettle(),
+      FilterTheReportByRange(from, to),
     ),
 
-  /** "از یک تاریخ و زمان تا اکنون" — the "to" bound is left untouched, matching the API contract's
-   * own "absent means unfiltered" rule for `registeredAtTo` (see the dispatch this automation was
-   * written against). Picked the same way as `filteredByDateRangeBetween`. */
+  /** "از یک تاریخ و زمان تا اکنون" — the "to" bound is left open. */
   filteredByDateRangeFrom: (from: string): Task =>
     Task.where(
       d`#actor views the daily BOM report list, filtering "تاریخ و زمان ثبت" from "${from}" to now`,
       LocateBomReportsPage(),
-      PickJalaliDateTime.of(from).in(BomReportsPage.registeredAtFrom()),
-      Click.on(BomReportsPage.applyDateRangeButton()),
+      FilterTheReportByRange(from, null),
+    ),
+
+  /** «با فیلتر شیفت های …» — each label is «<name> <date>». */
+  filteredByShifts: (labels: string[]): Task =>
+    Task.where(
+      d`#actor views the daily BOM report list, filtering by the shifts ${labels.join('، ')}`,
+      LocateBomReportsPage(),
+      FilterByShifts.using(labels),
       WaitForTheReportToSettle(),
     ),
 };

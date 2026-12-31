@@ -1,5 +1,6 @@
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { BomEditRecord } from '@boms/domain/value/bom-edit-record.vo';
+import { ShiftRef, TimeWindow } from '@framework/application';
 import { Identity } from '@framework/domain';
 
 // The read-side port behind the reporting queries ("مشاهده آنالیز روزانه"):
@@ -30,6 +31,13 @@ export interface BomReportFilters {
   readonly reviewers?: string[];
   readonly registeredAtFrom?: Date;
   readonly registeredAtTo?: Date;
+  /** The shifts asked for, by the day and name the calendar gives them. */
+  readonly shifts?: ShiftRef[];
+  /**
+   * `shifts` as stretches of time, resolved by `ShiftWindowsResolver`. The
+   * read ports filter by this one and never by `shifts`.
+   */
+  readonly registeredInWindows?: TimeWindow[];
 }
 
 export interface BomReportCriteria {

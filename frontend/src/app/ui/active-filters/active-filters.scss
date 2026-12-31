@@ -12,6 +12,12 @@
   background-color: var(--mat-sys-surface-container-low);
 }
 
+.active-filters--inline {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+
 /* 1.75rem is the design system's 28px chip. It is a minimum, not a height: a value too long for
    the strip wraps inside its chip rather than pushing the strip, and the page, sideways. */
 .active-filters__chip {

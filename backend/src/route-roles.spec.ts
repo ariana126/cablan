@@ -112,6 +112,14 @@ const PM_CONTROLLERS = (MaintenanceControllers as ControllerClass[]).filter(
 // their role (src/modules/identity/CLAUDE.md).
 const OPEN_TO_EVERY_SIGNED_IN_USER = [`${UserController.name}.me`];
 
+// Reading the shift calendar is every role's: the time filter needs it, and the
+// timetable is operational, non-personal data.
+const SHIFT_CALENDAR_READS: readonly string[] = [
+  'days',
+  'current',
+  'recentShifts',
+].map((method) => `${ShiftCalendarController.name}.${method}`);
+
 /** The finance routes the System Admin alone may take (finance area 4). */
 const FINANCE_SYSTEM_ADMIN_ONLY: readonly string[] = [
   `${CustomerAccountController.name}.setOpeningCredit`,
@@ -128,8 +136,9 @@ describe('route roles', () => {
     expect(unrestricted).toEqual(OPEN_TO_EVERY_SIGNED_IN_USER);
   });
 
-  it('opens no route outside maintenance to the technical manager or the PM inspector', () => {
+  it('opens no route outside maintenance but the shift calendar’s reads to the technical manager or the PM inspector', () => {
     const reachable = guardedRoutes(OUTSIDE_MAINTENANCE)
+      .filter((route) => !SHIFT_CALENDAR_READS.includes(route.name))
       .filter((route) =>
         (route.roles ?? []).some((role) => !SECTION_ROLES.has(role)),
       )
@@ -430,22 +439,21 @@ describe('route roles', () => {
     ]);
   });
 
-  it('opens the shift programs and the shift calendar to the system admin and the factory manager alone', () => {
+  it('opens the shift calendar’s reads to every role, the shift programs and correcting a day to the system admin and the factory manager alone', () => {
     const routes = guardedRoutes(ShiftSchedulingControllers);
+    const planners = [Role.SystemAdmin, Role.FactoryManager];
 
     expect(
       Object.fromEntries(routes.map((route) => [route.name, route.roles])),
     ).toEqual(
-      Object.fromEntries(
-        [
-          ...['list', 'define', 'edit', 'cancel'].map(
-            (method) => `${ShiftProgramController.name}.${method}`,
-          ),
-          ...['days', 'current', 'recentShifts', 'correct'].map(
-            (method) => `${ShiftCalendarController.name}.${method}`,
-          ),
-        ].map((name) => [name, [Role.SystemAdmin, Role.FactoryManager]]),
-      ),
+      Object.fromEntries([
+        ...['list', 'define', 'edit', 'cancel'].map((method) => [
+          `${ShiftProgramController.name}.${method}`,
+          planners,
+        ]),
+        [`${ShiftCalendarController.name}.correct`, planners],
+        ...SHIFT_CALENDAR_READS.map((name) => [name, Object.values(Role)]),
+      ]),
     );
   });
 
@@ -486,7 +494,7 @@ describe('route roles', () => {
     );
   });
 
-  it('opens no route outside finance to a role of finance', () => {
+  it('opens no route outside finance but the shift calendar’s reads to a role of finance', () => {
     const financeOnly = new Set([
       Role.SalesAccountant,
       Role.SalesManager,
@@ -497,6 +505,7 @@ describe('route roles', () => {
       ...OUTSIDE_MAINTENANCE,
       ...(MaintenanceControllers as ControllerClass[]),
     ])
+      .filter((route) => !SHIFT_CALENDAR_READS.includes(route.name))
       .filter((route) =>
         (route.roles ?? []).some((role) => financeOnly.has(role)),
       )

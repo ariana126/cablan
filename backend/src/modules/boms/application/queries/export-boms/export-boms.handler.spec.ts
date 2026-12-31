@@ -1,6 +1,13 @@
 import { BomExportRecord } from '@boms/application/service/bom-report.repository';
+import { ShiftWindowsResolver } from '@boms/application/service/shift-windows-resolver';
 import { StandardBomWeights } from '@boms/application/service/standard-bom-weights';
 import { InMemoryBomReportRepository } from '@boms/application/support/in-memory-bom-report-repository';
+import {
+  noShifts,
+  SHIFTS,
+  shiftsResolvedToWindows,
+  WINDOWS,
+} from '@boms/application/support/shift-filter.fixtures';
 import { StubQueryBus } from '@boms/application/support/stub-query-bus';
 import { ApprovalStatus } from '@boms/domain/value/approval-status';
 import { EntityNotFound, Identity } from '@framework/domain';
@@ -58,10 +65,12 @@ function exportRecord(
 function handlerOver(
   bomReportRepository: InMemoryBomReportRepository,
   queryBus: StubQueryBus = standardBomsWeighing(0.4),
+  shiftWindows: ShiftWindowsResolver = noShifts(),
 ): ExportBomsHandler {
   return new ExportBomsHandler(
     bomReportRepository,
     new StandardBomWeights(queryBus as unknown as QueryBus),
+    shiftWindows,
   );
 }
 
@@ -356,5 +365,21 @@ describe('ExportBomsHandler', () => {
     const result = await sut.execute(new ExportBomsQuery({}));
 
     expect(result).toEqual({ items: [] });
+  });
+
+  it('exports from within the stretches of the shifts asked for', async () => {
+    const bomReportRepository = new InMemoryBomReportRepository();
+    const sut = handlerOver(
+      bomReportRepository,
+      standardBomsWeighing(0.4),
+      shiftsResolvedToWindows(),
+    );
+
+    await sut.execute(new ExportBomsQuery({ shifts: SHIFTS }));
+
+    expect(bomReportRepository.lastExportFilters).toEqual({
+      shifts: SHIFTS,
+      registeredInWindows: WINDOWS,
+    });
   });
 });

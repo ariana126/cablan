@@ -5208,6 +5208,9 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
+/** The pages that host «زمان»'s dialog. */
+const TIME_FILTER_ROUTES = ['/audit-log', '/boms', '/boms/dashboard'];
+
 async function openTimeFilter(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'فیلتر زمان', exact: true }).click();
   return page.getByRole('dialog', { name: 'فیلتر زمان' });
@@ -5254,6 +5257,16 @@ const TIME_FILTER_STATES: Readonly<Record<string, (page: Page) => Promise<void>>
     await dialog.getByRole('radio', { name: 'بازهٔ دلخواه', exact: true }).click();
     await expect(dialog.getByLabel('از تاریخ', { exact: true })).toBeVisible();
   },
+  // The stub answers any range with the same three days, so an emptied range is what leaves the
+  // shifts chosen on them without a row.
+  'with shifts chosen on other days': async (page) => {
+    const dialog = await openTimeFilter(page);
+    await dialog.getByRole('button', { name: 'فقط صبح', exact: true }).click();
+    await expect(dialog.getByRole('option', { selected: true })).toHaveCount(3);
+    await dialog.getByRole('textbox', { name: 'از روز', exact: true }).press('Delete');
+    const others = dialog.getByRole('group', { name: 'انتخاب‌شده در روزهای دیگر:', exact: true });
+    await expect(others.getByRole('button', { name: /^حذف «صبح/ })).toHaveCount(3);
+  },
   // The button's count and the chip.
   applied: async (page) => {
     const dialog = await openTimeFilter(page);
@@ -5266,14 +5279,16 @@ const TIME_FILTER_STATES: Readonly<Record<string, (page: Page) => Promise<void>>
   },
 };
 
-for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
-  for (const colourScheme of colourSchemes) {
-    test(`/audit-log's time filter ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-      page,
-    }) => {
-      await seedAuthenticatedPage(page);
-      await auditRoute(page, '/audit-log', colourScheme, reachState);
-    });
+for (const route of TIME_FILTER_ROUTES) {
+  for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
+    for (const colourScheme of colourSchemes) {
+      test(`${route}'s time filter ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, route, colourScheme, reachState);
+      });
+    }
   }
 }
 
@@ -5848,10 +5863,10 @@ test.describe('on a wide screen, a list’s bar and the page’s actions stay in
       await expectHitAtCentre(page.getByRole('button', { name: 'خروجی اکسل' }), 'the export');
       const register = button(page, 'افزودن آنالیز روزانه');
       await expectHitAtCentre(register, '«افزودن آنالیز روزانه»');
-      await expect(
-        button(page, 'اعمال بازه'),
-        'the date range is not part of the band',
-      ).not.toBeInViewport();
+      await expectHitAtCentre(
+        stuckBar(page).getByRole('button', { name: 'فیلتر زمان', exact: true }),
+        'the last filter',
+      );
 
       // Off the page's very end, which a dialog moves whatever has the focus: it hides the
       // back-to-top bar and the room that bar keeps.
@@ -5915,7 +5930,7 @@ test.describe('on a wide screen, a list’s bar and the page’s actions stay in
   });
 
   /*
-   * Every width from the narrowest computer up, on the pages with the most to fit: `/boms` has eight
+   * Every width from the narrowest computer up, on the pages with the most to fit: `/boms` has nine
    * filters and the widest actions, `/materials` a hidden file input among its own.
    */
   for (const width of [960, 1100, 1280, 1600]) {
@@ -6346,15 +6361,17 @@ test.describe('on a phone, portrait', () => {
     });
   }
 
-  for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
-    for (const colourScheme of colourSchemes) {
-      test(`/audit-log's time filter ${state} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
-        page,
-      }) => {
-        await seedAuthenticatedPage(page);
-        await auditRoute(page, '/audit-log', colourScheme, reachState);
-        await expectNoSidewaysScroll(page);
-      });
+  for (const route of TIME_FILTER_ROUTES) {
+    for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
+      for (const colourScheme of colourSchemes) {
+        test(`${route}'s time filter ${state} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+          page,
+        }) => {
+          await seedAuthenticatedPage(page);
+          await auditRoute(page, route, colourScheme, reachState);
+          await expectNoSidewaysScroll(page);
+        });
+      }
     }
   }
 
