@@ -54,6 +54,7 @@ const ROUTES: readonly [Method, string, object?][] = [
   ['delete', `/api/shift-programs/${UNKNOWN_ID}`],
   ['get', `/api/shift-calendar/days?from=${TODAY}&to=${TODAY}`],
   ['get', '/api/shift-calendar/current'],
+  ['get', '/api/shift-calendar/recent-shifts?preset=current'],
   ['put', `/api/shift-calendar/days/${TODAY}`, { shifts: [] }],
 ];
 
@@ -102,6 +103,8 @@ describe('the shift-scheduling routes', () => {
     send('post', '/api/shift-programs', { ...aProgram, ...changes });
   const days = (query: string) =>
     send('get', `/api/shift-calendar/days?${query}`);
+  const recent = (query: string) =>
+    send('get', `/api/shift-calendar/recent-shifts${query}`);
   const correct = (body: object, date = TODAY) =>
     send('put', `/api/shift-calendar/days/${date}`, body);
 
@@ -424,6 +427,32 @@ describe('the shift-scheduling routes', () => {
       expect(response.status).toBe(200);
       expect(response.headers['content-type']).toMatch(/application\/json/);
       expect(response.text).toBe('null');
+    });
+  });
+
+  describe('recent shifts', () => {
+    it('are those the preset means now', async () => {
+      await start(everyDay());
+
+      const { status, body } = await recent('?preset=current');
+
+      expect(status).toBe(200);
+      expect(body).toEqual([{ date: '1404/10/11', name: 'صبح' }]);
+    });
+
+    it.each([
+      ['an unknown preset', '?preset=tomorrow'],
+      ['no preset', ''],
+    ])('with %s is a validation error on preset', async (_, query) => {
+      await start(everyDay());
+
+      const { status, body } = await recent(query);
+
+      expect(status).toBe(400);
+      expect(body).toMatchObject({
+        type: `${PROBLEMS}validation-error`,
+        errors: [{ field: 'preset' }],
+      });
     });
   });
 

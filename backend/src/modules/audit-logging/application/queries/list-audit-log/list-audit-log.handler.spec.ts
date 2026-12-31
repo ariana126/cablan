@@ -398,13 +398,13 @@ describe('ListAuditLogHandler', () => {
         ),
         calendar(),
       );
-      const shift = { date: DAY, name: 'صبح' };
+      const shifts = [{ date: DAY, name: 'صبح' }];
 
       const ofUser = await sut.execute(
-        new ListAuditLogQuery(1, 20, { shift, actors: ['یاشار'] }),
+        new ListAuditLogQuery(1, 20, { shifts, actors: ['یاشار'] }),
       );
       const ofLaterHours = await sut.execute(
-        new ListAuditLogQuery(1, 20, { shift, from: tehran('08:30') }),
+        new ListAuditLogQuery(1, 20, { shifts, from: tehran('08:30') }),
       );
 
       expect(ofUser.items.map(({ recordId }) => recordId)).toEqual([
@@ -417,6 +417,54 @@ describe('ListAuditLogHandler', () => {
       expect(ofLaterHours.total).toBe(1);
     });
 
+    it('filters by any of several shifts, together with the other filters', async () => {
+      const sut = makeSut(
+        await entries(
+          ['08:00', 'یاشار'],
+          ['09:00', 'سینا'],
+          ['13:00', 'یاشار'],
+          ['15:00', 'یاشار'],
+        ),
+        calendar(),
+      );
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(1, 20, {
+          shifts: [
+            { date: DAY, name: 'عصر' },
+            { date: DAY, name: 'صبح' },
+          ],
+          actors: ['یاشار'],
+        }),
+      );
+
+      expect(result.items.map(({ recordId }) => recordId)).toEqual([
+        'یاشار 15:00',
+        'یاشار 08:00',
+      ]);
+      expect(result.total).toBe(2);
+    });
+
+    it('filters to an empty list for no shift at all', async () => {
+      const sut = makeSut(await entries(['08:00', 'یاشار']), calendar());
+
+      const result = await sut.execute(
+        new ListAuditLogQuery(1, 20, { shifts: [] }),
+      );
+
+      expect(result).toEqual({ items: [], total: 0 });
+    });
+
+    it('asks for no windows when no shift filter is given', async () => {
+      const reader = calendar();
+      const windowsOf = jest.spyOn(reader, 'windowsOf');
+      const sut = makeSut(await entries(['08:00', 'یاشار']), reader);
+
+      await sut.execute(new ListAuditLogQuery(1, 20, {}));
+
+      expect(windowsOf).not.toHaveBeenCalled();
+    });
+
     it('filters by every stretch of the day with that name', async () => {
       const sut = makeSut(
         await entries(['13:00', 'یاشار'], ['14:00', 'سینا'], ['21:00', 'مینا']),
@@ -424,7 +472,9 @@ describe('ListAuditLogHandler', () => {
       );
 
       const result = await sut.execute(
-        new ListAuditLogQuery(1, 20, { shift: { date: DAY, name: 'تعطیل' } }),
+        new ListAuditLogQuery(1, 20, {
+          shifts: [{ date: DAY, name: 'تعطیل' }],
+        }),
       );
 
       expect(result.items.map(({ actorName }) => actorName)).toEqual([
@@ -438,7 +488,7 @@ describe('ListAuditLogHandler', () => {
       const sut = makeSut(await entries(['08:00', 'یاشار']), calendar());
 
       const result = await sut.execute(
-        new ListAuditLogQuery(1, 20, { shift: { date: DAY, name: 'شب' } }),
+        new ListAuditLogQuery(1, 20, { shifts: [{ date: DAY, name: 'شب' }] }),
       );
 
       expect(result).toEqual({ items: [], total: 0 });
@@ -457,7 +507,7 @@ describe('ListAuditLogHandler', () => {
         new ListAuditLogQuery(
           1,
           20,
-          { shift: { date: DAY, name: 'صبح' } },
+          { shifts: [{ date: DAY, name: 'صبح' }] },
           Role.FactoryManager,
         ),
       );

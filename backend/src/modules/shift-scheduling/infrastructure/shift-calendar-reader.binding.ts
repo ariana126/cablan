@@ -30,15 +30,25 @@ export class ShiftSchedulingShiftCalendarReader extends ShiftCalendarReader {
     });
   }
 
-  async windowsOf({ date, name }: ShiftRef): Promise<TimeWindow[]> {
-    // The calendar refuses a date that doesn't exist, such as 1405/13/45.
-    if (!isJalaliDate(date)) return [];
+  async windowsOf(shifts: readonly ShiftRef[]): Promise<TimeWindow[]> {
+    const namesByDate = new Map<string, Set<string>>();
+    for (const { date, name } of shifts) {
+      // The calendar refuses a date that doesn't exist, such as 1405/13/45.
+      if (!isJalaliDate(date)) continue;
+      namesByDate.set(date, (namesByDate.get(date) ?? new Set()).add(name));
+    }
+    if (namesByDate.size === 0) return [];
+
     const calendar = await this.calendar();
-    return calendar
-      .daysBetween(date, date)
-      .flatMap((day) => calendar.segmentsOf(day))
-      .filter((segment) => segment.name.asString() === name)
-      .map(({ startsAt, endsAt }) => ({ start: startsAt, end: endsAt }));
+    return [...namesByDate]
+      .flatMap(([date, names]) =>
+        calendar
+          .daysBetween(date, date)
+          .flatMap((day) => calendar.segmentsOf(day))
+          .filter((segment) => names.has(segment.name.asString())),
+      )
+      .map(({ startsAt, endsAt }) => ({ start: startsAt, end: endsAt }))
+      .toSorted((a, b) => a.start.getTime() - b.start.getTime());
   }
 
   private calendar(): Promise<ShiftCalendar> {

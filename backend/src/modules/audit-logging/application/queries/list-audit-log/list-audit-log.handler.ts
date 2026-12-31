@@ -30,7 +30,7 @@ export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
   ) {}
 
   async execute(query: ListAuditLogQuery): Promise<AuditLogPage> {
-    const { shift } = query.filters;
+    const { shifts: wanted } = query.filters;
     const result = await this.auditLogRepository.search({
       page: query.page,
       pageSize: query.pageSize,
@@ -45,7 +45,8 @@ export class ListAuditLogHandler implements IQueryHandler<ListAuditLogQuery> {
           query.filters.to === undefined
             ? undefined
             : endOfCalendarDayExclusive(query.filters.to),
-        occurredAtWindows: shift && (await this.shiftCalendar.windowsOf(shift)),
+        occurredAtWindows:
+          wanted && (await this.shiftCalendar.windowsOf(wanted)),
       },
     });
 

@@ -10,6 +10,7 @@ import {
   ListAuditLogDto,
 } from '../../api/model';
 import { AuditLogService } from '../../api/audit-log/audit-log.service';
+import { AppShiftRef } from '../shift-scheduling/shift-scheduling-gateway';
 
 /** The record types the audit log knows about — kept as a plain string union rather than the
  * generated (deeply nested, orval-named) enum, so nothing in `features/audit-log` has to import a
@@ -119,12 +120,6 @@ export type AppAuditAction =
   | 'Cancelled'
   | 'DayCorrected';
 
-/** One shift of one day: the day's Jalali date, `1405/10/16` in Latin digits, and the shift's name. */
-export interface AppShiftRef {
-  readonly date: string;
-  readonly name: string;
-}
-
 /** One row of the audit log — every field always present, unlike the generated response item. */
 export interface AppAuditLogEntry {
   readonly id: string;
@@ -142,7 +137,7 @@ export interface AppAuditLogPage {
   readonly total: number;
 }
 
-/** Every field optional and AND-combined server-side. For the three list fields an absent key means
+/** Every field optional and AND-combined server-side. For the list fields an absent key means
  * "unfiltered" and an empty array means "match nothing" — the gateway forwards both as given. */
 export interface AppAuditLogFilters {
   readonly actors?: readonly string[];
@@ -151,7 +146,7 @@ export interface AppAuditLogFilters {
   readonly recordId?: string;
   readonly from?: string;
   readonly to?: string;
-  readonly shift?: AppShiftRef;
+  readonly shifts?: readonly AppShiftRef[];
 }
 
 /** Every distinct value the log holds for the three list-valued filters, unfiltered. */
@@ -217,8 +212,8 @@ function toListDto(page: number, pageSize: number, filters?: AppAuditLogFilters)
   if (filters.to !== undefined) {
     wire.to = filters.to;
   }
-  if (filters.shift !== undefined) {
-    wire.shift = { date: filters.shift.date, name: filters.shift.name };
+  if (filters.shifts !== undefined) {
+    wire.shifts = filters.shifts.map(({ date, name }) => ({ date, name }));
   }
 
   if (Object.keys(wire).length > 0) {

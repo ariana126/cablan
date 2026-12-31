@@ -114,9 +114,9 @@ describe('audit log shifts', () => {
     return { instants: items.map(({ occurredAt }) => occurredAt), total };
   }
 
-  async function list(shift?: ShiftRef) {
+  async function list(shifts?: ShiftRef[]) {
     const page = await queryBus.execute<ListAuditLogQuery, AuditLogPage>(
-      new ListAuditLogQuery(1, 20, { recordId, shift }),
+      new ListAuditLogQuery(1, 20, { recordId, shifts }),
     );
     return page.items.map((item) => item.shift);
   }
@@ -211,7 +211,9 @@ describe('audit log shifts', () => {
       await corrections.save(correction);
 
       expect(await list()).toEqual([closed, morning, null]);
-      expect(await list(closed)).toEqual([closed]);
+      expect(await list([closed])).toEqual([closed]);
+      expect(await list([morning, closed])).toEqual([closed, morning]);
+      expect(await list([])).toEqual([]);
     } finally {
       await prisma.shiftDayCorrection.deleteMany({
         where: { id: correction.id.asString() },

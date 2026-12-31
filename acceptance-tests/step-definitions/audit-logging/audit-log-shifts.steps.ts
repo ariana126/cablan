@@ -6,6 +6,11 @@ import {
   shiftNamed,
 } from '../../screenplay/audit-logging/audit-log-shifts';
 import { ViewAuditLog } from '../../screenplay/audit-logging/view-audit-log';
+import {
+  recentShiftsPresetNamed,
+  ResolveRecentShifts,
+  TheRecentShifts,
+} from '../../screenplay/shift-scheduling/recent-shifts';
 import { shiftsFrom } from '../../screenplay/shift-scheduling/shift-program-details';
 import { shiftDayWasCorrectedBy } from '../../screenplay/shift-scheduling/shift-program-preconditions';
 
@@ -28,7 +33,29 @@ Given(
 When(
   '{actor} لیست رویدادهای سیستم را با فیلتر شیفت {string} مشاهده می کند',
   (actor: Actor, shift: string) =>
-    actor.attemptsTo(ViewAuditLog.viaApiUsing({ shift: shiftNamed(shift) })),
+    actor.attemptsTo(ViewAuditLog.viaApiUsing({ shifts: [shiftNamed(shift)] })),
+);
+
+When(
+  '{actor} لیست رویدادهای سیستم را با فیلتر شیفت های {string} مشاهده می کند',
+  (actor: Actor, shifts: string) =>
+    actor.attemptsTo(
+      ViewAuditLog.viaApiUsing({ shifts: shifts.split('،').map(shiftNamed) }),
+    ),
+);
+
+When(
+  '{actor} لیست رویدادهای سیستم را با بازه آماده {string} مشاهده می کند',
+  async (actor: Actor, preset: string) => {
+    await actor.attemptsTo(
+      ResolveRecentShifts.viaApi(recentShiftsPresetNamed(preset)),
+    );
+    await actor.attemptsTo(
+      ViewAuditLog.viaApiUsing({
+        shifts: await actor.answer(TheRecentShifts()),
+      }),
+    );
+  },
 );
 
 Then(

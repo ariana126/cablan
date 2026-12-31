@@ -226,6 +226,21 @@ export class ShiftCalendar {
     return days;
   }
 
+  /** `day` and the `count` days before it, in order, skipping holes. */
+  daysThrough(day: ShiftDay, count: number): ShiftDay[] {
+    const days = [day];
+    let cursor: Date | undefined = day.startsAt;
+    while (cursor !== undefined && days.length <= count) {
+      const until: Date = cursor;
+      const before = this.dayAt(new Date(until.getTime() - 1));
+      if (before !== null) days.unshift(before);
+      cursor =
+        before?.startsAt ??
+        this.turningPoints.findLast((point) => point < until);
+    }
+    return days;
+  }
+
   /**
    * The ends of the segment that contains `fromInstant` and of those after it,
    * `count` in all, or fewer where the calendar stops.

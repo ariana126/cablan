@@ -441,7 +441,7 @@ describe('route roles', () => {
           ...['list', 'define', 'edit', 'cancel'].map(
             (method) => `${ShiftProgramController.name}.${method}`,
           ),
-          ...['days', 'current', 'correct'].map(
+          ...['days', 'current', 'recentShifts', 'correct'].map(
             (method) => `${ShiftCalendarController.name}.${method}`,
           ),
         ].map((name) => [name, [Role.SystemAdmin, Role.FactoryManager]]),

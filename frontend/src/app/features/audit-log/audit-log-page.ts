@@ -9,7 +9,6 @@ import {
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form, submit } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, MatPaginatorIntl, PageEvent } from '@angular/material/paginator';
@@ -27,13 +26,6 @@ import {
 } from '@angular/material/table';
 import { MatIcon } from '@angular/material/icon';
 
-import {
-  DateRangeFormModel,
-  EMPTY_DATE_RANGE,
-  appliedDateRange,
-  dateRangeSchema,
-  toIsoDateRange,
-} from '../../core/date/date-range-form';
 import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
 import {
   ActiveFilterChip,
@@ -43,14 +35,23 @@ import {
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
 import { CopyIdButton } from '../../ui/copy-id-button/copy-id-button';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
-import { DateRange, DateRangePresets } from '../../ui/date-range-presets/date-range-presets';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
 import { FilterButton } from '../../ui/filter-button/filter-button';
-import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PageHeader } from '../../ui/page-header/page-header';
 import { StatusBadge } from '../../ui/status-badge/status-badge';
 import { TableSearch } from '../../ui/table-search/table-search';
+import {
+  AppTimeFilter,
+  shiftLabel,
+  TIME_FILTER_FIELD,
+  timeFilterChip,
+  timeFilterCount,
+} from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { TypeTag } from '../../ui/type-tag/type-tag';
 import {
   AppAuditLogEntry,
@@ -59,13 +60,15 @@ import {
   AppAuditLogFilters,
   AppAuditLogPage,
   AppRecordType,
-  AppShiftRef,
   AuditLogGateway,
 } from '../../core/audit-log/audit-log-gateway';
+import {
+  AppShiftRef,
+  ShiftSchedulingGateway,
+} from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { ACTION_LABELS, actionLabel } from './action-labels';
 import { CurrentUserStore } from '../../core/identity/current-user-store';
 import { canRevertMaterialImports } from '../../core/identity/permissions';
-import { toPersianDigits } from '../../core/i18n/persian-numerals';
 import { PersianPaginatorIntl } from '../../core/material/persian-paginator-intl';
 import { AuditLogChangesDialog, AuditLogChangesDialogData } from './audit-log-changes-dialog';
 import {
@@ -74,7 +77,6 @@ import {
   CheckboxFilterDialogResult,
 } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
 import { RECORD_TYPE_LABELS } from './record-type-labels';
-import { ShiftFilterDialog, ShiftFilterDialogData } from './shift-filter-dialog';
 import { Icon } from '../../ui/icon/icon';
 
 const DISPLAYED_COLUMNS = [
@@ -92,10 +94,7 @@ const DEFAULT_PAGE_SIZE = 20;
 /** How long the record-id search waits after the last keystroke before asking the server. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-type DateRangeFilters = Pick<AppAuditLogFilters, 'from' | 'to'>;
-
 const NO_LIST_FILTERS: AppAuditLogFilters = {};
-const NO_DATE_RANGE: DateRangeFilters = {};
 
 /** The three list-valued filters, each edited through its own Excel-style dialog. */
 type ListFilterKey = 'actors' | 'recordTypes' | 'actions';
@@ -110,9 +109,6 @@ const LIST_FILTER_FIELDS: readonly ListFilterField[] = [
   { key: 'recordTypes', label: 'نوع رکورد' },
   { key: 'actions', label: 'نوع رویداد' },
 ];
-
-/** One shift of one day, so not a list: it has a dialog of its own. */
-const SHIFT_FILTER_FIELD = { key: 'shift', label: 'شیفت' } as const;
 
 const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delete'>> = {
   Registered: 'create',
@@ -202,12 +198,10 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
     ActiveFilters,
     CopyIdButton,
     DataSheet,
-    DateRangePresets,
     EmptyState,
     ErrorBanner,
     FilterButton,
     Icon,
-    JalaliDatetimeField,
     MatButton,
     MatCell,
     MatCellDef,
@@ -235,43 +229,6 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
         description="هر ثبت، ویرایش و حذف در سامانه، با کاربر و زمان آن"
       />
 
-      @if (!forbidden()) {
-        <!-- The date range: presets, the two bounds and «اعمال بازه», on a low band. -->
-        <div class="filter-bar" role="group" aria-label="بازهٔ زمانی">
-          <app-date-range-presets
-            label="بازه‌های آماده تاریخ و زمان رویداد"
-            (rangeSelected)="onPresetSelected($event)"
-          />
-
-          <form
-            novalidate
-            class="filter-bar__form"
-            (submit)="onApplyDateRange(); $event.preventDefault()"
-          >
-            <app-jalali-datetime-field
-              [field]="dateRangeForm.from"
-              dateLabel="از تاریخ رویداد"
-              timeLabel="از ساعت رویداد"
-              boundName="آغاز بازه رویداد"
-            />
-
-            <app-jalali-datetime-field
-              [field]="dateRangeForm.to"
-              dateLabel="تا تاریخ رویداد"
-              timeLabel="تا ساعت رویداد"
-              boundName="پایان بازه رویداد"
-            />
-
-            <button matButton="outlined" type="submit">
-              <mat-icon appIcon="calendar-check" />اعمال بازه
-            </button>
-            <button matButton type="button" (click)="onClearFilters()">
-              <mat-icon appIcon="clear" />پاک کردن فیلترها
-            </button>
-          </form>
-        </div>
-      }
-
       <app-data-sheet
         heading="رویدادها"
         [count]="loading() || listResource.error() || forbidden() ? null : total()"
@@ -298,9 +255,9 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
               />
             }
             <app-filter-button
-              [label]="shiftFilterField.label"
-              [selectedCount]="shiftFilter() ? 1 : 0"
-              (pressed)="openShiftFilterDialog()"
+              [label]="timeFilterField.label"
+              [selectedCount]="timeFilterCount()"
+              (pressed)="openTimeFilterDialog()"
             />
           </div>
         }
@@ -418,13 +375,14 @@ const ACTION_KINDS: Readonly<Record<AppAuditAction, 'create' | 'update' | 'delet
 })
 export class AuditLogPage {
   private readonly gateway = inject(AuditLogGateway);
+  private readonly shiftCalendar = inject(ShiftSchedulingGateway);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly currentUser = inject(CurrentUserStore);
 
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
   protected readonly listFilterFields = LIST_FILTER_FIELDS;
-  protected readonly shiftFilterField = SHIFT_FILTER_FIELD;
+  protected readonly timeFilterField = TIME_FILTER_FIELD;
 
   protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
 
@@ -436,17 +394,11 @@ export class AuditLogPage {
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly listFilters = signal<AppAuditLogFilters>(NO_LIST_FILTERS);
-  private readonly dateRangeFilters = signal<DateRangeFilters>(NO_DATE_RANGE);
-  protected readonly shiftFilter = signal<AppShiftRef | undefined>(undefined);
+  private readonly timeFilter = signal<AppTimeFilter | undefined>(undefined);
 
   /** Any change to what is asked for sends the log back to its first page; paging itself writes it. */
   protected readonly pageIndex = linkedSignal<unknown, number>({
-    source: () => [
-      this.listFilters(),
-      this.dateRangeFilters(),
-      this.shiftFilter(),
-      this.appliedRecordId(),
-    ],
+    source: () => [this.listFilters(), this.timeFilter(), this.appliedRecordId()],
     computation: () => 0,
   });
 
@@ -454,8 +406,7 @@ export class AuditLogPage {
     const recordId = this.appliedRecordId().trim();
     return {
       ...this.listFilters(),
-      ...this.dateRangeFilters(),
-      shift: this.shiftFilter(),
+      ...toTimeFilters(this.timeFilter()),
       ...(recordId === '' ? {} : { recordId }),
     };
   });
@@ -488,10 +439,6 @@ export class AuditLogPage {
     return error instanceof HttpErrorResponse && error.status === 403;
   });
 
-  private readonly dateRangeModel = signal<DateRangeFormModel>(EMPTY_DATE_RANGE);
-
-  protected readonly dateRangeForm = form(this.dateRangeModel, dateRangeSchema);
-
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.searchTimer));
   }
@@ -513,9 +460,8 @@ export class AuditLogPage {
     return Number.isNaN(parsed.getTime()) ? '—' : formatJalaliDateTime(parsed);
   }
 
-  /** «شب ۱۴۰۵/۱۰/۱۶»: the shift's name, and the date of the day it belongs to. */
   protected shiftLabel(shift: AppShiftRef | null): string {
-    return shift === null ? 'بدون شیفت' : toPersianDigits(`${shift.name} ${shift.date}`);
+    return shift === null ? 'بدون شیفت' : shiftLabel(shift);
   }
 
   protected onPage(event: PageEvent): void {
@@ -542,55 +488,35 @@ export class AuditLogPage {
     }, SEARCH_DEBOUNCE_MS);
   }
 
-  protected onApplyDateRange(): Promise<boolean> {
-    this.flushPendingSearch();
-    return submit(this.dateRangeForm, async () => {
-      this.dateRangeFilters.set(toIsoDateRange(this.dateRangeModel()));
-      return undefined;
-    });
-  }
-
-  /** A preset fills the two date fields and applies at once, leaving the page's other filters as
-   * they are — it is a shortcut for the range, not a reset of the form. */
-  protected onPresetSelected(range: DateRange): void {
-    this.dateRangeModel.set(appliedDateRange(range.from, range.to));
-    void this.onApplyDateRange();
-  }
-
   /** How many values are chosen for a field; 0 while it has no filter. */
   protected selectedCount(key: ListFilterKey): number {
     return this.listFilters()[key]?.length ?? 0;
   }
 
-  /** One chip per chosen value: «نوع رویداد: ثبت» and «نوع رویداد: حذف», each removable on its own. */
+  protected readonly timeFilterCount = computed(() => {
+    const filter = this.timeFilter();
+    return filter === undefined ? 0 : timeFilterCount(filter);
+  });
+
+  /** One chip per chosen value, «نوع رویداد: ثبت» and «نوع رویداد: حذف», and one for the time. */
   protected readonly activeChips = computed<readonly ActiveFilterChip[]>(() => {
-    const shift = this.shiftFilter();
+    const timeFilter = this.timeFilter();
     return [
       ...multiValueFilterChips(LIST_FILTER_FIELDS, this.listFilters(), (key, value) =>
         this.labelFor(key, value),
       ),
-      ...multiValueFilterChips(
-        [SHIFT_FILTER_FIELD],
-        { shift: shift && [this.shiftLabel(shift)] },
-        (_key, label) => label,
-      ),
+      ...(timeFilter === undefined ? [] : [timeFilterChip(timeFilter)]),
     ];
   });
 
-  protected readonly hasActiveFilters = computed(() => {
-    const { from, to } = this.dateRangeFilters();
-    return (
-      this.activeChips().length > 0 ||
-      this.appliedRecordId().trim() !== '' ||
-      from !== undefined ||
-      to !== undefined
-    );
-  });
+  protected readonly hasActiveFilters = computed(
+    () => this.activeChips().length > 0 || this.appliedRecordId().trim() !== '',
+  );
 
   protected onRemoveFilter(chip: ActiveFilterChip): void {
     this.flushPendingSearch();
-    if (chip.filterKey === SHIFT_FILTER_FIELD.key) {
-      this.shiftFilter.set(undefined);
+    if (chip.filterKey === TIME_FILTER_FIELD.key) {
+      this.timeFilter.set(undefined);
       return;
     }
     this.listFilters.update((current) => withoutFilterValue(current, chip));
@@ -600,10 +526,8 @@ export class AuditLogPage {
     clearTimeout(this.searchTimer);
     this.recordIdQuery.set('');
     this.appliedRecordId.set('');
-    this.dateRangeModel.set(EMPTY_DATE_RANGE);
-    this.dateRangeFilters.set(NO_DATE_RANGE);
     this.listFilters.set(NO_LIST_FILTERS);
-    this.shiftFilter.set(undefined);
+    this.timeFilter.set(undefined);
   }
 
   protected openFilterDialog(field: ListFilterField): void {
@@ -625,15 +549,19 @@ export class AuditLogPage {
       });
   }
 
-  protected openShiftFilterDialog(): void {
-    const data: ShiftFilterDialogData = { shift: this.shiftFilter() };
+  protected openTimeFilterDialog(): void {
+    const data: TimeFilterDialogData = {
+      current: this.timeFilter(),
+      loadDays: (from, to) => this.shiftCalendar.days({ from, to }),
+      loadPreset: (preset) => this.shiftCalendar.recentShifts(preset),
+    };
 
     this.dialog
-      .open(ShiftFilterDialog, { data })
+      .open(TimeFilterDialog, { data })
       .afterClosed()
-      .subscribe((shift: AppShiftRef | '' | undefined) => {
-        if (shift) {
-          this.shiftFilter.set(shift);
+      .subscribe((filter: AppTimeFilter | '' | undefined) => {
+        if (filter) {
+          this.timeFilter.set(filter);
         }
       });
   }
@@ -690,3 +618,14 @@ export class AuditLogPage {
       });
   }
 }
+
+const toTimeFilters = (filter: AppTimeFilter | undefined): AppAuditLogFilters => {
+  switch (filter?.kind) {
+    case 'shifts':
+      return { shifts: filter.shifts };
+    case 'range':
+      return { from: filter.from, to: filter.to };
+    case undefined:
+      return {};
+  }
+};

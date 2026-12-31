@@ -14,8 +14,12 @@ import { fakeAccessToken } from '../../core/identity/testing/fake-access-token';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
 import { AuditLogChangesDialog } from './audit-log-changes-dialog';
 import { CheckboxFilterDialog } from '../../ui/checkbox-filter-dialog/checkbox-filter-dialog';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { AuditLogPage } from './audit-log-page';
-import { ShiftFilterDialog } from './shift-filter-dialog';
 
 const editedEntry = {
   id: '1',
@@ -261,7 +265,7 @@ describe('AuditLogPage', () => {
     expectListRequest(httpMock).flush({ items: [], total: 0 });
   });
 
-  it('shows an access-denied message and hides the filter form and table on a 403', async () => {
+  it('shows an access-denied message and hides the filters and table on a 403', async () => {
     const { fixture, httpMock, root } = setUp();
 
     expectListRequest(httpMock).flush(
@@ -277,8 +281,8 @@ describe('AuditLogPage', () => {
     const alert = root.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('دسترسی لازم');
     expect(root.querySelector('table')).toBeNull();
-    expect(root.querySelector('form')).toBeNull();
     expect(filterButton(root, 'کاربر')).toBeUndefined();
+    expect(filterButton(root, 'زمان')).toBeUndefined();
   });
 
   it('requests a later page with the paginator-chosen page size', async () => {
@@ -320,37 +324,6 @@ describe('AuditLogPage', () => {
       pageSize: 20,
       filters: { recordId: '66666666' },
     });
-    request.flush({ items: [editedEntry], total: 1 });
-  });
-
-  it('applies a picked date range under filters, resetting to the first page', async () => {
-    const { fixture, httpMock, root } = setUp();
-    flushInitial(httpMock);
-    await fixture.whenStable();
-
-    // The fields take no typing; «اکنون» is the picker the page itself can press without a calendar.
-    const before = Date.now();
-    root
-      .querySelector<HTMLButtonElement>('button[aria-label="اکنون برای آغاز بازه رویداد"]')
-      ?.click();
-    await fixture.whenStable();
-
-    root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
-    tick();
-
-    const request = expectListRequest(httpMock);
-    const body = request.request.body as {
-      page: number;
-      pageSize: number;
-      filters: Record<string, string>;
-    };
-    expect(body.page).toBe(1);
-    expect(body.pageSize).toBe(20);
-    expect(Object.keys(body.filters)).toEqual(['from']);
-    const from = new Date(body.filters['from']).getTime();
-    expect(from).toBeGreaterThanOrEqual(before);
-    expect(from).toBeLessThanOrEqual(Date.now());
-
     request.flush({ items: [editedEntry], total: 1 });
   });
 
@@ -530,17 +503,43 @@ describe('AuditLogPage', () => {
     request.flush({ items: [editedEntry, registeredEntry], total: 2 });
   });
 
-  describe('the shift', () => {
-    const NIGHT = { date: '1405/10/16', name: 'شب' };
-    const NIGHT_CHIP = 'حذف فیلتر شیفت: شب ۱۴۰۵/۱۰/۱۶';
+  it('shows each entry’s shift, and «بدون شیفت» where no program covers it', async () => {
+    const { fixture, httpMock, root } = setUp();
+    flushInitial(httpMock, [
+      { ...editedEntry, shift: { date: '1405/10/16', name: 'شب' } },
+      { ...registeredEntry, shift: null },
+    ]);
+    await fixture.whenStable();
 
-    /** Opens the shift dialog, which answers with `result` at once. */
-    function chooseShift(root: HTMLElement, result: unknown) {
+    const shifts = [...root.querySelectorAll('td.mat-column-shift')].map((cell) =>
+      cell.textContent?.trim(),
+    );
+    expect(shifts).toEqual(['شب ۱۴۰۵/۱۰/۱۶', 'بدون شیفت']);
+  });
+
+  describe('the time filter', () => {
+    const SHIFTS = [
+      { date: '1405/10/16', name: 'شب' },
+      { date: '1405/10/18', name: 'شب' },
+    ];
+    const TWO_NIGHTS: AppTimeFilter = { kind: 'shifts', shifts: SHIFTS };
+    const RANGE: AppTimeFilter = {
+      kind: 'range',
+      from: '2027-01-06T04:30:00.000Z',
+      to: '2027-01-07T16:30:00.000Z',
+    };
+    const chipOf = (filter: AppTimeFilter) => `حذف فیلتر ${timeFilterChipLabel(filter)}`;
+
+    /** Opens the time dialog, which answers with `result` at once. */
+    function chooseTime(root: HTMLElement, result: unknown) {
       const openSpy = stubDialogResult(result);
-      filterButton(root, 'شیفت')?.click();
+      filterButton(root, 'زمان')?.click();
       tick();
       return openSpy;
     }
+
+    const dataOf = (openSpy: ReturnType<typeof chooseTime>) =>
+      openSpy.mock.lastCall?.[1]?.data as TimeFilterDialogData;
 
     function bodyOfNextList(httpMock: HttpTestingController): unknown {
       const request = expectListRequest(httpMock);
@@ -548,24 +547,26 @@ describe('AuditLogPage', () => {
       return request.request.body;
     }
 
-    it('shows each entry’s shift, and «بدون شیفت» where no program covers it', async () => {
-      const { fixture, httpMock, root } = setUp();
-      flushInitial(httpMock, [
-        { ...editedEntry, shift: NIGHT },
-        { ...registeredEntry, shift: null },
-      ]);
-      await fixture.whenStable();
+    async function openPage() {
+      const page = setUp();
+      flushInitial(page.httpMock, [editedEntry], 87);
+      await page.fixture.whenStable();
+      return page;
+    }
 
-      const shifts = [...root.querySelectorAll('td.mat-column-shift')].map((cell) =>
-        cell.textContent?.trim(),
-      );
-      expect(shifts).toEqual(['شب ۱۴۰۵/۱۰/۱۶', 'بدون شیفت']);
+    it('is one idle button, with nothing else of it on the page', async () => {
+      const { root } = await openPage();
+
+      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe('فیلتر زمان');
+      expect(filterButton(root, 'شیفت')).toBeUndefined();
+      expect(root.querySelector('form')).toBeNull();
+      expect(findButton(root, 'اعمال بازه')).toBeUndefined();
+      expect(findButton(root, 'امروز')).toBeUndefined();
+      expect(removeFilterLabels(root)).toEqual([]);
     });
 
-    it('is filtered together with the other filters, from the first page', async () => {
-      const { fixture, httpMock, root } = setUp();
-      flushInitial(httpMock, [editedEntry], 87);
-      await fixture.whenStable();
+    it('lists the chosen shifts together with the other filters, from the first page', async () => {
+      const { fixture, httpMock, root } = await openPage();
       stubDialogResult({ selected: ['مصطفی'] });
       filterButton(root, 'کاربر')?.click();
       tick();
@@ -576,34 +577,60 @@ describe('AuditLogPage', () => {
       expect(bodyOfNextList(httpMock)).toMatchObject({ page: 2 });
       await fixture.whenStable();
 
-      const openSpy = chooseShift(root, NIGHT);
+      const openSpy = chooseTime(root, TWO_NIGHTS);
 
-      expect(openSpy).toHaveBeenCalledWith(ShiftFilterDialog, { data: { shift: undefined } });
+      expect(openSpy).toHaveBeenCalledWith(TimeFilterDialog, expect.anything());
+      expect(dataOf(openSpy).current).toBeUndefined();
       expect(bodyOfNextList(httpMock)).toEqual({
         page: 1,
         pageSize: 20,
-        filters: { actors: ['مصطفی'], shift: NIGHT },
+        filters: { actors: ['مصطفی'], shifts: SHIFTS },
       });
     });
 
-    it('has a chip that lifts its filter alone, back to the first page', async () => {
-      const { fixture, httpMock, root } = setUp();
-      flushInitial(httpMock);
+    it('counts its shifts on the button, and has one chip for them all', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, TWO_NIGHTS);
+      bodyOfNextList(httpMock);
       await fixture.whenStable();
+
+      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
+        'فیلتر زمان، ۲ مقدار انتخاب شده',
+      );
+      expect(removeFilterLabels(root)).toEqual([chipOf(TWO_NIGHTS)]);
+    });
+
+    it('lists a free range by its bounds, counted as one', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, RANGE);
+
+      expect(bodyOfNextList(httpMock)).toEqual({
+        page: 1,
+        pageSize: 20,
+        filters: { from: '2027-01-06T04:30:00.000Z', to: '2027-01-07T16:30:00.000Z' },
+      });
+      await fixture.whenStable();
+      expect(filterButton(root, 'زمان')?.getAttribute('aria-label')).toBe(
+        'فیلتر زمان، ۱ مقدار انتخاب شده',
+      );
+      expect(removeFilterLabels(root)).toEqual([chipOf(RANGE)]);
+    });
+
+    it('is lifted alone by its chip, back to the first page', async () => {
+      const { fixture, httpMock, root } = await openPage();
       stubDialogResult({ selected: ['مصطفی'] });
       filterButton(root, 'کاربر')?.click();
       tick();
       bodyOfNextList(httpMock);
-      chooseShift(root, NIGHT);
+      chooseTime(root, TWO_NIGHTS);
       bodyOfNextList(httpMock);
       await fixture.whenStable();
-      expect(removeFilterLabels(root)).toEqual(['حذف فیلتر کاربر: مصطفی', NIGHT_CHIP]);
       root.querySelector<HTMLButtonElement>('button.mat-mdc-paginator-navigation-next')?.click();
       tick();
       bodyOfNextList(httpMock);
       await fixture.whenStable();
 
-      root.querySelector<HTMLButtonElement>(`[aria-label="${NIGHT_CHIP}"]`)?.click();
+      root.querySelector<HTMLButtonElement>(`[aria-label="${chipOf(TWO_NIGHTS)}"]`)?.click();
       tick();
 
       expect(bodyOfNextList(httpMock)).toEqual({
@@ -616,38 +643,47 @@ describe('AuditLogPage', () => {
     });
 
     it('reopens on the filter in use, and a cancel keeps it', async () => {
-      const { fixture, httpMock, root } = setUp();
-      flushInitial(httpMock);
-      await fixture.whenStable();
-      chooseShift(root, NIGHT);
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, TWO_NIGHTS);
       bodyOfNextList(httpMock);
       await fixture.whenStable();
 
-      const openSpy = chooseShift(root, undefined);
+      // «انصراف» closes with an empty string, Escape with nothing.
+      const openSpy = chooseTime(root, '');
 
-      expect(openSpy).toHaveBeenLastCalledWith(ShiftFilterDialog, { data: { shift: NIGHT } });
+      expect(dataOf(openSpy).current).toEqual(TWO_NIGHTS);
       httpMock.expectNone({ method: 'POST', url: '/api/audit-log' });
-      expect(removeFilterLabels(root)).toEqual([NIGHT_CHIP]);
+      expect(removeFilterLabels(root)).toEqual([chipOf(TWO_NIGHTS)]);
     });
 
-    it('is cleared with every other filter, also from an empty list', async () => {
-      const { fixture, httpMock, root } = setUp();
-      flushInitial(httpMock);
+    it('is cleared with every other filter, from the chips and from an empty list', async () => {
+      const { fixture, httpMock, root } = await openPage();
+      chooseTime(root, TWO_NIGHTS);
+      bodyOfNextList(httpMock);
       await fixture.whenStable();
-      chooseShift(root, NIGHT);
+      findButton(root, 'پاک کردن همه')?.click();
+      tick();
+      expect(bodyOfNextList(httpMock)).toEqual({ page: 1, pageSize: 20 });
+
+      chooseTime(root, RANGE);
       expectListRequest(httpMock).flush({ items: [], total: 0 });
       await fixture.whenStable();
-
-      const clearButtons = [...root.querySelectorAll('app-empty-state button')];
-      expect(clearButtons.map((button) => button.textContent?.trim())).toEqual([
-        'پاک کردن فیلترها',
-      ]);
-      (clearButtons[0] as HTMLButtonElement).click();
+      findButton(root, 'پاک کردن فیلترها')?.click();
       tick();
 
       expect(bodyOfNextList(httpMock)).toEqual({ page: 1, pageSize: 20 });
       await fixture.whenStable();
       expect(removeFilterLabels(root)).toEqual([]);
+    });
+
+    it('gives its dialog the shift calendar to read', async () => {
+      const { httpMock, root } = await openPage();
+      const { loadDays, loadPreset } = dataOf(chooseTime(root, undefined));
+
+      loadDays('2027-01-06', '2027-01-08').subscribe();
+      httpMock.expectOne('/api/shift-calendar/days?from=2027-01-06&to=2027-01-08').flush([]);
+      loadPreset('previous').subscribe();
+      httpMock.expectOne('/api/shift-calendar/recent-shifts?preset=previous').flush([]);
     });
   });
 
@@ -679,7 +715,7 @@ describe('AuditLogPage', () => {
     expectListRequest(httpMock).flush({ items: [editedEntry], total: 1 });
     tick();
 
-    findButton(root, 'پاک کردن فیلترها')?.dispatchEvent(new Event('click'));
+    findButton(root, 'پاک کردن همه')?.dispatchEvent(new Event('click'));
     tick();
 
     const request = expectListRequest(httpMock);

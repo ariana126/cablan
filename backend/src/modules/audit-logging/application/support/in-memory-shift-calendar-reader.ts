@@ -27,11 +27,16 @@ export class InMemoryShiftCalendarReader extends ShiftCalendarReader {
     );
   }
 
-  windowsOf({ date, name }: ShiftRef): Promise<TimeWindow[]> {
+  windowsOf(refs: readonly ShiftRef[]): Promise<TimeWindow[]> {
     return Promise.resolve(
       this.shifts
-        .filter((shift) => shift.date === date && shift.name === name)
-        .map(({ start, end }) => ({ start, end })),
+        .filter((shift) =>
+          refs.some(
+            ({ date, name }) => shift.date === date && shift.name === name,
+          ),
+        )
+        .map(({ start, end }) => ({ start, end }))
+        .toSorted((a, b) => a.start.getTime() - b.start.getTime()),
     );
   }
 }

@@ -65,6 +65,15 @@ export interface AppShiftDay {
   readonly segments: readonly AppShiftSegment[];
 }
 
+/** One shift of one day: the day's Jalali date, `1405/10/16` in Latin digits, and the shift's name. */
+export interface AppShiftRef {
+  readonly date: string;
+  readonly name: string;
+}
+
+/** A time asked for by name. Only the server knows which shifts it means, by its own clock. */
+export type AppShiftPreset = 'current' | 'previous' | 'today' | 'last-7-days' | 'last-30-days';
+
 /** The segment running now, and the date of its day. */
 export interface AppCurrentShift extends AppShift {
   readonly date: string;
@@ -116,6 +125,11 @@ export class ShiftSchedulingGateway {
   /** `null` while no program covers now. */
   currentShift(): Observable<AppCurrentShift | null> {
     return this.calendarApi.shiftCalendarControllerCurrent();
+  }
+
+  /** The shifts a preset means now, in time order; none where no program covers now. */
+  recentShifts(preset: AppShiftPreset): Observable<AppShiftRef[]> {
+    return this.calendarApi.shiftCalendarControllerRecentShifts({ preset });
   }
 
   /** Replaces the shifts of the day that starts at `dayStartsAt`. */

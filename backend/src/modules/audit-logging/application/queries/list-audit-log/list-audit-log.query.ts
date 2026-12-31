@@ -19,7 +19,7 @@ export interface ListAuditLogFilters {
   readonly recordId?: string;
   readonly from?: Date;
   readonly to?: Date;
-  readonly shift?: ShiftRef;
+  readonly shifts?: ShiftRef[];
 }
 
 // `viewerRole` is the reader's current role: entries of record types hidden

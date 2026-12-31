@@ -22,8 +22,8 @@ export abstract class ShiftCalendarReader {
   abstract shiftsAt(instants: readonly Date[]): Promise<(ShiftRef | null)[]>;
 
   /**
-   * Every stretch of that shift day with that name, which can be several; `[]`
-   * when the day or the name doesn't exist.
+   * Every stretch of those shifts, each once, in time order; a day or a name
+   * that doesn't exist adds nothing. A shift can have several stretches.
    */
-  abstract windowsOf(shift: ShiftRef): Promise<TimeWindow[]>;
+  abstract windowsOf(shifts: readonly ShiftRef[]): Promise<TimeWindow[]>;
 }

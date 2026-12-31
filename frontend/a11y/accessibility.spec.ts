@@ -5208,8 +5208,77 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
-/** `/shift-programs`, whichever week is asked for: a corrected day with a closed gap, the running
- * shift's day, and a date cut in two. */
+async function openTimeFilter(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'فیلتر زمان', exact: true }).click();
+  return page.getByRole('dialog', { name: 'فیلتر زمان' });
+}
+
+/** The same dialog on whatever `answer` the shift calendar gives. */
+async function openTimeFilterAnswered(
+  page: Page,
+  answer: Parameters<Route['fulfill']>[0],
+): Promise<Locator> {
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/days',
+    (route) => route.fulfill(answer),
+  );
+  return openTimeFilter(page);
+}
+
+/** «زمان»'s dialog, which any page can host, and what it leaves on the page that does. */
+const TIME_FILTER_STATES: Readonly<Record<string, (page: Page) => Promise<void>>> = {
+  'with shifts chosen': async (page) => {
+    const dialog = await openTimeFilter(page);
+    await dialog.getByRole('button', { name: 'فقط صبح', exact: true }).click();
+    await expect(dialog.getByRole('option', { selected: true })).toHaveCount(3);
+  },
+  // Then a preset that means no shift, so its notice is graded too: «اعمال» takes one away.
+  'refused with nothing chosen': async (page) => {
+    const dialog = await openTimeFilter(page);
+    await expect(dialog.getByRole('listbox')).toHaveCount(3);
+    await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await dialog.getByRole('button', { name: 'شیفت جاری', exact: true }).click();
+    await expect(dialog.getByText('برای این بازه شیفتی تعریف نشده است.')).toBeVisible();
+  },
+  'on days without shifts': async (page) => {
+    const dialog = await openTimeFilterAnswered(page, { json: [] });
+    await expect(dialog.getByText('برای این بازه شیفتی تعریف نشده است.')).toBeVisible();
+  },
+  'on days that can’t be read': async (page) => {
+    const dialog = await openTimeFilterAnswered(page, { status: 503, json: {} });
+    await expect(dialog.getByRole('alert')).toBeVisible();
+  },
+  'on a free range': async (page) => {
+    const dialog = await openTimeFilter(page);
+    await dialog.getByRole('radio', { name: 'بازهٔ دلخواه', exact: true }).click();
+    await expect(dialog.getByLabel('از تاریخ', { exact: true })).toBeVisible();
+  },
+  // The button's count and the chip.
+  applied: async (page) => {
+    const dialog = await openTimeFilter(page);
+    await dialog.getByRole('button', { name: 'فقط صبح', exact: true }).click();
+    await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^حذف فیلتر زمان: صبح/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'فیلتر زمان، ۳ مقدار انتخاب شده' }),
+    ).toBeVisible();
+  },
+};
+
+for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
+  for (const colourScheme of colourSchemes) {
+    test(`/audit-log's time filter ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await auditRoute(page, '/audit-log', colourScheme, reachState);
+    });
+  }
+}
+
+/** The shift calendar, whichever days are asked for: a corrected day with a closed gap, the running
+ * shift's day, and a date cut in two. No preset means any shift. */
 async function stubShifts(page: Page): Promise<void> {
   const morning = { name: 'صبح', from: '06:00', to: '18:00' };
   const night = { name: 'شب', from: '18:00', to: '06:00' };
@@ -5244,6 +5313,10 @@ async function stubShifts(page: Page): Promise<void> {
   );
   await page.route('**/api/shift-calendar/current', (route) =>
     route.fulfill({ json: { date: '1405/10/16', ...running } }),
+  );
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/recent-shifts',
+    (route) => route.fulfill({ json: [] }),
   );
   await page.route(
     (url) => url.pathname === '/api/shift-calendar/days',
@@ -5327,49 +5400,6 @@ async function stubShifts(page: Page): Promise<void> {
         ],
       }),
   );
-}
-
-/** `/audit-log`'s shift filter, on today: picked from the calendar, since the field takes no typing. */
-async function pickShiftFilterDay(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'فیلتر شیفت' }).click();
-  const dialog = page.getByRole('dialog', { name: 'فیلتر شیفت' });
-  await dialog.getByLabel('روز').click();
-  await page.locator('.mat-calendar-body-active').click();
-  return dialog;
-}
-
-/** Refused for want of a shift. */
-async function openRefusedShiftFilter(page: Page): Promise<void> {
-  const dialog = await pickShiftFilterDay(page);
-  await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
-  await expect(dialog.getByText('شیفت را انتخاب کنید.', { exact: true })).toBeVisible();
-}
-
-async function openShiftFilterOnDayWithout(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === '/api/shift-calendar/days',
-    (route) => route.fulfill({ json: [] }),
-  );
-  const dialog = await pickShiftFilterDay(page);
-  await expect(dialog.getByRole('status')).toContainText('شیفتی تعریف نشده است');
-}
-
-async function openShiftFilterUnread(page: Page): Promise<void> {
-  await page.route(
-    (url) => url.pathname === '/api/shift-calendar/days',
-    (route) => route.fulfill({ status: 503, json: {} }),
-  );
-  const dialog = await pickShiftFilterDay(page);
-  await expect(dialog.getByRole('alert')).toBeVisible();
-}
-
-/** Applied: the button's count and the chip. */
-async function filterByShift(page: Page): Promise<void> {
-  const dialog = await pickShiftFilterDay(page);
-  await dialog.getByRole('combobox', { name: 'شیفت' }).click();
-  await page.getByRole('option', { name: 'شب', exact: true }).click();
-  await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^حذف فیلتر شیفت: شب/ })).toBeVisible();
 }
 
 /** The program dialog on an edit, a named shift among its rows, refused for what a row lacks. */
@@ -6314,6 +6344,18 @@ test.describe('on a phone, portrait', () => {
       });
       await expectNoSidewaysScroll(page);
     });
+  }
+
+  for (const [state, reachState] of Object.entries(TIME_FILTER_STATES)) {
+    for (const colourScheme of colourSchemes) {
+      test(`/audit-log's time filter ${state} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
+        page,
+      }) => {
+        await seedAuthenticatedPage(page);
+        await auditRoute(page, '/audit-log', colourScheme, reachState);
+        await expectNoSidewaysScroll(page);
+      });
+    }
   }
 
   for (const colourScheme of colourSchemes) {
@@ -8004,34 +8046,6 @@ for (const colourScheme of colourSchemes) {
       }) => {
         await seedAuthenticatedPage(page);
         await auditRoute(page, '/shift-programs', colourScheme, reach);
-        await expectNoSidewaysScroll(page);
-      });
-    });
-  }
-}
-
-for (const colourScheme of colourSchemes) {
-  for (const [state, reach] of [
-    ['a shift filter that lacks its shift', openRefusedShiftFilter],
-    ['a shift filter on a day without shifts', openShiftFilterOnDayWithout],
-    ['a shift filter whose day can’t be read', openShiftFilterUnread],
-    ['a shift filter applied', filterByShift],
-  ] as const) {
-    test(`/audit-log with ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
-      page,
-    }) => {
-      await seedAuthenticatedPage(page);
-      await auditRoute(page, '/audit-log', colourScheme, reach);
-    });
-
-    test.describe('on a phone', () => {
-      test.use({ viewport: phone, hasTouch: true });
-
-      test(`/audit-log with ${state} has no violations and no sideways scroll at ${phone.width}px (${colourScheme})`, async ({
-        page,
-      }) => {
-        await seedAuthenticatedPage(page);
-        await auditRoute(page, '/audit-log', colourScheme, reach);
         await expectNoSidewaysScroll(page);
       });
     });

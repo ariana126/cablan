@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AuditLogGateway } from './audit-log-gateway';
 
+const NIGHT_1 = { date: '1405/04/01', name: 'شب' };
+const NIGHT_3 = { date: '1405/04/03', name: 'شب' };
+
 describe('AuditLogGateway', () => {
   let gateway: AuditLogGateway;
   let httpMock: HttpTestingController;
@@ -45,10 +48,14 @@ describe('AuditLogGateway', () => {
     });
 
     it('forwards an empty list as-is, since it means "match nothing"', () => {
-      gateway.list(1, 20, { actions: [] }).subscribe();
+      gateway.list(1, 20, { actions: [], shifts: [] }).subscribe();
 
       const request = httpMock.expectOne({ method: 'POST', url: '/api/audit-log' });
-      expect(request.request.body).toEqual({ page: 1, pageSize: 20, filters: { actions: [] } });
+      expect(request.request.body).toEqual({
+        page: 1,
+        pageSize: 20,
+        filters: { actions: [], shifts: [] },
+      });
 
       request.flush({ items: [], total: 0 });
     });
@@ -63,7 +70,7 @@ describe('AuditLogGateway', () => {
           recordId: '66666666-6666-6666-6666-666666666666',
           from: '2026-06-21T00:00:00.000Z',
           to: '2026-06-26T00:00:00.000Z',
-          shift: { date: '1405/04/01', name: 'شب' },
+          shifts: [NIGHT_1, NIGHT_3],
         })
         .subscribe((value) => (page = value));
 
@@ -78,7 +85,7 @@ describe('AuditLogGateway', () => {
           recordId: '66666666-6666-6666-6666-666666666666',
           from: '2026-06-21T00:00:00.000Z',
           to: '2026-06-26T00:00:00.000Z',
-          shift: { date: '1405/04/01', name: 'شب' },
+          shifts: [NIGHT_1, NIGHT_3],
         },
       });
 

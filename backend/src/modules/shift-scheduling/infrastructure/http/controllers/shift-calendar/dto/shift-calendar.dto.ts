@@ -1,5 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  RECENT_SHIFTS_PRESETS,
+  type RecentShiftsPreset,
+} from '@shift-scheduling/domain/service/recent-shifts';
+import {
   IsMinuteInstant,
   IsShiftDate,
   IsWithinDaysFrom,
@@ -7,6 +11,7 @@ import {
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
@@ -47,6 +52,13 @@ export class ShiftDaysQueryDto {
       'Reads the calendar as if this program did not exist, which is what its edited start is checked against',
   })
   withoutProgramId?: string;
+}
+
+export class RecentShiftsQueryDto {
+  @IsIn(RECENT_SHIFTS_PRESETS)
+  @Type(() => String)
+  @ApiProperty({ enum: RECENT_SHIFTS_PRESETS, example: 'previous' })
+  preset: RecentShiftsPreset;
 }
 
 /** `/shift-calendar/days/:date` */

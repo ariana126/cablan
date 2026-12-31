@@ -196,7 +196,7 @@ export class AuditLogController {
               ? undefined
               : new Date(body.filters.to),
           // `@IsOptional()` lets a `null` through.
-          shift: body.filters?.shift ?? undefined,
+          shifts: body.filters?.shifts ?? undefined,
         },
         viewerRole,
       ),

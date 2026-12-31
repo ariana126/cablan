@@ -3,15 +3,18 @@ import { validate } from 'class-validator';
 
 import { ListAuditLogDto } from './list-audit-log.dto';
 
-const problemsOf = (shift: unknown) =>
+const problemsOf = (filters: Record<string, unknown>) =>
   validate(
-    plainToInstance(ListAuditLogDto, {
-      page: 1,
-      pageSize: 20,
-      filters: { shift },
-    }),
+    plainToInstance(ListAuditLogDto, { page: 1, pageSize: 20, filters }),
     { whitelist: true, forbidNonWhitelisted: true },
   );
+
+const NIGHT = { date: '1405/10/16', name: 'شب' };
+
+const constraintsOfShifts = async (shifts: unknown) => {
+  const [filters] = await problemsOf({ shifts });
+  return Object.keys(filters.children?.[0].constraints ?? {});
+};
 
 describe('ListAuditLogDto', () => {
   // The switch of temporary products (issue #152) is one record for the whole
@@ -33,8 +36,13 @@ describe('ListAuditLogDto', () => {
   });
 
   describe('the shift filter', () => {
-    it('is a day and a name', async () => {
-      expect(await problemsOf({ date: '1405/10/16', name: 'شب' })).toEqual([]);
+    it.each([
+      ['one shift', [NIGHT]],
+      ['several', [NIGHT, { date: '1405/10/17', name: 'صبح' }]],
+      ['none', []],
+      ['as many as 400', Array.from({ length: 400 }, () => NIGHT)],
+    ])('is a list of days and names: %s', async (_case, shifts) => {
+      expect(await problemsOf({ shifts })).toEqual([]);
     });
 
     it.each([
@@ -48,22 +56,45 @@ describe('ListAuditLogDto', () => {
         { date: '1405/10/16', name: 'شب', programId: '1' },
         'programId',
       ],
-    ])('is refused with %s', async (_case, shift, property) => {
-      const [filters] = await problemsOf(shift);
+    ])('is refused with %s in any item', async (_case, shift, property) => {
+      const [filters] = await problemsOf({ shifts: [NIGHT, shift] });
 
-      expect(
-        filters.children?.[0].children?.map((problem) => problem.property),
-      ).toEqual([property]);
+      const item = filters.children?.[0].children?.[0];
+      expect(item?.property).toBe('1');
+      expect(item?.children?.map((problem) => problem.property)).toEqual([
+        property,
+      ]);
     });
 
     it.each([
-      ['an empty list', []],
+      ['one shift not in a list', NIGHT],
       ['a text', 'شب 1405/10/16'],
-    ])('is refused as %s', async (_case, shift) => {
-      const [filters] = await problemsOf(shift);
+    ])('is refused as %s', async (_case, shifts) => {
+      expect(await constraintsOfShifts(shifts)).toContain('isArray');
+    });
 
+    it.each([
+      ['a list', [[]]],
+      ['nothing', [null]],
+      ['a text', ['شب 1405/10/16']],
+    ])('is refused with %s for an item', async (_case, shifts) => {
+      expect(await constraintsOfShifts(shifts)).toContain('isObject');
+    });
+
+    it('is refused with more than 400 shifts', async () => {
+      const shifts = Array.from({ length: 401 }, () => NIGHT);
+
+      expect(await constraintsOfShifts(shifts)).toContain('arrayMaxSize');
+    });
+
+    it('is no longer taken as `shift`, one shift by itself', async () => {
+      const [filters] = await problemsOf({ shift: NIGHT });
+
+      expect(filters.children?.map((problem) => problem.property)).toEqual([
+        'shift',
+      ]);
       expect(Object.keys(filters.children?.[0].constraints ?? {})).toContain(
-        'isObject',
+        'whitelistValidation',
       );
     });
   });

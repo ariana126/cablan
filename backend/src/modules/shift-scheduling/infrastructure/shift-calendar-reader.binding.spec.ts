@@ -39,6 +39,7 @@ function makeSut(
       world.unitOfWork,
     ),
     unitOfWork: world.unitOfWork,
+    calendarLoads: jest.spyOn(world.calendar, 'read'),
   };
 }
 
@@ -84,11 +85,11 @@ describe('ShiftSchedulingShiftCalendarReader', () => {
     });
   });
 
-  describe('the windows of a shift', () => {
+  describe('the windows of shifts', () => {
     it('run from its start to its end, past midnight for a night shift', async () => {
       const { sut, unitOfWork } = makeSut({ corrections: [powerCut()] });
 
-      const windows = await sut.windowsOf({ date: '1405/10/16', name: 'شب' });
+      const windows = await sut.windowsOf([{ date: '1405/10/16', name: 'شب' }]);
 
       expect(windows).toEqual([
         { start: dey(16, '18:00'), end: dey(17, '06:00') },
@@ -113,15 +114,74 @@ describe('ShiftSchedulingShiftCalendarReader', () => {
         ],
       });
 
-      const windows = await sut.windowsOf({
-        date: '1405/10/13',
-        name: 'تعطیل',
-      });
+      const windows = await sut.windowsOf([
+        { date: '1405/10/13', name: 'تعطیل' },
+      ]);
 
       expect(windows).toEqual([
         { start: dey(13, '12:00'), end: dey(13, '14:00') },
         { start: dey(13, '20:00'), end: dey(14, '06:00') },
       ]);
+    });
+
+    it('are those of every shift asked for, in time order, from one load of the calendar', async () => {
+      const { sut, calendarLoads } = makeSut();
+
+      const windows = await sut.windowsOf([
+        { date: '1405/10/17', name: 'شب' },
+        { date: '1405/10/16', name: 'شب' },
+      ]);
+
+      expect(windows).toEqual([
+        { start: dey(16, '18:00'), end: dey(17, '06:00') },
+        { start: dey(17, '22:00'), end: dey(18, '06:00') },
+      ]);
+      expect(calendarLoads).toHaveBeenCalledTimes(1);
+    });
+
+    it('are in time order between the shifts of one day, too', async () => {
+      const { sut } = makeSut();
+
+      const windows = await sut.windowsOf([
+        { date: '1405/10/16', name: 'شب' },
+        { date: '1405/10/16', name: 'صبح' },
+      ]);
+
+      expect(windows).toEqual([
+        { start: dey(16, '06:00'), end: dey(16, '18:00') },
+        { start: dey(16, '18:00'), end: dey(17, '06:00') },
+      ]);
+    });
+
+    it('are not repeated for a shift asked for twice', async () => {
+      const { sut } = makeSut();
+      const night = { date: '1405/10/16', name: 'شب' };
+
+      const windows = await sut.windowsOf([night, { ...night }]);
+
+      expect(windows).toEqual([
+        { start: dey(16, '18:00'), end: dey(17, '06:00') },
+      ]);
+    });
+
+    it('leave out what a shift that does not exist would add', async () => {
+      const { sut } = makeSut();
+
+      const windows = await sut.windowsOf([
+        { date: '1405/13/45', name: 'شب' },
+        { date: '1405/10/16', name: 'بامداد' },
+        { date: '1405/10/16', name: 'شب' },
+      ]);
+
+      expect(windows).toEqual([
+        { start: dey(16, '18:00'), end: dey(17, '06:00') },
+      ]);
+    });
+
+    it('are none for no shift at all', async () => {
+      const { sut } = makeSut();
+
+      expect(await sut.windowsOf([])).toEqual([]);
     });
 
     // A program that takes over at 18:00 cuts the running day short and begins
@@ -140,7 +200,9 @@ describe('ShiftSchedulingShiftCalendarReader', () => {
         ],
       });
 
-      const windows = await sut.windowsOf({ date: '1405/10/14', name: 'صبح' });
+      const windows = await sut.windowsOf([
+        { date: '1405/10/14', name: 'صبح' },
+      ]);
 
       expect(windows).toEqual([
         { start: dey(14, '06:00'), end: dey(14, '18:00') },
@@ -159,7 +221,7 @@ describe('ShiftSchedulingShiftCalendarReader', () => {
     ])('are none for %s', async (_case, date, name) => {
       const { sut } = makeSut();
 
-      expect(await sut.windowsOf({ date, name })).toEqual([]);
+      expect(await sut.windowsOf([{ date, name }])).toEqual([]);
     });
   });
 });

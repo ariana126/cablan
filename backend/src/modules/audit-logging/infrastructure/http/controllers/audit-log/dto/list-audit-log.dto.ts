@@ -5,6 +5,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsEnum,
@@ -86,14 +87,17 @@ export class AuditLogFiltersDto {
   @ApiPropertyOptional({ example: '2026-06-26T00:00:00.000Z' })
   to?: string;
 
-  // One shift of one day, or all of that day's closed time for «تعطیل».
-  // `@IsObject()` refuses `[]`, which `@ValidateNested()` lets through.
+  // The entries of any of these shifts; a «تعطیل» is all of that day's closed
+  // time. `@IsObject()` refuses a list as an item, which `@ValidateNested()`
+  // lets through.
   @IsOptional()
-  @IsObject()
-  @ValidateNested()
+  @IsArray()
+  @ArrayMaxSize(400)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
   @Type(() => AuditLogShiftFilterDto)
-  @ApiPropertyOptional({ type: AuditLogShiftFilterDto })
-  shift?: AuditLogShiftFilterDto;
+  @ApiPropertyOptional({ type: AuditLogShiftFilterDto, isArray: true })
+  shifts?: AuditLogShiftFilterDto[];
 }
 
 export class ListAuditLogDto {

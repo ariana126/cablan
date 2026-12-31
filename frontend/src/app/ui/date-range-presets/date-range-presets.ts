@@ -27,7 +27,7 @@ const PRESETS: readonly Preset[] = [
 let nextPresetsId = 0;
 
 /**
- * The quick answers to "when?" that the three report filters are actually asked — today, this week,
+ * The quick answers to "when?" that the BOM pages' filters are actually asked — today, this week,
  * this month — offered as one press instead of four fields to fill in.
  *
  * **Buttons, not chips.** The design system maps "chips" to `mat-chip-set`/`mat-chip-listbox`, and

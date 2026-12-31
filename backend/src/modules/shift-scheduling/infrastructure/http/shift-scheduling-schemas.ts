@@ -104,6 +104,10 @@ export const CurrentShiftSchema = {
   description: 'null when no program covers now',
 };
 
+export const RecentShiftsSchema = listOf(
+  objectOf({ date: JALALI_DATE, name: NAME }),
+);
+
 const DAY_REFERENCE = {
   dayIndex: {
     type: 'integer',

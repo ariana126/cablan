@@ -1,3 +1,4 @@
+import { ShiftRef } from '@framework/application';
 import { Identity, SHIFT_PLANNER_ROLES } from '@framework/domain';
 import {
   JwtAuthGuard,
@@ -36,9 +37,11 @@ import { CurrentShiftReadModel } from '@shift-scheduling/application/queries/get
 import { GetCurrentShiftQuery } from '@shift-scheduling/application/queries/get-current-shift/get-current-shift.query';
 import { GetShiftDaysQuery } from '@shift-scheduling/application/queries/get-shift-days/get-shift-days.query';
 import { ShiftDayReadModel } from '@shift-scheduling/application/queries/get-shift-days/shift-day.read-model';
+import { ListRecentShiftsQuery } from '@shift-scheduling/application/queries/list-recent-shifts/list-recent-shifts.query';
 import {
   CurrentShiftCannotBeCorrectedSchema,
   CurrentShiftSchema,
+  RecentShiftsSchema,
   ShiftDayNotFoundSchema,
   ShiftDaysSchema,
   ShiftOutsideDaySchema,
@@ -49,6 +52,7 @@ import type { Response } from 'express';
 import { shiftSpecsOf } from '../shift.dto';
 import {
   CorrectShiftDayDto,
+  RecentShiftsQueryDto,
   ShiftDayParams,
   ShiftDaysQueryDto,
 } from './dto/shift-calendar.dto';
@@ -95,6 +99,19 @@ export class ShiftCalendarController {
     >(new GetCurrentShiftQuery());
     // Written by hand: Nest answers a returned `null` with an empty body.
     response.json(shift);
+  }
+
+  @Get('recent-shifts')
+  @ApiOperation({
+    summary:
+      'The shifts a preset means now, each day and name once, in time order',
+  })
+  @ApiOkResponse({ schema: RecentShiftsSchema })
+  @ApiBadRequestResponse({ schema: ValidationErrorSchema })
+  async recentShifts(
+    @Query() query: RecentShiftsQueryDto,
+  ): Promise<ShiftRef[]> {
+    return this.queryBus.execute(new ListRecentShiftsQuery(query.preset));
   }
 
   @Put('days/:date')

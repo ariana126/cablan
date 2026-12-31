@@ -99,7 +99,8 @@ export interface AuditLogFilters {
    * the time-of-day given (per the HTTP contract this automation was written against), so no
    * "expand to end of day" adjustment happens on this side. */
   to?: string;
-  shift?: AuditLogShift;
+  /** An empty list matches nothing. */
+  shifts?: AuditLogShift[];
   page?: number;
   pageSize?: number;
 }
@@ -117,7 +118,7 @@ const wireFiltersFrom = (filters: AuditLogFilters) => ({
   ...(filters.recordId !== undefined ? { recordId: filters.recordId } : {}),
   ...(filters.from !== undefined ? { from: filters.from } : {}),
   ...(filters.to !== undefined ? { to: filters.to } : {}),
-  ...(filters.shift !== undefined ? { shift: filters.shift } : {}),
+  ...(filters.shifts !== undefined ? { shifts: filters.shifts } : {}),
 });
 
 const hasAnyFilter = (filters: AuditLogFilters): boolean =>

@@ -121,6 +121,21 @@ describe('ShiftSchedulingGateway', () => {
     expect(answers).toEqual([current, null]);
   });
 
+  it('reads the shifts a preset means', () => {
+    let shifts: unknown;
+    gateway.recentShifts('last-7-days').subscribe((value) => (shifts = value));
+
+    const answer = [
+      { date: '1405/10/16', name: 'صبح' },
+      { date: '1405/10/16', name: 'شب' },
+    ];
+    httpMock
+      .expectOne({ method: 'GET', url: '/api/shift-calendar/recent-shifts?preset=last-7-days' })
+      .flush(answer);
+
+    expect(shifts).toEqual(answer);
+  });
+
   // 22:30 UTC is already the next day in Tehran: the date in the path is Tehran's.
   it('corrects the day that starts at an instant, under its Tehran date', () => {
     gateway.correctDay('2027-01-05T22:30:00.000Z', [MORNING]).subscribe();

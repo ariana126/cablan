@@ -24976,6 +24976,138 @@
         ]
       }
     },
+    "/api/shift-calendar/recent-shifts": {
+      "get": {
+        "operationId": "ShiftCalendarController_recentShifts",
+        "parameters": [
+          {
+            "name": "preset",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "previous",
+              "type": "string",
+              "enum": [
+                "current",
+                "previous",
+                "today",
+                "last-7-days",
+                "last-30-days"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "date",
+                      "name"
+                    ],
+                    "properties": {
+                      "date": {
+                        "type": "string",
+                        "example": "1405/10/16",
+                        "description": "Jalali, the Tehran date it starts on"
+                      },
+                      "name": {
+                        "type": "string",
+                        "example": "صبح",
+                        "description": "«صبح», «عصر», «شب», «تعطیل», or a custom name"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "https://my-api-doc.dev/problems/validation-error"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Validation Error"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 400
+                    },
+                    "detail": {
+                      "type": "string",
+                      "example": "One or more fields failed validation."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string",
+                            "example": "email"
+                          },
+                          "message": {
+                            "type": "string",
+                            "example": "email must be an email"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "example": "about:blank"
+                    },
+                    "title": {
+                      "type": "string",
+                      "example": "Unauthorized"
+                    },
+                    "status": {
+                      "type": "number",
+                      "example": 401
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a shift planner"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The shifts a preset means now, each day and name once, in time order",
+        "tags": [
+          "Shift Calendar"
+        ]
+      }
+    },
     "/api/shift-calendar/days/{date}": {
       "put": {
         "operationId": "ShiftCalendarController_correct",
@@ -39503,8 +39635,12 @@
             "type": "string",
             "example": "2026-06-26T00:00:00.000Z"
           },
-          "shift": {
-            "$ref": "#/components/schemas/AuditLogShiftFilterDto"
+          "shifts": {
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogShiftFilterDto"
+            }
           }
         }
       },

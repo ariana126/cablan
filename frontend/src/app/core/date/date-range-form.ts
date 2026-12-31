@@ -1,8 +1,8 @@
 import { schema, validate } from '@angular/forms/signals';
 
 /**
- * The shape every date-range filter in the app binds to — `features/boms`, `features/audit-log` and
- * `features/bom-dashboard` all ask the same "between when and when?" question, and answering it
+ * The shape every date-range filter in the app binds to — `features/boms`, `features/bom-dashboard` and
+ * `ui/time-filter-dialog` all ask the same "between when and when?" question, and answering it
  * three slightly different ways is how they would drift.
  *
  * The bounds are `Date`, not the Jalali text they used to be: `ui/jalali-datetime-field` puts

@@ -1,0 +1,97 @@
+import { formatJalaliDateTime } from '../../core/date/jalali-datetime';
+import { toPersianDigits } from '../../core/i18n/persian-numerals';
+import { AppShiftPreset, AppShiftRef } from '../../core/shift-scheduling/shift-scheduling-gateway';
+import { ActiveFilterChip } from '../active-filters/active-filter-chips';
+
+/** What «زمان» filters by: a set of shifts, or a free range. */
+export type AppTimeFilter =
+  | {
+      readonly kind: 'shifts';
+      readonly shifts: readonly AppShiftRef[];
+      /** The preset that resolved to these shifts; absent once they are picked by hand. */
+      readonly preset?: AppShiftPreset;
+    }
+  | {
+      readonly kind: 'range';
+      /** ISO instants; at least one is set. */
+      readonly from: string | undefined;
+      readonly to: string | undefined;
+    };
+
+/** The filter's button and chip on the page that hosts it. */
+export const TIME_FILTER_FIELD = { key: 'time', label: 'زمان' } as const;
+
+export const SHIFT_PRESET_LABELS: Readonly<Record<AppShiftPreset, string>> = {
+  current: 'شیفت جاری',
+  previous: 'شیفت قبل',
+  today: 'امروز',
+  'last-7-days': '۷ روز گذشته',
+  'last-30-days': '۳۰ روز گذشته',
+};
+
+/** More shifts than this are counted rather than named. */
+const NAMED_SHIFTS = 3;
+
+/** «شب ۱۴۰۵/۱۰/۱۶»: the shift's name, and the date of the day it belongs to. */
+export const shiftLabel = ({ name, date }: AppShiftRef): string =>
+  toPersianDigits(`${name} ${date}`);
+
+/** The first and last dates of the shifts, whatever their order; `undefined` without any. */
+export const dateSpan = (
+  shifts: readonly AppShiftRef[],
+): { readonly first: string; readonly last: string } | undefined => {
+  const dates = shifts.map(({ date }) => date).sort();
+  return dates.length === 0 ? undefined : { first: dates[0], last: dates[dates.length - 1] };
+};
+
+/** What the filter's button counts: its shifts, or one for a range. */
+export const timeFilterCount = (filter: AppTimeFilter): number =>
+  filter.kind === 'shifts' ? filter.shifts.length : 1;
+
+/** «زمان: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸», the filter in words. */
+export const timeFilterChipLabel = (filter: AppTimeFilter): string =>
+  `${TIME_FILTER_FIELD.label}: ${valueLabel(filter)}`;
+
+/** The one chip of the filter, for a page's `app-active-filters`. */
+export const timeFilterChip = (filter: AppTimeFilter): ActiveFilterChip => ({
+  id: TIME_FILTER_FIELD.key,
+  filterKey: TIME_FILTER_FIELD.key,
+  filterValue: undefined,
+  column: TIME_FILTER_FIELD.label,
+  value: valueLabel(filter),
+  removeLabel: `حذف فیلتر ${timeFilterChipLabel(filter)}`,
+});
+
+const valueLabel = (filter: AppTimeFilter): string => {
+  if (filter.kind === 'range') {
+    return rangeLabel(filter.from, filter.to);
+  }
+  const { preset, shifts } = filter;
+  switch (preset) {
+    case undefined:
+      return shiftsLabel(shifts);
+    case 'current':
+    case 'previous':
+      return `${SHIFT_PRESET_LABELS[preset]} (${shiftsLabel(shifts)})`;
+    default:
+      return SHIFT_PRESET_LABELS[preset];
+  }
+};
+
+const shiftsLabel = (shifts: readonly AppShiftRef[]): string => {
+  const span = dateSpan(shifts);
+  if (span === undefined || shifts.length <= NAMED_SHIFTS) {
+    return shifts.map(shiftLabel).join('، ');
+  }
+  return toPersianDigits(`${shifts.length} شیفت از ${span.first} تا ${span.last}`);
+};
+
+const rangeLabel = (from: string | undefined, to: string | undefined): string => {
+  if (from !== undefined && to !== undefined) {
+    return `${instantLabel(from)} تا ${instantLabel(to)}`;
+  }
+  return from === undefined ? `تا ${instantLabel(to)}` : `از ${instantLabel(from)}`;
+};
+
+const instantLabel = (iso: string | undefined): string =>
+  iso === undefined ? '' : formatJalaliDateTime(new Date(iso));
