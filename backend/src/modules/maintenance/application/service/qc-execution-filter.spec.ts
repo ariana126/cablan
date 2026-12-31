@@ -13,6 +13,7 @@ const none = {
   activityId: null,
   performedById: null,
   trackingNumber: null,
+  windows: null,
 };
 
 describe('QcExecutionFilter', () => {
@@ -30,6 +31,15 @@ describe('QcExecutionFilter', () => {
     expect(sut.to).toEqual(EVENING);
     expect(sut.equipmentId).toEqual(equipmentId);
   });
+
+  it.each([[[]], [[{ start: MORNING, end: EVENING }]]])(
+    'keeps the windows %p, none of them being different from no window filter',
+    (windows) => {
+      expect(QcExecutionFilter.of({ ...none, windows }).windows).toEqual(
+        windows,
+      );
+    },
+  );
 
   it('takes a range of one instant', () => {
     expect(

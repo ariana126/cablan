@@ -1,8 +1,14 @@
+import {
+  ShiftCalendarReader,
+  ShiftPreset,
+  ShiftRef,
+} from '@framework/application';
 import { Clock } from '@framework/domain';
 import { byPersianName } from '@maintenance/application/service/persian-order';
 import { QcAssignmentReader } from '@maintenance/application/service/qc-assignment-reader';
 import { QcExecutionFilter } from '@maintenance/application/service/qc-execution-filter';
 import { QcExecutionReader } from '@maintenance/application/service/qc-execution-reader';
+import { InvalidQcDashboardRange } from '@maintenance/domain/exceptions/invalid-qc-dashboard-range.exception';
 import {
   QcActivityMonitoring,
   qcDashboardOf,
@@ -11,10 +17,13 @@ import {
   QcReportedIssue,
   QcVisit,
 } from '@maintenance/domain/qc-dashboard';
-import { QcDashboardRange } from '@maintenance/domain/value/qc-dashboard-range.vo';
+import { QcSelection } from '@maintenance/domain/value/qc-selection.vo';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 
-import { GetQcDashboardQuery } from './get-qc-dashboard.query';
+import {
+  GetQcDashboardQuery,
+  QcDashboardCriteria,
+} from './get-qc-dashboard.query';
 import {
   QcDashboardActivityReadModel,
   QcDashboardEquipmentReadModel,
@@ -24,11 +33,23 @@ import {
   QcDashboardVisitReadModel,
 } from './qc-dashboard.read-model';
 
+/** What an answer covers: the selection, and how it was arrived at. */
+interface Covered {
+  readonly selection: QcSelection;
+  readonly preset: ShiftPreset | null;
+  readonly shifts: ShiftRef[] | null;
+}
+
+/** What nothing asked means, and the hours it falls back to without a shift program. */
+const DEFAULT_PRESET: ShiftPreset = 'previous-day';
+const FALLBACK_HOURS = 24;
+
 /**
- * The inspection monitoring dashboard (issue #145). It asks
- * `QcDashboardRange` for the range — a period ends at the clock's now —, reads the records every filter admits
- * and the equipment with its assignments, and leaves every figure to the
- * domain's `qcDashboardOf`; then it orders what has a name.
+ * The inspection monitoring dashboard (issue #145). It turns what is asked
+ * into a `QcSelection` — shifts and presets through the shift calendar —,
+ * reads the records every filter admits inside it and the equipment with its
+ * assignments, and leaves every figure to the domain's `qcDashboardOf`; then
+ * it orders what has a name.
  */
 @QueryHandler(GetQcDashboardQuery)
 export class GetQcDashboardHandler implements IQueryHandler<GetQcDashboardQuery> {
@@ -36,21 +57,23 @@ export class GetQcDashboardHandler implements IQueryHandler<GetQcDashboardQuery>
     private readonly clock: Clock,
     private readonly executions: QcExecutionReader,
     private readonly assignments: QcAssignmentReader,
+    private readonly calendar: ShiftCalendarReader,
   ) {}
 
   async execute(query: GetQcDashboardQuery): Promise<QcDashboardReadModel> {
-    const { from, to } = QcDashboardRange.asked(
-      query.criteria,
-      this.clock.now(),
-    );
-    const filter = QcExecutionFilter.of({ ...query.criteria, from, to });
+    const { selection, preset, shifts } = await this.coveredBy(query.criteria);
+    const filter = QcExecutionFilter.of({
+      ...query.criteria,
+      from: null,
+      to: null,
+      windows: selection.stretches,
+    });
     const records = await this.executions.visitRecords(filter);
     const catalog = await this.assignments.assignments();
 
     const figures = qcDashboardOf(
       {
-        from,
-        to,
+        selection,
         equipmentId: filter.equipmentId?.asString() ?? null,
         activityId: filter.activityId?.asString() ?? null,
       },
@@ -59,8 +82,14 @@ export class GetQcDashboardHandler implements IQueryHandler<GetQcDashboardQuery>
     );
 
     return {
-      from: from.toISOString(),
-      to: to.toISOString(),
+      from: selection.from.toISOString(),
+      to: selection.to.toISOString(),
+      preset,
+      shifts:
+        shifts?.map((shift) => ({ date: shift.date, name: shift.name })) ??
+        null,
+      separateShifts: selection.separate,
+      endsNow: selection.endsNow,
       summary: figures.summary,
       equipment: figures.equipment
         .toSorted(byLastVisitThenName)
@@ -76,6 +105,50 @@ export class GetQcDashboardHandler implements IQueryHandler<GetQcDashboardQuery>
       issues: figures.issues.map((each) => issueReadModel(each)),
     };
   }
+
+  private async coveredBy(criteria: QcDashboardCriteria): Promise<Covered> {
+    const { preset, shifts, from, to } = criteria;
+    if (preset && (shifts || from || to)) {
+      throw InvalidQcDashboardRange.presetWithSelection();
+    }
+    if (shifts && (from || to)) {
+      throw InvalidQcDashboardRange.shiftsWithRange();
+    }
+    if (from || to) {
+      return { selection: rangeOf(from, to), preset: null, shifts: null };
+    }
+    const now = this.clock.now();
+    if (shifts) return this.ofShifts(shifts, null, now);
+
+    const asked = preset ?? DEFAULT_PRESET;
+    const resolved = await this.calendar.recentShifts(asked);
+    // Without a shift program there is no previous day to open on.
+    if (!preset && resolved.length === 0) {
+      return {
+        selection: QcSelection.lastHours(FALLBACK_HOURS, now),
+        preset: null,
+        shifts: null,
+      };
+    }
+    return this.ofShifts(resolved, asked, now);
+  }
+
+  private async ofShifts(
+    shifts: ShiftRef[],
+    preset: ShiftPreset | null,
+    now: Date,
+  ): Promise<Covered> {
+    const windows = await this.calendar.windowsOf(shifts);
+    return { selection: QcSelection.ofWindows(windows, now), preset, shifts };
+  }
+}
+
+/** A free range, at least one of its bounds given. */
+function rangeOf(from: Date | null, to: Date | null): QcSelection {
+  if (!from) throw InvalidQcDashboardRange.missing('from');
+  if (!to) throw InvalidQcDashboardRange.missing('to');
+  if (from > to) throw InvalidQcDashboardRange.startingAfterEnd(from, to);
+  return QcSelection.ofRange(from, to);
 }
 
 function byLastVisitThenName(
@@ -155,6 +228,8 @@ function visitReadModel(visit: QcVisit): QcDashboardVisitReadModel {
     performedAt: visit.performedAt.toISOString(),
     trackingNumber: visit.trackingNumber,
     minutesSincePreviousVisit: visit.minutesSincePreviousVisit,
+    minutesSinceInspectorsPreviousVisit:
+      visit.minutesSinceInspectorsPreviousVisit,
     executions: visit.executions
       .toSorted((left, right) =>
         byPersianName(left.activityName, right.activityName),

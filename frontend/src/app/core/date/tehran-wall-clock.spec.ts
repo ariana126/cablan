@@ -7,17 +7,11 @@ describe('tehranInstant', () => {
   const picked = new Date(2026, 8, 23, 8, 30);
 
   it('reads a picked date and time as Tehran wall-clock time, whatever the browser’s zone', () => {
-    expect(tehranInstant(picked, 'start')).toBe('2026-09-23T05:00:00.000Z');
-  });
-
-  it('takes the whole picked minute in at the end of a range', () => {
-    expect(tehranInstant(picked, 'end')).toBe('2026-09-23T05:00:59.999Z');
+    expect(tehranInstant(picked)).toBe('2026-09-23T05:00:00.000Z');
   });
 
   it('ignores the seconds the clock may carry', () => {
-    expect(tehranInstant(new Date(2026, 8, 23, 8, 30, 42, 5), 'start')).toBe(
-      '2026-09-23T05:00:00.000Z',
-    );
+    expect(tehranInstant(new Date(2026, 8, 23, 8, 30, 42, 5))).toBe('2026-09-23T05:00:00.000Z');
   });
 });
 
@@ -37,6 +31,6 @@ describe('tehranWallClock', () => {
   it('round-trips through tehranInstant', () => {
     const instant = '2026-12-05T20:45:00.000Z';
 
-    expect(tehranInstant(tehranWallClock(instant), 'start')).toBe(instant);
+    expect(tehranInstant(tehranWallClock(instant))).toBe(instant);
   });
 });

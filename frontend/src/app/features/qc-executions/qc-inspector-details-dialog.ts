@@ -209,9 +209,10 @@ export class QcInspectorDetailsDialog {
   protected readonly activityColumns = ACTIVITY_COLUMNS;
   protected readonly time = qcTime;
 
-  protected readonly visits: readonly TimelineVisit[] = this.profile.visits.map(
-    ({ visit, minutesSincePrevious }) => ({ visit, gapMinutes: minutesSincePrevious }),
-  );
+  protected readonly visits: readonly TimelineVisit[] = this.profile.visits.map((visit) => ({
+    visit,
+    gapMinutes: visit.minutesSinceInspectorsPreviousVisit,
+  }));
 
   protected readonly equipment = new TableView<InspectorEquipment>(
     signal(this.profile.equipment),

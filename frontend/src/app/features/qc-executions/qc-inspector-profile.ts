@@ -1,11 +1,5 @@
 import { AppQcDashboardVisit } from '../../core/qc/qc-executions-gateway';
 
-/** One of the inspector's visits, with the whole minutes since their own previous one. */
-export interface InspectorVisit {
-  readonly visit: AppQcDashboardVisit;
-  readonly minutesSincePrevious: number | null;
-}
-
 export interface InspectorEquipment {
   readonly equipmentId: string;
   readonly equipmentName: string;
@@ -23,7 +17,7 @@ export interface InspectorActivity {
 /** What one inspector did in the range, under the same filters as the dashboard. */
 export interface InspectorProfile {
   /** Newest first. */
-  readonly visits: readonly InspectorVisit[];
+  readonly visits: readonly AppQcDashboardVisit[];
   /** Most visited first. */
   readonly equipment: readonly InspectorEquipment[];
   /** Most recorded first. */
@@ -32,8 +26,6 @@ export interface InspectorProfile {
   readonly trackingNumbers: readonly string[];
 }
 
-const MS_PER_MINUTE = 60_000;
-
 const byCountThenName = <T extends { readonly name: string; readonly count: number }>(
   a: T,
   b: T,
@@ -41,29 +33,14 @@ const byCountThenName = <T extends { readonly name: string; readonly count: numb
 
 /**
  * An inspector's profile for their details dialog (issue #145), derived in the browser from the
- * dashboard's `visits` (newest first) — the API answers per-inspector totals only. Gaps are measured
- * between the inspector's own consecutive visits, whatever the equipment, in whole minutes like the
- * API's.
+ * dashboard's `visits` (newest first) — the API answers per-inspector totals only. The gaps are not:
+ * each visit carries its own.
  */
 export function inspectorProfile(
   visits: readonly AppQcDashboardVisit[],
   performedById: string,
 ): InspectorProfile {
   const own = visits.filter((visit) => visit.performedById === performedById);
-
-  const withGaps = own.map((visit, index) => {
-    const previous = own[index + 1];
-    return {
-      visit,
-      minutesSincePrevious:
-        previous === undefined
-          ? null
-          : Math.floor(
-              (new Date(visit.performedAt).getTime() - new Date(previous.performedAt).getTime()) /
-                MS_PER_MINUTE,
-            ),
-    };
-  });
 
   const equipment = new Map<string, InspectorEquipment>();
   const activities = new Map<string, InspectorActivity>();
@@ -87,7 +64,7 @@ export function inspectorProfile(
   }
 
   return {
-    visits: withGaps,
+    visits: own,
     equipment: [...equipment.values()]
       .map((row) => ({ row, name: row.equipmentName, count: row.visitCount }))
       .sort(byCountThenName)

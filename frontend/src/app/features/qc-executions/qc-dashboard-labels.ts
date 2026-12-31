@@ -11,9 +11,6 @@ export const NO_VISIT_IN_RANGE = 'بدون ثبت در این بازه';
 export const lastVisitLabel = (at: string | null): string =>
   at === null ? NO_VISIT_IN_RANGE : qcTime(at);
 
-/**
- * The time from the last visit to the range's end: «… پیش» for a preset (whose end is now), «…
- * پیش از پایان بازه» for a custom range, whose end may be long past.
- */
-export const sinceLastVisitLabel = (minutes: number, rangeIsPreset: boolean): string =>
-  `${formatQcDuration(minutes)} ${rangeIsPreset ? 'پیش' : 'پیش از پایان بازه'}`;
+/** The time from the last visit to the end of what the dashboard covers, which may be long past. */
+export const sinceLastVisitLabel = (minutes: number, endsNow: boolean): string =>
+  `${formatQcDuration(minutes)} ${endsNow ? 'پیش' : 'پیش از پایان بازه'}`;

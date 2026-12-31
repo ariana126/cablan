@@ -1,11 +1,14 @@
 import {
   ShiftCalendarReader,
+  ShiftPreset,
   ShiftRef,
   TimeWindow,
   UnitOfWork,
 } from '@framework/application';
+import { Clock } from '@framework/domain';
 import { Injectable } from '@nestjs/common';
 import { ShiftCalendarLoader } from '@shift-scheduling/application/service/shift-calendar-loader';
+import { recentShifts } from '@shift-scheduling/domain/service/recent-shifts';
 import { ShiftCalendar } from '@shift-scheduling/domain/service/shift-calendar';
 import { isJalaliDate } from '@shift-scheduling/domain/tehran-time';
 
@@ -14,6 +17,7 @@ import { isJalaliDate } from '@shift-scheduling/domain/tehran-time';
 export class ShiftSchedulingShiftCalendarReader extends ShiftCalendarReader {
   constructor(
     private readonly calendarLoader: ShiftCalendarLoader,
+    private readonly clock: Clock,
     private readonly unitOfWork: UnitOfWork,
   ) {
     super();
@@ -49,6 +53,11 @@ export class ShiftSchedulingShiftCalendarReader extends ShiftCalendarReader {
       )
       .map(({ startsAt, endsAt }) => ({ start: startsAt, end: endsAt }))
       .toSorted((a, b) => a.start.getTime() - b.start.getTime());
+  }
+
+  async recentShifts(preset: ShiftPreset): Promise<ShiftRef[]> {
+    const calendar = await this.calendar();
+    return recentShifts(calendar, preset, this.clock.now());
   }
 
   private calendar(): Promise<ShiftCalendar> {

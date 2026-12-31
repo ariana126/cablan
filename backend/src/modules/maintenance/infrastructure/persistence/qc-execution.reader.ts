@@ -78,6 +78,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
         ? [Prisma.sql`o.performed_by_id = ${filter.performedById.asString()}`]
         : []),
       ...trackingNumberCondition(Prisma.sql`o`, filter),
+      ...windowsCondition(Prisma.sql`o`, filter),
     ];
 
     const rows = await this.prisma.$queryRaw<QcExecutionRowRecord[]>`
@@ -148,6 +149,7 @@ export class PrismaQcExecutionReader extends QcExecutionReader {
         ? [Prisma.sql`e.performed_by_id = ${filter.performedById.asString()}`]
         : []),
       ...trackingNumberCondition(Prisma.sql`e`, filter),
+      ...windowsCondition(Prisma.sql`e`, filter),
     ];
 
     const rows = await this.prisma.$queryRaw<QcVisitRecordRecord[]>`
@@ -244,4 +246,21 @@ function trackingNumberCondition(
         Prisma.sql`strpos(lower(${table}.tracking_number), lower(${filter.trackingNumber})) > 0`,
       ]
     : [];
+}
+
+/**
+ * Performed inside one of the filter's windows, each end excluded; no window
+ * at all admits nothing. `table` as in `trackingNumberCondition`.
+ */
+function windowsCondition(
+  table: Prisma.Sql,
+  filter: QcExecutionFilter,
+): Prisma.Sql[] {
+  if (filter.windows === null) return [];
+  if (filter.windows.length === 0) return [Prisma.sql`FALSE`];
+  const inside = filter.windows.map(
+    ({ start, end }) =>
+      Prisma.sql`(${table}.performed_at >= ${start} AND ${table}.performed_at < ${end})`,
+  );
+  return [Prisma.sql`(${Prisma.join(inside, ' OR ')})`];
 }

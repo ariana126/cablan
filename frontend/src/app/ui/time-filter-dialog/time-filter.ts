@@ -62,9 +62,17 @@ export const timeFilterCriteria = (
   }
 };
 
-/** What the filter's button counts: its shifts, or one for a range. */
-export const timeFilterCount = (filter: AppTimeFilter): number =>
-  filter.kind === 'shifts' ? filter.shifts.length : 1;
+/** What the filter's button counts: its shifts, or one for a range; 0 without a filter. */
+export const timeFilterCount = (filter: AppTimeFilter | undefined): number => {
+  switch (filter?.kind) {
+    case 'shifts':
+      return filter.shifts.length;
+    case 'range':
+      return 1;
+    case undefined:
+      return 0;
+  }
+};
 
 /** «بازه زمانی: شب ۱۴۰۵/۱۰/۱۶، شب ۱۴۰۵/۱۰/۱۸», the filter in words. */
 export const timeFilterChipLabel = (filter: AppTimeFilter): string =>

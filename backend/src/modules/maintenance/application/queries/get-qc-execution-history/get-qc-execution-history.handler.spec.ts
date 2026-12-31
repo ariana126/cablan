@@ -1,14 +1,17 @@
 import { Identity } from '@framework/domain';
 import { InvalidQcExecutionRange } from '@maintenance/application/exceptions';
-import { QcExecutionCriteria } from '@maintenance/application/service/qc-execution-filter';
 import {
   MaintenanceWorld,
   NIKROOZ,
 } from '@maintenance/application/support/maintenance-world';
+import { StubShiftCalendarReader } from '@maintenance/application/support/stub-shift-calendar-reader';
 import { EquipmentName } from '@maintenance/domain/value/equipment-name.vo';
 
 import { GetQcExecutionHistoryHandler } from './get-qc-execution-history.handler';
-import { GetQcExecutionHistoryQuery } from './get-qc-execution-history.query';
+import {
+  GetQcExecutionHistoryQuery,
+  QcExecutionHistoryCriteria,
+} from './get-qc-execution-history.query';
 
 // A time of day in Tehran (UTC+03:30) on Jalali 1405/07/01–03, which are
 // 2026-09-23–25.
@@ -16,25 +19,30 @@ const GREGORIAN_DAY = { '01': '23', '02': '24', '03': '25' } as const;
 const at = (day: keyof typeof GREGORIAN_DAY, time: string) =>
   new Date(`2026-09-${GREGORIAN_DAY[day]}T${time}:00.000+03:30`);
 
-const all: QcExecutionCriteria = {
+const all: QcExecutionHistoryCriteria = {
   from: null,
   to: null,
   equipmentId: null,
   activityId: null,
   performedById: null,
   trackingNumber: null,
+  shifts: null,
 };
 
 function makeSut() {
   const world = new MaintenanceWorld('2026-09-25');
-  const sut = new GetQcExecutionHistoryHandler(world.qcExecutionReader);
+  const calendar = new StubShiftCalendarReader();
+  const sut = new GetQcExecutionHistoryHandler(
+    world.qcExecutionReader,
+    calendar,
+  );
   const first = world.equipment('اکسترودر 1');
   const second = world.equipment('اکسترودر 2');
   const dimensional = world.qcActivity('بازرسی ابعادی');
   const visual = world.qcActivity('بازرسی ظاهری');
   world.qcAssigned(first, dimensional, visual);
   world.qcAssigned(second, dimensional, visual);
-  return { world, sut, first, second, dimensional, visual };
+  return { world, calendar, sut, first, second, dimensional, visual };
 }
 
 describe('GetQcExecutionHistoryHandler', () => {
@@ -244,5 +252,47 @@ describe('GetQcExecutionHistoryHandler', () => {
         }),
       ),
     ).rejects.toBeInstanceOf(InvalidQcExecutionRange);
+  });
+
+  it('reads the records of the shifts asked for, each still measured from one outside them', async () => {
+    const { world, sut, calendar, first, dimensional } = makeSut();
+    const morning = { date: '1405/07/01', name: 'صبح' };
+    calendar.windows = [{ start: at('01', '09:00'), end: at('01', '14:00') }];
+    world.qcRecorded(first, dimensional, at('01', '08:00'));
+    world.qcRecorded(first, dimensional, at('01', '10:00'));
+
+    const { executions } = await sut.execute(
+      new GetQcExecutionHistoryQuery({ ...all, shifts: [morning] }),
+    );
+
+    expect(calendar.windowsAskedFor).toEqual([[morning]]);
+    expect(
+      executions.map((each) => [each.performedAt, each.intervalMinutes]),
+    ).toEqual([[at('01', '10:00').toISOString(), 120]]);
+  });
+
+  it('reads nothing for an empty list of shifts', async () => {
+    const { world, sut, first, dimensional } = makeSut();
+    world.qcRecorded(first, dimensional, at('01', '08:00'));
+
+    const { executions } = await sut.execute(
+      new GetQcExecutionHistoryQuery({ ...all, shifts: [] }),
+    );
+
+    expect(executions).toEqual([]);
+  });
+
+  it.each([
+    ['from', { from: at('01', '00:00') }],
+    ['to', { to: at('01', '23:59') }],
+  ])('refuses shifts together with %s', async (_, bound) => {
+    const { sut } = makeSut();
+
+    const reading = sut.execute(
+      new GetQcExecutionHistoryQuery({ ...all, shifts: [], ...bound }),
+    );
+
+    await expect(reading).rejects.toBeInstanceOf(InvalidQcExecutionRange);
+    await expect(reading).rejects.toMatchObject({ field: 'shifts' });
   });
 });

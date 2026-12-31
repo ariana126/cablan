@@ -1,3 +1,5 @@
+import { ShiftCalendarReader } from '@framework/application';
+import { InvalidQcExecutionRange } from '@maintenance/application/exceptions/invalid-qc-execution-range.exception';
 import { byPersianName } from '@maintenance/application/service/persian-order';
 import { QcExecutionFilter } from '@maintenance/application/service/qc-execution-filter';
 import {
@@ -22,12 +24,22 @@ import {
  */
 @QueryHandler(GetQcExecutionHistoryQuery)
 export class GetQcExecutionHistoryHandler implements IQueryHandler<GetQcExecutionHistoryQuery> {
-  constructor(private readonly reader: QcExecutionReader) {}
+  constructor(
+    private readonly reader: QcExecutionReader,
+    private readonly calendar: ShiftCalendarReader,
+  ) {}
 
   async execute(
     query: GetQcExecutionHistoryQuery,
   ): Promise<QcExecutionHistoryReadModel> {
-    const filter = QcExecutionFilter.of(query.criteria);
+    const { shifts, ...criteria } = query.criteria;
+    if (shifts && (criteria.from || criteria.to)) {
+      throw InvalidQcExecutionRange.shiftsWithRange();
+    }
+    const filter = QcExecutionFilter.of({
+      ...criteria,
+      windows: shifts ? await this.calendar.windowsOf(shifts) : null,
+    });
     const rows = await this.reader.matching(filter);
 
     return {

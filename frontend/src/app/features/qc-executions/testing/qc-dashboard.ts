@@ -15,6 +15,7 @@ export const visit = (overrides: Partial<AppQcDashboardVisit> = {}): AppQcDashbo
   performedAt: '2026-09-23T05:00:00.000Z',
   trackingNumber: 'TR-101',
   minutesSincePreviousVisit: null,
+  minutesSinceInspectorsPreviousVisit: null,
   executions: [
     { executionId: 'x1', activityId: 'q1', activityName: 'بازرسی ابعادی', notes: 'خراش جزئی' },
   ],
@@ -74,6 +75,7 @@ export const LATER_VISIT = visit({
   performedAt: '2026-09-23T07:00:00.000Z',
   trackingNumber: 'TR-102',
   minutesSincePreviousVisit: 120,
+  minutesSinceInspectorsPreviousVisit: 120,
   executions: [
     { executionId: 'x2', activityId: 'q1', activityName: 'بازرسی ابعادی', notes: null },
     { executionId: 'x3', activityId: 'q3', activityName: 'کنترل چاپ', notes: 'چاپ کمرنگ' },
@@ -97,10 +99,18 @@ export const issue = (overrides: Partial<AppQcDashboardIssue> = {}): AppQcDashbo
   ...overrides,
 });
 
-/** One day, 1405/07/01 in Tehran: two visits to the extruder, nothing at the braider. */
+/** The last whole day, 1405/07/01, as the page opens on it: two visits to the extruder, nothing at
+ * the braider. */
 export const DASHBOARD: AppQcDashboard = {
   from: '2026-09-22T20:30:00.000Z',
   to: '2026-09-23T20:29:59.999Z',
+  preset: 'previous-day',
+  shifts: [
+    { date: '1405/07/01', name: 'صبح' },
+    { date: '1405/07/01', name: 'شب' },
+  ],
+  separateShifts: false,
+  endsNow: false,
   summary: { equipmentWithVisitsCount: 1, visitCount: 2, activityCount: 3, inspectorCount: 1 },
   equipment: [EXTRUDER, BRAIDER],
   inspectors: [

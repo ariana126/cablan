@@ -366,9 +366,14 @@ describe('MaintenanceExceptionMapper', () => {
 
   it.each([
     [
-      InvalidQcDashboardRange.periodWithRange(),
-      'period',
-      'period must not be given together with from or to',
+      InvalidQcDashboardRange.presetWithSelection(),
+      'preset',
+      'preset must not be given together with shifts, from or to',
+    ],
+    [
+      InvalidQcDashboardRange.shiftsWithRange(),
+      'shifts',
+      'shifts must not be given together with from or to',
     ],
     [
       InvalidQcDashboardRange.missing('to'),
@@ -400,6 +405,21 @@ describe('MaintenanceExceptionMapper', () => {
       );
     },
   );
+
+  it('maps QC records asked for by shifts and a range at once to a validation error on `shifts`', () => {
+    expect(problemFor(InvalidQcExecutionRange.shiftsWithRange())).toEqual(
+      expect.objectContaining({
+        type: `${TYPE_BASE}validation-error`,
+        status: 400,
+        errors: [
+          {
+            field: 'shifts',
+            message: 'shifts must not be given together with from or to',
+          },
+        ],
+      }),
+    );
+  });
 
   it('claims nothing else', () => {
     expect(new MaintenanceExceptionMapper().canMap(new Error('other'))).toBe(

@@ -2339,7 +2339,7 @@ async function stubQc(page: Page): Promise<void> {
     performedByName: 'کاربر نمونه',
   };
   await page.route(
-    (url) => url.pathname === '/api/qc-executions',
+    (url) => url.pathname === '/api/qc-executions/search',
     (route) =>
       route.fulfill({
         json: {
@@ -2384,9 +2384,10 @@ async function stubQc(page: Page): Promise<void> {
       },
     }),
   );
-  // The inspection monitoring dashboard (issue #145) takes query parameters, so it is matched by
-  // pathname. One equipment visited twice (one note, one without), one with no visit in the range —
-  // the neutral «بدون ثبت در این بازه» tag is graded on the bare route.
+  // The inspection monitoring dashboard (issue #145), as it opens: «روز قبلی», whose shifts are apart
+  // here, so that every state of the page is graded with that notice. One equipment visited twice (one
+  // note, one without), one with no visit in the range — the neutral «بدون ثبت در این بازه» tag is graded
+  // on the bare route.
   const dashboardVisit = {
     equipmentId: 'e1',
     equipmentName: 'اکسترودر نمونه',
@@ -2400,6 +2401,13 @@ async function stubQc(page: Page): Promise<void> {
         json: {
           from: '2026-09-23T08:50:00.000Z',
           to: '2026-09-24T08:50:00.000Z',
+          preset: 'previous-day',
+          shifts: [
+            { date: '1405/07/01', name: 'صبح' },
+            { date: '1405/07/01', name: 'شب' },
+          ],
+          separateShifts: true,
+          endsNow: false,
           summary: {
             equipmentWithVisitsCount: 1,
             visitCount: 2,
@@ -2461,6 +2469,7 @@ async function stubQc(page: Page): Promise<void> {
               performedAt: '2026-09-24T08:50:00.000Z',
               trackingNumber: 'TR-101',
               minutesSincePreviousVisit: 200,
+              minutesSinceInspectorsPreviousVisit: 200,
               executions: [
                 {
                   executionId: 'x2',
@@ -2477,6 +2486,7 @@ async function stubQc(page: Page): Promise<void> {
               performedAt: '2026-09-24T05:30:00.000Z',
               trackingNumber: 'TR-100',
               minutesSincePreviousVisit: null,
+              minutesSinceInspectorsPreviousVisit: null,
               executions: [
                 { executionId: 'x1', activityId: 'q1', activityName: 'بازرسی ابعادی', notes: null },
               ],
@@ -3189,7 +3199,7 @@ async function openReportedIssues(page: Page, text: string): Promise<void> {
   await expect(page.getByText(text)).toBeVisible();
 }
 
-/** A range with nothing recorded; registered after `seedAuthenticatedPage`, so it wins. */
+/** The last 24 hours, as without a shift program, with nothing recorded; registered after `seedAuthenticatedPage`, so it wins. */
 async function stubDashboardWithoutIssues(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname === '/api/qc-executions/dashboard',
@@ -3198,6 +3208,10 @@ async function stubDashboardWithoutIssues(page: Page): Promise<void> {
         json: {
           from: '2026-09-23T08:50:00.000Z',
           to: '2026-09-24T08:50:00.000Z',
+          preset: null,
+          shifts: null,
+          separateShifts: false,
+          endsNow: true,
           summary: {
             equipmentWithVisitsCount: 0,
             visitCount: 0,
@@ -5208,8 +5222,8 @@ for (const colourScheme of colourSchemes) {
   });
 }
 
-/** The pages that host «بازه زمانی»'s dialog. */
-const TIME_FILTER_ROUTES = ['/audit-log', '/boms', '/boms/dashboard'];
+/** The pages that host «بازه زمانی»'s dialog and open without a time; `/qc-executions` opens on one. */
+const TIME_FILTER_ROUTES = ['/audit-log', '/boms', '/boms/dashboard', '/qc-equipment/e1'];
 
 async function openTimeFilter(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'فیلتر بازه زمانی', exact: true }).click();
@@ -5289,6 +5303,72 @@ for (const route of TIME_FILTER_ROUTES) {
         await auditRoute(page, route, colourScheme, reachState);
       });
     }
+  }
+}
+
+/** The day of the shifts the dashboard's stub answers with: the dialog drops those a shown day lacks. */
+async function stubDashboardShiftDay(page: Page): Promise<void> {
+  const night = {
+    name: 'شب',
+    from: '18:00',
+    to: '06:00',
+    startsAt: '2026-09-23T14:30:00.000Z',
+    endsAt: '2026-09-24T02:30:00.000Z',
+    closedGap: false,
+  };
+  const morning = {
+    name: 'صبح',
+    from: '06:00',
+    to: '18:00',
+    startsAt: '2026-09-23T02:30:00.000Z',
+    endsAt: night.startsAt,
+    closedGap: false,
+  };
+  await page.route(
+    (url) => url.pathname === '/api/shift-calendar/days',
+    (route) =>
+      route.fulfill({
+        json: [
+          {
+            date: '1405/07/01',
+            startsAt: morning.startsAt,
+            endsAt: night.endsAt,
+            programName: 'برنامه هفتگی',
+            corrected: false,
+            segments: [morning, night],
+          },
+        ],
+      }),
+  );
+}
+
+/** The inspection dashboard's dialog opens on the shifts the server chose, and refuses one bound. */
+const DASHBOARD_TIME_FILTER_STATES: Readonly<Record<string, (dialog: Locator) => Promise<void>>> = {
+  'on the shifts it opened with': async (dialog) => {
+    await expect(dialog.getByRole('option', { selected: true })).toHaveCount(2);
+  },
+  'refused with one bound': async (dialog) => {
+    await dialog.getByRole('radio', { name: 'بازهٔ دلخواه', exact: true }).click();
+    await dialog.getByRole('button', { name: 'اکنون برای آغاز بازه', exact: true }).click();
+    await dialog.getByRole('button', { name: 'اعمال', exact: true }).click();
+    await expect(dialog.getByText('پایان بازه را انتخاب کنید.')).toBeVisible();
+  },
+};
+
+for (const [state, reachState] of Object.entries(DASHBOARD_TIME_FILTER_STATES)) {
+  for (const colourScheme of colourSchemes) {
+    test(`/qc-executions' time filter ${state} has no WCAG A or AA accessibility violations (${colourScheme})`, async ({
+      page,
+    }) => {
+      await seedAuthenticatedPage(page);
+      await stubDashboardShiftDay(page);
+      await auditRoute(page, '/qc-executions', colourScheme, async (opened) => {
+        await opened
+          .getByRole('button', { name: 'فیلتر بازه زمانی، ۲ مقدار انتخاب شده', exact: true })
+          .click();
+        await reachState(opened.getByRole('dialog', { name: 'فیلتر بازه زمانی' }));
+      });
+    });
   }
 }
 

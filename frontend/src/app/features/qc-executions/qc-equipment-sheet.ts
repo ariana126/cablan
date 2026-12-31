@@ -138,7 +138,7 @@ const sortValue = (row: AppQcDashboardEquipment, column: string): SortValue => {
               <span class="qc-sheet__when">{{ time(row.lastVisitAt) }}</span>
               @if (row.minutesSinceLastVisit !== null) {
                 &ngsp;<span class="qc-sheet__since">{{
-                  since(row.minutesSinceLastVisit, rangeIsPreset())
+                  since(row.minutesSinceLastVisit, dashboard().endsNow)
                 }}</span>
               }
             }
@@ -218,8 +218,6 @@ export class QcEquipmentSheet {
   private readonly dialog = inject(MatDialog);
 
   readonly dashboard = input.required<AppQcDashboard>();
-  /** Whether the range ends now — how the time since the last visit is worded. */
-  readonly rangeIsPreset = input.required<boolean>();
 
   protected readonly columns = COLUMNS;
   protected readonly noVisit = NO_VISIT_IN_RANGE;
@@ -240,7 +238,7 @@ export class QcEquipmentSheet {
         data: {
           equipment,
           visits: this.dashboard().visits,
-          rangeIsPreset: this.rangeIsPreset(),
+          endsNow: this.dashboard().endsNow,
         },
       },
     );

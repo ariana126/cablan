@@ -16482,55 +16482,16 @@ paths:
         retired equipment too (`retired: true`)
       tags:
         - QC Inspections
-  /api/qc-executions:
-    get:
+  /api/qc-executions/search:
+    post:
       operationId: QcExecutionController_history
-      parameters:
-        - name: from
-          required: false
-          in: query
-          description: 'ISO instant, inclusive: records performed at or after it'
-          schema:
-            example: '2026-09-23T20:30:00.000Z'
-            type: string
-        - name: to
-          required: false
-          in: query
-          description: 'ISO instant, inclusive: records performed at or before it'
-          schema:
-            example: '2026-09-25T20:29:00.000Z'
-            type: string
-        - name: equipmentId
-          required: false
-          in: query
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: activityId
-          required: false
-          in: query
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: performedById
-          required: false
-          in: query
-          description: The user who made the record
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: trackingNumber
-          required: false
-          in: query
-          description: >-
-            Records whose tracking number contains it, case-insensitive,
-            trimmed; blank is no filter
-          schema:
-            example: TR-10
-            type: string
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcExecutionSearchDto'
       responses:
         '200':
           description: ''
@@ -16690,66 +16651,15 @@ paths:
       tags:
         - QC Executions
   /api/qc-executions/dashboard:
-    get:
+    post:
       operationId: QcExecutionController_dashboard
-      parameters:
-        - name: from
-          required: false
-          in: query
-          description: 'ISO instant, inclusive: records performed at or after it'
-          schema:
-            example: '2026-09-23T20:30:00.000Z'
-            type: string
-        - name: to
-          required: false
-          in: query
-          description: 'ISO instant, inclusive: records performed at or before it'
-          schema:
-            example: '2026-09-25T20:29:00.000Z'
-            type: string
-        - name: equipmentId
-          required: false
-          in: query
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: activityId
-          required: false
-          in: query
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: performedById
-          required: false
-          in: query
-          description: The user who made the record
-          schema:
-            format: uuid
-            example: 550e8400-e29b-41d4-a716-446655440000
-            type: string
-        - name: trackingNumber
-          required: false
-          in: query
-          description: >-
-            Records whose tracking number contains it, case-insensitive,
-            trimmed; blank is no filter
-          schema:
-            example: TR-10
-            type: string
-        - name: period
-          required: false
-          in: query
-          description: >-
-            The last 24 hours, 7 days or 30 days up to now (the server’s clock).
-            Not together with from/to; with neither, 24h
-          schema:
-            type: string
-            enum:
-              - 24h
-              - 7d
-              - 30d
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QcDashboardRequestDto'
       responses:
         '200':
           description: ''
@@ -16815,8 +16725,8 @@ paths:
       summary: >-
         The inspection monitoring dashboard: visits (the records of one
         submission, or one record made on its own), intervals between them per
-        equipment and activity, and each inspector’s work, over the range the
-        filters admit
+        equipment and activity, and each inspector’s work, over the shifts or
+        range asked for
       tags:
         - QC Executions
   /api/qc-executions/filter-options:
@@ -27741,6 +27651,102 @@ components:
         - submissionId
         - trackingNumber
         - activities
+    MaintenanceShiftFilterDto:
+      type: object
+      properties:
+        date:
+          type: string
+          pattern: ^\d{4}/\d{2}/\d{2}$
+          example: 1405/10/16
+        name:
+          type: string
+          example: شب
+      required:
+        - date
+        - name
+    QcExecutionSearchDto:
+      type: object
+      properties:
+        from:
+          type: string
+          example: '2026-09-23T20:30:00.000Z'
+          description: 'ISO instant, inclusive: records performed at or after it'
+        to:
+          type: string
+          example: '2026-09-25T20:29:00.000Z'
+          description: 'ISO instant, inclusive: records performed at or before it'
+        equipmentId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        activityId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        performedById:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+          description: The user who made the record
+        trackingNumber:
+          type: string
+          example: TR-10
+          description: >-
+            Records whose tracking number contains it, case-insensitive,
+            trimmed; blank is no filter
+        shifts:
+          maxItems: 400
+          description: Records performed during any of these shifts; `[]` matches nothing
+          type: array
+          items:
+            $ref: '#/components/schemas/MaintenanceShiftFilterDto'
+    QcDashboardRequestDto:
+      type: object
+      properties:
+        from:
+          type: string
+          example: '2026-09-23T20:30:00.000Z'
+          description: 'ISO instant, inclusive: records performed at or after it'
+        to:
+          type: string
+          example: '2026-09-25T20:29:00.000Z'
+          description: 'ISO instant, inclusive: records performed at or before it'
+        equipmentId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        activityId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        performedById:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+          description: The user who made the record
+        trackingNumber:
+          type: string
+          example: TR-10
+          description: >-
+            Records whose tracking number contains it, case-insensitive,
+            trimmed; blank is no filter
+        shifts:
+          maxItems: 400
+          description: Records performed during any of these shifts; `[]` matches nothing
+          type: array
+          items:
+            $ref: '#/components/schemas/MaintenanceShiftFilterDto'
+        preset:
+          enum:
+            - current
+            - previous
+            - previous-day
+            - previous-week
+            - previous-month
+          type: string
+          description: >-
+            The shifts it means now (the server’s clock). Not together with
+            shifts or from/to; with none of them, previous-day
     QcDashboardSummary:
       type: object
       properties:
@@ -27785,8 +27791,8 @@ components:
           type: number
           nullable: true
           description: >-
-            Between consecutive records of this activity on this equipment,
-            rounded; null with fewer than two.
+            Between consecutive records of this activity on this equipment in
+            one stretch, rounded; null when no stretch holds two.
           example: 120
         maxIntervalMinutes:
           type: number
@@ -27837,8 +27843,8 @@ components:
           type: number
           nullable: true
           description: >-
-            Between consecutive visits in the range, rounded; null with fewer
-            than two.
+            Between consecutive visits in one stretch, rounded; null when no
+            stretch holds two.
           example: 180
         maxIntervalMinutes:
           type: number
@@ -27950,9 +27956,16 @@ components:
           type: number
           nullable: true
           description: >-
-            Since the previous visit of the same equipment in the range; null
-            for the first.
+            Since the previous visit of the same equipment in the same stretch;
+            null for the first in each.
           example: 120
+        minutesSinceInspectorsPreviousVisit:
+          type: number
+          nullable: true
+          description: >-
+            Since the same inspector's previous visit, on any equipment, in the
+            same stretch; null for their first in each.
+          example: 45
         executions:
           description: The visit's records in the range, by activity name.
           type: array
@@ -27967,6 +27980,7 @@ components:
         - performedAt
         - trackingNumber
         - minutesSincePreviousVisit
+        - minutesSinceInspectorsPreviousVisit
         - executions
     QcDashboardIssue:
       type: object
@@ -28021,12 +28035,37 @@ components:
       properties:
         from:
           type: string
-          description: The applied range's start.
+          description: Where the selection starts; `to` when it holds nothing.
           example: '2026-09-22T16:30:00.000Z'
         to:
           type: string
-          description: The applied range's end — now, for a period.
+          description: What the figures are measured to.
           example: '2026-09-23T16:30:00.000Z'
+        preset:
+          nullable: true
+          description: The preset used, asked for or by default; null otherwise.
+          enum:
+            - current
+            - previous
+            - previous-day
+            - previous-week
+            - previous-month
+          type: string
+          example: previous-day
+        shifts:
+          nullable: true
+          description: The shifts sent or resolved; null for a range or the last 24 hours.
+          type: array
+          items:
+            $ref: '#/components/schemas/MaintenanceShiftFilterDto'
+        separateShifts:
+          type: boolean
+          description: 'More than one stretch: the time between them is not measured.'
+          example: false
+        endsNow:
+          type: boolean
+          description: '`to` is now: a shift still running, or the last 24 hours.'
+          example: false
         summary:
           $ref: '#/components/schemas/QcDashboardSummary'
         equipment:
@@ -28052,6 +28091,10 @@ components:
       required:
         - from
         - to
+        - preset
+        - shifts
+        - separateShifts
+        - endsNow
         - summary
         - equipment
         - inspectors

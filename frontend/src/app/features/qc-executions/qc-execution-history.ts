@@ -11,7 +11,6 @@ import {
   viewChild,
 } from '@angular/core';
 import { rxResource, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { form } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -32,12 +31,6 @@ import {
 } from '@angular/material/table';
 import { debounceTime, distinctUntilChanged, map } from 'rxjs';
 
-import { formatJalaliCalendarDate, toIsoCalendarDate } from '../../core/date/calendar-date';
-import {
-  dateRangeSchema,
-  DateRangeFormModel,
-  EMPTY_DATE_RANGE,
-} from '../../core/date/date-range-form';
 import {
   AppQcExecution,
   AppQcExecutionCount,
@@ -45,6 +38,7 @@ import {
   AppQcExecutionHistory,
   QcExecutionsGateway,
 } from '../../core/qc/qc-executions-gateway';
+import { ShiftSchedulingGateway } from '../../core/shift-scheduling/shift-scheduling-gateway';
 import { formatQcInterval } from '../../core/qc/qc-interval';
 import { QC_RESULT_LABELS } from '../../core/qc/qc-result';
 import { ActiveFilters } from '../../ui/active-filters/active-filters';
@@ -52,16 +46,24 @@ import { ActiveFilterChip } from '../../ui/active-filters/active-filter-chips';
 import { DataSheet } from '../../ui/data-sheet/data-sheet';
 import { EmptyState } from '../../ui/empty-state/empty-state';
 import { ErrorBanner } from '../../ui/error-banner/error-banner';
+import { FilterButton } from '../../ui/filter-button/filter-button';
 import { Icon } from '../../ui/icon/icon';
-import { JalaliDatetimeField } from '../../ui/jalali-datetime-field/jalali-datetime-field';
 import { PagedRows } from '../../ui/paged-rows/paged-rows';
 import { RowsPaginator } from '../../ui/paged-rows/rows-paginator';
 import { PersianNumberPipe } from '../../ui/persian-number/persian-number-pipe';
+import {
+  AppTimeFilter,
+  TIME_FILTER_FIELD,
+  timeFilterChip,
+  timeFilterCount,
+} from '../../ui/time-filter-dialog/time-filter';
+import { pickTimeFilter } from '../../ui/time-filter-dialog/time-filter-dialog';
 import { QcExecutionDetailsDialog } from './qc-execution-details-dialog';
 import { NO_QC_HISTORY_FILTER, toQcExecutionFilters } from './qc-history-filters';
 import { qcTime } from '../../core/qc/qc-time';
 
-type ChipKey = 'equipment' | 'activity' | 'performer' | 'trackingNumber' | 'from' | 'to';
+type ChipKey =
+  'equipment' | 'activity' | 'performer' | 'trackingNumber' | typeof TIME_FILTER_FIELD.key;
 
 /** How long typing in «شماره ردیابی» pauses before the records are asked for again. */
 const TYPING_PAUSE_MS = 400;
@@ -75,12 +77,12 @@ let nextId = 0;
  * `equipmentId` fixed) and the plant-wide report (`/qc-executions`, `equipmentId` `null`: an
  * «تجهیز» filter and column of its own).
  *
- * Filters, ANDed by the API and combinable: «از تاریخ» / «تا تاریخ» (whole Tehran days), «تجهیز»
- * (report only), «فعالیت», «ثبت کننده» and «شماره ردیابی» (contains, asked once typing pauses);
- * each set one is a removable chip. Under them, the number of records per activity (per equipment in
- * the report) under the same filters, then the records, newest first: activity, who recorded it,
- * when (Tehran's clock), and the interval since the previous record of that activity on that
- * equipment — which the API computes over every record, so no filter changes it.
+ * Filters, ANDed by the API and combinable: «تجهیز» (report only), «فعالیت», «ثبت کننده», «شماره
+ * ردیابی» (contains, asked once typing pauses) and «بازه زمانی» (shifts or a free range); each set
+ * one is a removable chip. Under them, the number of records per activity (per equipment in the
+ * report) under the same filters, then the records, newest first: activity, who recorded it, when
+ * (Tehran's clock), and the interval since the previous record of that activity on that equipment —
+ * which the API computes over every record, so no filter changes it.
  *
  * The records are shown 10 at a time (issue #157), in the browser, since the API returns every one
  * that matches: a changed filter starts from the first page, records read again after a deletion
@@ -97,8 +99,8 @@ let nextId = 0;
     DataSheet,
     EmptyState,
     ErrorBanner,
+    FilterButton,
     Icon,
-    JalaliDatetimeField,
     MatButton,
     MatCell,
     MatCellDef,
@@ -127,7 +129,7 @@ let nextId = 0;
       [loading]="historyResource.isLoading()"
       loadingLabel="در حال بارگذاری سوابق QC"
     >
-      <div sheetFilters class="qc-filters">
+      <div sheetFilters class="qc-filters" role="group" aria-label="فیلترهای سوابق">
         @if (equipmentId() === null) {
           <mat-form-field class="qc-filters__pick" appearance="outline" subscriptSizing="dynamic">
             <mat-label>تجهیز</mat-label>
@@ -167,27 +169,11 @@ let nextId = 0;
             (input)="trackingInput.set($any($event.target).value)"
           />
         </mat-form-field>
-        <form
-          novalidate
-          class="qc-filters__range"
-          aria-label="بازهٔ زمانی سوابق"
-          (submit)="$event.preventDefault()"
-        >
-          <app-jalali-datetime-field
-            [field]="rangeForm.from"
-            dateLabel="از تاریخ"
-            boundName="از تاریخ"
-            [withTime]="false"
-            subscriptSizing="dynamic"
-          />
-          <app-jalali-datetime-field
-            [field]="rangeForm.to"
-            dateLabel="تا تاریخ"
-            boundName="تا تاریخ"
-            [withTime]="false"
-            subscriptSizing="dynamic"
-          />
-        </form>
+        <app-filter-button
+          [label]="timeFilterField.label"
+          [selectedCount]="timeFilterCount()"
+          (pressed)="openTimeFilterDialog()"
+        />
       </div>
       <app-active-filters
         sheetChips
@@ -316,6 +302,7 @@ let nextId = 0;
 })
 export class QcExecutionHistory {
   private readonly gateway = inject(QcExecutionsGateway);
+  private readonly shiftCalendar = inject(ShiftSchedulingGateway);
   private readonly dialog = inject(MatDialog);
 
   /** The folder's equipment, or `null` for every equipment (the report). */
@@ -361,22 +348,20 @@ export class QcExecutionHistory {
     { initialValue: '' },
   );
 
-  private readonly rangeModel = signal<DateRangeFormModel>(EMPTY_DATE_RANGE);
-  protected readonly rangeForm = form(this.rangeModel, dateRangeSchema);
+  protected readonly timeFilterField = TIME_FILTER_FIELD;
+  private readonly timeFilter = signal<AppTimeFilter | undefined>(undefined);
+  protected readonly timeFilterCount = computed(() => timeFilterCount(this.timeFilter()));
 
-  private readonly filters = computed(() => {
-    // A back-to-front range is explained under its field and asks nothing meanwhile.
-    const { from, to } = this.rangeForm().valid() ? this.rangeModel() : EMPTY_DATE_RANGE;
-    return toQcExecutionFilters({
+  private readonly filters = computed(() =>
+    toQcExecutionFilters({
       ...NO_QC_HISTORY_FILTER,
-      from,
-      to,
+      timeFilter: this.timeFilter(),
       equipmentId: this.equipmentId() ?? this.equipmentFilter(),
       activityId: this.activityFilter(),
       performedById: this.performerFilter(),
       trackingNumber: this.trackingNumber(),
-    });
-  });
+    }),
+  );
 
   protected readonly historyResource = rxResource({
     params: () => this.filters(),
@@ -426,7 +411,7 @@ export class QcExecutionHistory {
     const options = this.options();
     const nameOf = (list: readonly { id: string; name: string }[], id: string) =>
       list.find((option) => option.id === id)?.name ?? id;
-    const { from, to } = this.rangeModel();
+    const timeFilter = this.timeFilter();
     const chips: ActiveFilterChip[] = [];
     if (this.equipmentId() === null && this.equipmentFilter() !== '') {
       chips.push(chip('equipment', 'تجهیز', nameOf(options.equipment, this.equipmentFilter())));
@@ -442,11 +427,8 @@ export class QcExecutionHistory {
     if (this.trackingNumber() !== '') {
       chips.push(chip('trackingNumber', 'شماره ردیابی', this.trackingNumber()));
     }
-    if (from !== null) {
-      chips.push(chip('from', 'از تاریخ', jalaliDay(from)));
-    }
-    if (to !== null) {
-      chips.push(chip('to', 'تا تاریخ', jalaliDay(to)));
+    if (timeFilter !== undefined) {
+      chips.push(timeFilterChip(timeFilter));
     }
     return chips;
   });
@@ -469,11 +451,8 @@ export class QcExecutionHistory {
       case 'trackingNumber':
         this.trackingInput.set('');
         break;
-      case 'from':
-        this.rangeModel.update((range) => ({ ...range, from: null }));
-        break;
-      case 'to':
-        this.rangeModel.update((range) => ({ ...range, to: null }));
+      case TIME_FILTER_FIELD.key:
+        this.timeFilter.set(undefined);
         break;
     }
   }
@@ -483,7 +462,13 @@ export class QcExecutionHistory {
     this.activityFilter.set('');
     this.performerFilter.set('');
     this.trackingInput.set('');
-    this.rangeModel.set(EMPTY_DATE_RANGE);
+    this.timeFilter.set(undefined);
+  }
+
+  protected openTimeFilterDialog(): void {
+    pickTimeFilter(this.dialog, this.shiftCalendar, { current: this.timeFilter() }).subscribe(
+      (filter) => this.timeFilter.set(filter),
+    );
   }
 
   /**
@@ -511,8 +496,6 @@ export class QcExecutionHistory {
       });
   }
 }
-
-const jalaliDay = (day: Date): string => formatJalaliCalendarDate(toIsoCalendarDate(day));
 
 function chip(key: ChipKey, column: string, value: string): ActiveFilterChip {
   return {

@@ -1,12 +1,12 @@
 import { ApplicationException } from '@framework/application';
 
-// The QC records asked for from an instant after the one they are asked
-// until. A 400 `validation-error` on `from`, like any other malformed filter.
+// The QC records asked for in a time that cannot be read: from an instant
+// after the one they are asked until, or by shifts and a range at once. A 400
+// `validation-error` on `field`, like any other malformed filter.
 export class InvalidQcExecutionRange extends ApplicationException {
   private constructor(
+    public readonly field: 'from' | 'shifts',
     message: string,
-    public readonly from: Date,
-    public readonly to: Date,
   ) {
     super(message);
   }
@@ -16,9 +16,15 @@ export class InvalidQcExecutionRange extends ApplicationException {
     to: Date,
   ): InvalidQcExecutionRange {
     return new InvalidQcExecutionRange(
-      `QC records cannot be read from ${from.toISOString()} to ${to.toISOString()}: it starts after it ends`,
-      from,
-      to,
+      'from',
+      `from must not be after to (${from.toISOString()} – ${to.toISOString()})`,
+    );
+  }
+
+  public static shiftsWithRange(): InvalidQcExecutionRange {
+    return new InvalidQcExecutionRange(
+      'shifts',
+      'shifts must not be given together with from or to',
     );
   }
 }

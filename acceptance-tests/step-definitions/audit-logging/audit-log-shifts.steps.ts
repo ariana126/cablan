@@ -3,9 +3,12 @@ import { Actor, actorInTheSpotlight } from '@serenity-js/core';
 import {
   auditEntryWasStagedAt,
   EnsureTheShiftOfTheEntryBy,
-  shiftNamed,
 } from '../../screenplay/audit-logging/audit-log-shifts';
 import { ViewAuditLog } from '../../screenplay/audit-logging/view-audit-log';
+import {
+  parseShiftRefs,
+  shiftNamed,
+} from '../../screenplay/common/time-filter';
 import {
   recentShiftsPresetNamed,
   ResolveRecentShifts,
@@ -40,7 +43,7 @@ When(
   '{actor} لیست رویدادهای سیستم را با فیلتر شیفت های {string} مشاهده می کند',
   (actor: Actor, shifts: string) =>
     actor.attemptsTo(
-      ViewAuditLog.viaApiUsing({ shifts: shifts.split('،').map(shiftNamed) }),
+      ViewAuditLog.viaApiUsing({ shifts: parseShiftRefs(shifts) }),
     ),
 );
 

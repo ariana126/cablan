@@ -15,7 +15,7 @@ import { LogInAsPersona, realNameFor, usernameFor } from '../common/personas';
 import { keepingTheSpotlight } from '../common/spotlight';
 import { StageAnAuditEntry } from './audit-log-details';
 import { bindStagedAuditRows, TrackedAuditRow } from './audit-log-fixtures';
-import { AuditLogShift, TheAuditLogItems } from './view-audit-log';
+import { TheAuditLogItems } from './view-audit-log';
 
 /**
  * The shift of an audit entry (`audit-log-shifts.feature`), over the API. The entries are staged at
@@ -97,17 +97,6 @@ export const auditEntriesWereStaged = async (
     rows.set(Number(row['ردیف']), theEntryStagedFor(personaName));
   }
   bindStagedAuditRows(rows);
-};
-
-/** «شب 1405/10/16»: the last word is the shift day's date, the rest the shift's name. */
-export const shiftNamed = (label: string): AuditLogShift => {
-  const match = /^(.+) (\d{4}\/\d{2}\/\d{2})$/.exec(label.trim());
-  if (!match) {
-    throw new Error(
-      `"${label}" names no shift of a day (expected «شب 1405/10/16»).`,
-    );
-  }
-  return { name: match[1], date: match[2] };
 };
 
 /** In the list the actor viewed last: the shift of the entry staged for the persona, as the Gherkin

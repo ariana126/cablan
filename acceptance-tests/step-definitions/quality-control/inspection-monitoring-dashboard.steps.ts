@@ -6,6 +6,7 @@ import {
 } from '../../screenplay/maintenance-management/maintenance-records';
 import { UnassignQcActivity } from '../../screenplay/quality-control/qc-assignment';
 import {
+  EnsureTheDashboardSaysTheShiftsAreSeparate,
   EnsureTheDashboardSummaryIs,
   EnsureTheEquipmentIsListedWithVisits,
   EnsureTheEquipmentIsNotListed,
@@ -33,7 +34,7 @@ import {
 } from '../../screenplay/quality-control/qc-submission';
 
 // inspection-monitoring-dashboard.feature (issue #145). The API throughout: «… داشبورد پایش بازرسی
-// را … مشاهده می کند» is `GET qc-executions/dashboard` as the actor, its answer noted for the
+// را … مشاهده می کند» is `POST qc-executions/dashboard` as the actor, its answer noted for the
 // `Then`s (`qc-dashboard.ts`); every precondition is made by the persona it names over the API.
 //
 // Shared steps live elsewhere: the background's «اینکه تجهیزهای … و … در سیستم ثبت شده باشند»
@@ -49,9 +50,12 @@ import {
 // ---------------------------------------------------------------------------------------------
 // Preconditions
 
-Given('اینکه مراجعات زیر ثبت شده باشند', (table: DataTable) =>
-  visitsSubmittedAsAPrecondition(table.hashes()),
-);
+const visitsWereRecorded = (table: DataTable) =>
+  visitsSubmittedAsAPrecondition(table.hashes());
+
+Given('اینکه مراجعات زیر ثبت شده باشند', visitsWereRecorded);
+// After «و», in a rule's background that defines the shift program first.
+Given('مراجعات زیر ثبت شده باشند', visitsWereRecorded);
 
 Given('اینکه سوابق زیر ثبت شده باشند', (table: DataTable) =>
   individualRecordsAsAPrecondition(table.hashes()),
@@ -125,8 +129,13 @@ When('{actor} داشبورد پایش بازرسی را مشاهده می کند
 );
 
 When(
-  '{actor} داشبورد پایش بازرسی را با بازه {string} مشاهده می کند',
-  (actor: Actor, period: string) => views(actor, { period }),
+  '{actor} داشبورد پایش بازرسی را با بازه آماده {string} مشاهده می کند',
+  (actor: Actor, preset: string) => views(actor, { preset }),
+);
+
+When(
+  '{actor} داشبورد پایش بازرسی را با فیلتر شیفت های {string} مشاهده می کند',
+  (actor: Actor, shifts: string) => views(actor, { shifts }),
 );
 
 When(
@@ -206,6 +215,10 @@ Then(
     ofWhatTheActorSaw(
       EnsureTheEquipmentIsListedWithVisits(equipmentName, visits),
     ),
+);
+
+Then('روی داشبورد گفته شود که فاصله بین شیفت های جدا از هم حساب نشده است', () =>
+  ofWhatTheActorSaw(EnsureTheDashboardSaysTheShiftsAreSeparate()),
 );
 
 Then('تجهیز {string} در پایش تجهیزات دیده نشود', (equipmentName: string) =>

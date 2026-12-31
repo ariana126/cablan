@@ -1,5 +1,6 @@
 import {
   ShiftCalendarReader,
+  ShiftPreset,
   ShiftRef,
   TimeWindow,
 } from '@framework/application';
@@ -11,6 +12,9 @@ export class InMemoryShiftCalendarReader extends ShiftCalendarReader {
 
   constructor(
     private readonly shifts: readonly (ShiftRef & TimeWindow)[] = [],
+    private readonly presets: Partial<
+      Record<ShiftPreset, readonly ShiftRef[]>
+    > = {},
   ) {
     super();
   }
@@ -38,5 +42,9 @@ export class InMemoryShiftCalendarReader extends ShiftCalendarReader {
         .map(({ start, end }) => ({ start, end }))
         .toSorted((a, b) => a.start.getTime() - b.start.getTime()),
     );
+  }
+
+  recentShifts(preset: ShiftPreset): Promise<ShiftRef[]> {
+    return Promise.resolve([...(this.presets[preset] ?? [])]);
   }
 }

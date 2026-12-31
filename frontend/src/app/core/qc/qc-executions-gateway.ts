@@ -8,13 +8,14 @@ import {
   QcDashboardEquipment,
   QcDashboardInspector,
   QcDashboardIssue,
+  QcDashboardRequestDto,
   QcDashboardVisit,
   QcDashboardVisitExecution,
-  QcExecutionControllerDashboardParams,
   QcExecutionControllerHistory200CountsItem,
   QcExecutionControllerHistory200ExecutionsItem,
-  QcExecutionControllerHistoryParams,
+  QcExecutionSearchDto,
 } from '../../api/model';
+import { AppShiftPreset, AppShiftRef } from '../shift-scheduling/shift-scheduling-gateway';
 import { QcResult } from './qc-result';
 
 /** One QC record, names current (a correction shows at once), newest first. */
@@ -54,6 +55,8 @@ export interface AppQcExecutionHistory {
 /** Every filter optional and ANDed by the API; `from`/`to` are inclusive ISO instants. A blank
  * value (`''`, or a tracking number of spaces) is no filter. */
 export interface AppQcExecutionFilters {
+  /** Not together with `from`/`to`; `[]` matches nothing. */
+  readonly shifts?: readonly AppShiftRef[];
   readonly from?: string;
   readonly to?: string;
   readonly equipmentId?: string;
@@ -77,16 +80,19 @@ export interface AppQcExecutionFilterOptions {
   readonly performers: readonly AppQcFilterOption[];
 }
 
-/** The dashboard's presets (issue #145): the last 24 hours, 7 or 30 days up to the server's now. */
-export type AppQcDashboardPeriod = '24h' | '7d' | '30d';
-
-/** A preset, sent as `period` so "now" is the server's; or a range of inclusive ISO instants. */
+/** What the dashboard covers. A range has both its bounds, as inclusive ISO instants. */
 export type AppQcDashboardRange =
-  { readonly period: AppQcDashboardPeriod } | { readonly from: string; readonly to: string };
+  | { readonly preset: AppShiftPreset }
+  | { readonly shifts: readonly AppShiftRef[] }
+  | { readonly from: string; readonly to: string };
 
 /** The dashboard's filters; `''` (or a tracking number of spaces) is no filter. */
 export interface AppQcDashboardQuery {
-  readonly range: AppQcDashboardRange;
+  /**
+   * `undefined` leaves it to the server: «روز قبلی», or the last 24 hours where no shift program
+   * covers now. Only this has that fallback; `previous-day` asked for by name is then empty.
+   */
+  readonly range: AppQcDashboardRange | undefined;
   readonly equipmentId: string;
   readonly activityId: string;
   readonly performedById: string;
@@ -100,7 +106,8 @@ export interface AppQcDashboardSummary {
   readonly inspectorCount: number;
 }
 
-/** One activity on one listed equipment; every duration whole minutes, `null` with < 2 records. */
+/** One activity on one listed equipment; every duration whole minutes, `null` when no stretch
+ * of consecutive shifts holds two of its records. */
 export interface AppQcDashboardActivity {
   readonly activityId: string;
   readonly activityName: string;
@@ -119,7 +126,7 @@ export interface AppQcDashboardEquipment {
   readonly activityCount: number;
   readonly lastVisitAt: string | null;
   readonly lastInspectorName: string | null;
-  /** From the last visit to the range's end. */
+  /** From the last visit to the dashboard's `to`. */
   readonly minutesSinceLastVisit: number | null;
   readonly averageIntervalMinutes: number | null;
   readonly maxIntervalMinutes: number | null;
@@ -152,8 +159,11 @@ export interface AppQcDashboardVisit {
   readonly performedByName: string;
   readonly performedAt: string;
   readonly trackingNumber: string;
-  /** Since the previous visit of the same equipment in the range; `null` for the first. */
+  /** Since the equipment's previous visit in the same run of consecutive shifts, or in the range;
+   * `null` for the first. */
   readonly minutesSincePreviousVisit: number | null;
+  /** The same from the inspector's own previous visit, whatever the equipment. */
+  readonly minutesSinceInspectorsPreviousVisit: number | null;
   readonly executions: readonly AppQcDashboardVisitExecution[];
 }
 
@@ -173,9 +183,18 @@ export interface AppQcDashboardIssue {
 }
 
 export interface AppQcDashboard {
-  /** The applied range, ISO — for a preset, `to` is the server's now. */
+  /** From the start of what it covers to the end its figures are measured to, ISO; equal when it
+   * covers nothing. */
   readonly from: string;
   readonly to: string;
+  /** The preset it answers, asked for or the server's own choice. */
+  readonly preset: AppShiftPreset | null;
+  /** The shifts it covers; `null` for a free range and for the last 24 hours. */
+  readonly shifts: readonly AppShiftRef[] | null;
+  /** The shifts aren't consecutive, and the time between them is in no gap. */
+  readonly separateShifts: boolean;
+  /** `to` is the server's now: a shift is still running, or these are the last 24 hours. */
+  readonly endsNow: boolean;
   readonly summary: AppQcDashboardSummary;
   readonly equipment: readonly AppQcDashboardEquipment[];
   readonly inspectors: readonly AppQcDashboardInspector[];
@@ -216,13 +235,13 @@ const toOption = (item: { id?: string; name?: string }): AppQcFilterOption => ({
   name: item.name ?? '',
 });
 
-/** The filters as query parameters, each blank one left off the request. */
-function toParams(filters: AppQcExecutionFilters): QcExecutionControllerHistoryParams {
+/** The filters as a request's body, each blank one left off. */
+function toSearchDto(filters: AppQcExecutionFilters): QcExecutionSearchDto {
   const trackingNumber = filters.trackingNumber?.trim() ?? '';
   const entries = Object.entries({ ...filters, trackingNumber }).filter(
     ([, value]) => value !== undefined && value !== '',
   );
-  return Object.fromEntries(entries) as QcExecutionControllerHistoryParams;
+  return Object.fromEntries(entries) as QcExecutionSearchDto;
 }
 
 // The generated types call every field required; a partial answer still maps to a whole one.
@@ -279,6 +298,7 @@ const toAppVisit = (item: Loose<QcDashboardVisit>): AppQcDashboardVisit => ({
   performedAt: item.performedAt ?? '',
   trackingNumber: item.trackingNumber ?? '',
   minutesSincePreviousVisit: item.minutesSincePreviousVisit ?? null,
+  minutesSinceInspectorsPreviousVisit: item.minutesSinceInspectorsPreviousVisit ?? null,
   executions: (item.executions ?? []).map(toAppVisitExecution),
 });
 
@@ -298,6 +318,10 @@ const toAppIssue = (item: Loose<QcDashboardIssue>): AppQcDashboardIssue => ({
 const toAppDashboard = (answer: Loose<QcDashboard>): AppQcDashboard => ({
   from: answer.from ?? '',
   to: answer.to ?? '',
+  preset: answer.preset ?? null,
+  shifts: answer.shifts ?? null,
+  separateShifts: answer.separateShifts ?? false,
+  endsNow: answer.endsNow ?? false,
   summary: {
     equipmentWithVisitsCount: answer.summary?.equipmentWithVisitsCount ?? 0,
     visitCount: answer.summary?.visitCount ?? 0,
@@ -310,10 +334,8 @@ const toAppDashboard = (answer: Loose<QcDashboard>): AppQcDashboard => ({
   issues: (answer.issues ?? []).map(toAppIssue),
 });
 
-/** The dashboard's query parameters: the range as `period` or `from`/`to`, blank filters left off. */
-function toDashboardParams(query: AppQcDashboardQuery): QcExecutionControllerDashboardParams {
-  const { range, ...filters } = query;
-  return { ...range, ...toParams(filters) };
+function toDashboardDto({ range, ...filters }: AppQcDashboardQuery): QcDashboardRequestDto {
+  return { ...range, ...toSearchDto(filters) } as QcDashboardRequestDto;
 }
 
 /**
@@ -327,7 +349,7 @@ export class QcExecutionsGateway {
   private readonly api = inject(QcExecutionsService);
 
   history(filters: AppQcExecutionFilters): Observable<AppQcExecutionHistory> {
-    return this.api.qcExecutionControllerHistory(toParams(filters)).pipe(
+    return this.api.qcExecutionControllerHistory(toSearchDto(filters)).pipe(
       map((answer) => ({
         executions: (answer.executions ?? []).map(toAppQcExecution),
         counts: (answer.counts ?? []).map(toAppQcExecutionCount),
@@ -336,9 +358,7 @@ export class QcExecutionsGateway {
   }
 
   dashboard(query: AppQcDashboardQuery): Observable<AppQcDashboard> {
-    return this.api
-      .qcExecutionControllerDashboard(toDashboardParams(query))
-      .pipe(map(toAppDashboard));
+    return this.api.qcExecutionControllerDashboard(toDashboardDto(query)).pipe(map(toAppDashboard));
   }
 
   filterOptions(): Observable<AppQcExecutionFilterOptions> {

@@ -130,6 +130,10 @@ export class InMemoryQcExecutionReader extends QcExecutionReader {
     return (
       (!filter.from || performedAt >= filter.from) &&
       (!filter.to || performedAt <= filter.to) &&
+      (!filter.windows ||
+        filter.windows.some(
+          ({ start, end }) => performedAt >= start && performedAt < end,
+        )) &&
       (!filter.equipmentId ||
         filter.equipmentId.equals(execution.equipmentId())) &&
       (!filter.activityId ||

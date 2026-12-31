@@ -11,6 +11,7 @@ import {
   QcExecutionFilters,
   qcInstantFrom,
 } from '../../screenplay/quality-control/qc-api';
+import { parseShiftRefs } from '../../screenplay/common/time-filter';
 import {
   AssignQcActivity,
   UnassignQcActivity,
@@ -228,6 +229,12 @@ When(
       to: qcInstantFrom(to),
       trackingNumber,
     }),
+);
+
+When(
+  '{actor} سوابق فعالیت های QC را با فیلتر شیفت های {string} مشاهده می کند',
+  (actor: Actor, shifts: string) =>
+    looksAtTheRecords(actor, { shifts: parseShiftRefs(shifts) }),
 );
 
 // قانون: فاصله هر انجام فقط از انجام قبلی همان فعالیت روی همان تجهیز حساب می شود

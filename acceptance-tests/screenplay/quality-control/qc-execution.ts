@@ -39,8 +39,8 @@ import { chosenActivitiesFrom } from './qc-submission';
  *
  * Doors: the API. In the product an inspector records by scanning the equipment's QR with the
  * phone's camera, then «ثبت انجام» in the dialog it opens — a camera the suite cannot hold, and the
- * design keeps the scanner a thin adapter in front of exactly this request. Facts read `GET
- * qc-executions?equipmentId=…` for the equipment's current name.
+ * design keeps the scanner a thin adapter in front of exactly this request. Facts read `POST
+ * qc-executions/search` by `equipmentId`, for the equipment's current name.
  */
 
 /** The tracking number of a precondition record whose Gherkin names none. */

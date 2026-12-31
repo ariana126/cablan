@@ -1,22 +1,29 @@
 import { DomainException } from '@framework/domain';
 
-// The inspection monitoring dashboard asked for a range it cannot read
-// (issue #145): a period together with `from`/`to`, one bound without the
-// other, or `from` after `to`. The module's mapper makes it a 400
-// `validation-error` on `field` — for `from` after `to` the same error, word
-// for word, as the QC records' `InvalidQcExecutionRange`.
+// The inspection monitoring dashboard asked for a time it cannot read: more
+// than one of a preset, shifts and a range, one bound without the other, or
+// `from` after `to`. The module's mapper makes it a 400 `validation-error` on
+// `field` — for `from` after `to` the same error, word for word, as the QC
+// records' `InvalidQcExecutionRange`.
 export class InvalidQcDashboardRange extends DomainException {
   private constructor(
-    public readonly field: 'period' | 'from' | 'to',
+    public readonly field: 'preset' | 'shifts' | 'from' | 'to',
     message: string,
   ) {
     super(message);
   }
 
-  public static periodWithRange(): InvalidQcDashboardRange {
+  public static presetWithSelection(): InvalidQcDashboardRange {
     return new InvalidQcDashboardRange(
-      'period',
-      'period must not be given together with from or to',
+      'preset',
+      'preset must not be given together with shifts, from or to',
+    );
+  }
+
+  public static shiftsWithRange(): InvalidQcDashboardRange {
+    return new InvalidQcDashboardRange(
+      'shifts',
+      'shifts must not be given together with from or to',
     );
   }
 

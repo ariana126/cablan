@@ -6,20 +6,18 @@
 }
 
 /*
- * The filters in the sheet's bar: the pickers, the tracking number and the two days, all one height
- * (40px, like the search box) and top-aligned, wrapping on a phone. No subscript row is reserved
- * under them until a range error needs one.
+ * The filters in the sheet's bar: the pickers and the tracking number at one height (40px, like the
+ * search box), and the time filter's smaller button, wrapping on a phone.
  */
 .qc-filters {
   @include mat.form-field-density(-3);
 }
 
-.qc-filters,
-.qc-filters__range {
+.qc-filters {
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--cablan-space-3);
   min-inline-size: 0;
 }
@@ -28,11 +26,6 @@
   flex: 1 1 10rem;
   min-inline-size: 0;
   max-inline-size: 16rem;
-}
-
-.qc-filters__range app-jalali-datetime-field {
-  flex: 1 1 11rem;
-  min-inline-size: 0;
 }
 
 .qc-history {

@@ -13,6 +13,20 @@ export interface TimeWindow {
 }
 
 /**
+ * «شیفت جاری», «شیفت قبلی», «روز قبلی», «هفته قبلی» and «ماه قبلی»; what each
+ * covers is `shift-scheduling`'s rule.
+ */
+export const SHIFT_PRESETS = [
+  'current',
+  'previous',
+  'previous-day',
+  'previous-week',
+  'previous-month',
+] as const;
+
+export type ShiftPreset = (typeof SHIFT_PRESETS)[number];
+
+/**
  * The factory's shift calendar as it stands now, corrections included, for a
  * module that only needs to place instants in it. Each call loads the whole
  * calendar, so ask once for many instants. Bound by `shift-scheduling`.
@@ -26,4 +40,10 @@ export abstract class ShiftCalendarReader {
    * that doesn't exist adds nothing. A shift can have several stretches.
    */
   abstract windowsOf(shifts: readonly ShiftRef[]): Promise<TimeWindow[]>;
+
+  /**
+   * The shifts a preset means now, by `Clock`; `[]` where no program covers
+   * now.
+   */
+  abstract recentShifts(preset: ShiftPreset): Promise<ShiftRef[]>;
 }

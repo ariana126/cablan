@@ -29,26 +29,8 @@ const VISITS = [
 describe('inspectorProfile', () => {
   const profile = inspectorProfile(VISITS, 'u1');
 
-  it('keeps only the inspector’s own visits, newest first, each with the gap to their previous one', () => {
-    expect(
-      profile.visits.map(({ visit: { visitId }, minutesSincePrevious }) => [
-        visitId,
-        minutesSincePrevious,
-      ]),
-    ).toEqual([
-      ['s4', 135],
-      ['s2', 120],
-      ['s1', null],
-    ]);
-  });
-
-  it('floors a gap to whole minutes, as the API does', () => {
-    const seconds = [
-      visit({ visitId: 'later', performedAt: '2026-09-23T07:02:50.000Z' }),
-      visit({ visitId: 'earlier', performedAt: '2026-09-23T07:00:00.000Z' }),
-    ];
-
-    expect(inspectorProfile(seconds, 'u1').visits[0].minutesSincePrevious).toBe(2);
+  it('keeps only the inspector’s own visits, newest first', () => {
+    expect(profile.visits.map(({ visitId }) => visitId)).toEqual(['s4', 's2', 's1']);
   });
 
   it('counts the visits and activities per equipment inspected, most visited first', () => {

@@ -68,7 +68,7 @@ describe('QcEquipmentDetailsDialog', () => {
     const root = await render(QcEquipmentDetailsDialog, {
       equipment: EXTRUDER,
       visits: [...DASHBOARD.visits, visit({ visitId: 'other', equipmentId: 'e9' })],
-      rangeIsPreset: true,
+      endsNow: true,
     });
 
     expect(text(root.querySelector('h2'))).toBe('اکسترودر 1');
@@ -92,7 +92,7 @@ describe('QcEquipmentDetailsDialog', () => {
     const root = await render(QcEquipmentDetailsDialog, {
       equipment: BRAIDER,
       visits: DASHBOARD.visits,
-      rangeIsPreset: true,
+      endsNow: true,
     });
 
     expect(facts(root)['آخرین بازدید']).toBe('بدون ثبت در این بازه');
@@ -106,6 +106,31 @@ describe('QcEquipmentDetailsDialog', () => {
 });
 
 describe('QcInspectorDetailsDialog', () => {
+  it('shows no gap to a visit before the shifts apart', async () => {
+    const root = await render(QcInspectorDetailsDialog, {
+      inspector: DASHBOARD.inspectors[0],
+      visits: [
+        visit({
+          visitId: 'next-later',
+          performedAt: '2026-09-24T05:00:00.000Z',
+          minutesSinceInspectorsPreviousVisit: 45,
+        }),
+        visit({ visitId: 'next-first', performedAt: '2026-09-24T04:15:00.000Z' }),
+        visit({ visitId: 'day-before', performedAt: '2026-09-23T08:15:00.000Z' }),
+      ],
+    });
+
+    expect(
+      Array.from(root.querySelectorAll('.visit-timeline__facts')).map(
+        (facts) => text(facts.querySelector('dt')) + ': ' + text(facts.querySelector('dd')),
+      ),
+    ).toEqual([
+      'فاصله از بازدید قبلی بازرس: ۴۵ دقیقه',
+      'فاصله از بازدید قبلی بازرس: قابل محاسبه نیست',
+      'فاصله از بازدید قبلی بازرس: قابل محاسبه نیست',
+    ]);
+  });
+
   it('derives what the inspector did from the visits', async () => {
     const root = await render(QcInspectorDetailsDialog, {
       inspector: DASHBOARD.inspectors[0],

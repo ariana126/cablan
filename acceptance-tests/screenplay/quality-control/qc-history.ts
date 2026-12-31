@@ -7,22 +7,25 @@ import {
   Send,
 } from '@serenity-js/rest';
 import { tehranJalaliDateTimeOf } from '../common/jalali-datetime';
-import { readAsTheSystemAdmin } from '../common/observer';
+import {
+  behindTheScenesAsTheSystemAdmin,
+  readAsTheSystemAdmin,
+} from '../common/observer';
 import { theQcRecordFiltersLookedAt } from '../common/qc-history-view-context';
 import {
   intervalLabel,
   QcExecutionFilters,
   QcExecutionHistoryReadModel,
-  qcExecutionsResource,
   QcInstant,
   readQcExecutionHistory,
+  searchQcExecutions,
 } from './qc-api';
 import { Column, RecordRow, qcRecordsOf } from './qc-execution';
 import { theEquipmentNamed } from '../maintenance-management/maintenance-records';
 
 /**
- * The plant-wide QC records — qc-execution-history.feature. `GET qc-executions` (`from`, `to`,
- * `equipmentId`, `trackingNumber`; Management and System Admin, 403 otherwise) answers the records,
+ * The plant-wide QC records — qc-execution-history.feature. `POST qc-executions/search` (`from`,
+ * `to` or `shifts`, `equipmentId`, `trackingNumber`; Management and System Admin, 403 otherwise) answers the records,
  * newest first, each with `intervalMinutes` since the previous record of the same equipment and
  * activity over **all** records, and the counts per equipment and activity over the filtered ones.
  * `DELETE qc-executions/:id` is the System Admin's alone.
@@ -39,7 +42,7 @@ export const ViewTheQcRecords = {
   viaApiUsing: (filters: QcExecutionFilters): Task =>
     Task.where(
       d`#actor looks at the QC records filtered by ${filters}`,
-      Send.a(GetRequest.to(qcExecutionsResource(filters))),
+      Send.a(searchQcExecutions(filters)),
       Ensure.that(LastResponse.status(), equals(200)),
     ),
 
@@ -47,14 +50,14 @@ export const ViewTheQcRecords = {
   attemptedViaApi: (): Task =>
     Task.where(
       '#actor tries to look at the QC records',
-      Send.a(GetRequest.to(qcExecutionsResource())),
+      Send.a(searchQcExecutions()),
     ),
 };
 
 /**
  * «… پرونده QC تجهیز «…» را مشاهده می کند» — the equipment's QC folder as the actor (Management or
  * System Admin) reads it: its activities (`GET qc-equipment/:id`, retired equipment included) and
- * its records (`GET qc-executions?equipmentId=…`), each checked for its 200. The facts that follow
+ * its records (`POST qc-executions/search` with the `equipmentId`), each checked for its 200. The facts that follow
  * read the same records as the System Admin.
  */
 export const ViewTheQcFolderOf = {
@@ -63,11 +66,11 @@ export const ViewTheQcFolderOf = {
       d`#actor looks at the QC folder of ${equipmentName}`,
       async (actor) => {
         const equipmentId = theEquipmentNamed(equipmentName).id;
-        for (const resource of [
-          `qc-equipment/${equipmentId}`,
-          qcExecutionsResource({ equipmentId }),
+        for (const request of [
+          GetRequest.to(`qc-equipment/${equipmentId}`),
+          searchQcExecutions({ equipmentId }),
         ]) {
-          await Send.a(GetRequest.to(resource)).performAs(actor);
+          await Send.a(request).performAs(actor);
           await Ensure.that(LastResponse.status(), equals(200)).performAs(
             actor,
           );
@@ -199,10 +202,9 @@ const theIdOfTheQcRecord = async (
   if (!equipment) {
     throw new Error(`No equipment is named "${equipmentName}".`);
   }
-  const { executions } =
-    await readAsTheSystemAdmin<QcExecutionHistoryReadModel>(
-      qcExecutionsResource({ equipmentId: equipment.id }),
-    );
+  const { executions } = await behindTheScenesAsTheSystemAdmin((admin) =>
+    readQcExecutionHistory(admin, { equipmentId: equipment.id }),
+  );
   const matching = executions.filter(
     (record) =>
       record.activityName === activityName &&

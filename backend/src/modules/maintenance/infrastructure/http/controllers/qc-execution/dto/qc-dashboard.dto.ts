@@ -1,3 +1,5 @@
+import { SHIFT_PRESETS, type ShiftPreset } from '@framework/application';
+import { MaintenanceShiftFilterDto } from '@maintenance/infrastructure/http/shift-filter.dto';
 import { ApiProperty } from '@nestjs/swagger';
 
 // Response documentation only: the controller returns the read model
@@ -39,7 +41,7 @@ export class QcDashboardActivity {
   @ApiProperty({ type: String, nullable: true, example: INSTANT })
   lastPerformedAt: string | null;
 
-  /** Between consecutive records of this activity on this equipment, rounded; null with fewer than two. */
+  /** Between consecutive records of this activity on this equipment in one stretch, rounded; null when no stretch holds two. */
   @ApiProperty({ type: Number, nullable: true, example: 120 })
   averageIntervalMinutes: number | null;
 
@@ -76,7 +78,7 @@ export class QcDashboardEquipment {
   @ApiProperty({ type: Number, nullable: true, example: 720 })
   minutesSinceLastVisit: number | null;
 
-  /** Between consecutive visits in the range, rounded; null with fewer than two. */
+  /** Between consecutive visits in one stretch, rounded; null when no stretch holds two. */
   @ApiProperty({ type: Number, nullable: true, example: 180 })
   averageIntervalMinutes: number | null;
 
@@ -151,9 +153,13 @@ export class QcDashboardVisit {
   @ApiProperty({ example: 'TR-100' })
   trackingNumber: string;
 
-  /** Since the previous visit of the same equipment in the range; null for the first. */
+  /** Since the previous visit of the same equipment in the same stretch; null for the first in each. */
   @ApiProperty({ type: Number, nullable: true, example: 120 })
   minutesSincePreviousVisit: number | null;
+
+  /** Since the same inspector's previous visit, on any equipment, in the same stretch; null for their first in each. */
+  @ApiProperty({ type: Number, nullable: true, example: 45 })
+  minutesSinceInspectorsPreviousVisit: number | null;
 
   /** The visit's records in the range, by activity name. */
   @ApiProperty({ type: QcDashboardVisitExecution, isArray: true })
@@ -197,13 +203,36 @@ export class QcDashboardIssue {
 }
 
 export class QcDashboard {
-  /** The applied range's start. */
+  /** Where the selection starts; `to` when it holds nothing. */
   @ApiProperty({ example: '2026-09-22T16:30:00.000Z' })
   from: string;
 
-  /** The applied range's end — now, for a period. */
+  /** What the figures are measured to. */
   @ApiProperty({ example: '2026-09-23T16:30:00.000Z' })
   to: string;
+
+  /** The preset used, asked for or by default; null otherwise. */
+  @ApiProperty({
+    enum: SHIFT_PRESETS,
+    nullable: true,
+    example: 'previous-day',
+  })
+  preset: ShiftPreset | null;
+
+  /** The shifts sent or resolved; null for a range or the last 24 hours. */
+  @ApiProperty({
+    type: [MaintenanceShiftFilterDto],
+    nullable: true,
+  })
+  shifts: MaintenanceShiftFilterDto[] | null;
+
+  /** More than one stretch: the time between them is not measured. */
+  @ApiProperty({ example: false })
+  separateShifts: boolean;
+
+  /** `to` is now: a shift still running, or the last 24 hours. */
+  @ApiProperty({ example: false })
+  endsNow: boolean;
 
   @ApiProperty({ type: QcDashboardSummary })
   summary: QcDashboardSummary;

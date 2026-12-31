@@ -371,9 +371,7 @@ export class ShiftProgramDialog {
       name: name.trim(),
       kind,
       startsAt:
-        this.picksDateTime() && pickedStart !== null
-          ? tehranInstant(pickedStart, 'start')
-          : startsAt,
+        this.picksDateTime() && pickedStart !== null ? tehranInstant(pickedStart) : startsAt,
       cycleDays,
       days: days.slice(0, cycleDays).map(({ shifts }) => ({ shifts: shifts.map(toShift) })),
     };

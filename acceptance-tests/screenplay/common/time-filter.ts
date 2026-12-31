@@ -19,6 +19,27 @@ export const parseShiftList = (text: string): string[] =>
     .map((label) => label.trim())
     .filter((label) => label !== '');
 
+/** A shift of a shift day, as the API takes it: «شب» of `1405/10/16` (Jalali). */
+export interface ShiftRef {
+  date: string;
+  name: string;
+}
+
+/** «شب 1405/10/16»: the last word is the shift day's date, the rest the shift's name. */
+export const shiftNamed = (label: string): ShiftRef => {
+  const match = /^(.+) (\d{4}\/\d{2}\/\d{2})$/.exec(label.trim());
+  if (!match) {
+    throw new Error(
+      `"${label}" names no shift of a day (expected «شب 1405/10/16»).`,
+    );
+  }
+  return { name: match[1], date: match[2] };
+};
+
+/** «صبح 1405/07/02، شب 1405/07/02» as the shifts a request names. */
+export const parseShiftRefs = (text: string): ShiftRef[] =>
+  parseShiftList(text).map(shiftNamed);
+
 const OpenTheTimeFilter = (): Task =>
   Task.where(
     '#actor opens the time filter',

@@ -1,5 +1,6 @@
 import { wholeMinutesBetween } from './value/qc-interval';
 import { QcResult } from './value/qc-result';
+import { QcSelection } from './value/qc-selection.vo';
 
 /**
  * One QC record the inspection monitoring dashboard reads (issue #145): the
@@ -34,12 +35,11 @@ export interface QcDashboardEquipment {
 }
 
 /**
- * What the dashboard covers: the range, both ends inclusive, and the two
+ * What the dashboard covers: its selection of time, and the two
  * filters that also decide which equipment is listed without a visit.
  */
 export interface QcDashboardScope {
-  readonly from: Date;
-  readonly to: Date;
+  readonly selection: QcSelection;
   readonly equipmentId: string | null;
   readonly activityId: string | null;
 }
@@ -73,7 +73,7 @@ export interface QcEquipmentMonitoring extends Intervals {
   readonly activityCount: number;
   readonly lastVisitAt: Date | null;
   readonly lastInspectorName: string | null;
-  /** From the last visit to the end of the range. */
+  /** From the last visit to the end of the selection. */
   readonly minutesSinceLastVisit: number | null;
   /** Assigned now and recorded in the range; only the filtered one with an activity filter. */
   readonly activities: readonly QcActivityMonitoring[];
@@ -107,8 +107,10 @@ export interface QcVisit {
   /** Its earliest record. */
   readonly performedAt: Date;
   readonly trackingNumber: string;
-  /** Since the previous visit of the same equipment in the range. */
+  /** Since the previous visit of the same equipment in the same stretch. */
   readonly minutesSincePreviousVisit: number | null;
+  /** Since the same inspector's previous visit, on any equipment, in the same stretch. */
+  readonly minutesSinceInspectorsPreviousVisit: number | null;
   readonly executions: readonly QcVisitExecution[];
 }
 
@@ -142,24 +144,25 @@ export interface QcDashboardFigures {
  * The inspection monitoring dashboard's arithmetic (issue #145), over the
  * records every filter already admitted. Nothing is stored: a visit is the
  * records sharing a submission, or a record made on its own, and every
- * figure is read from the visits and records inside the range.
+ * figure is read from the visits and records inside the selection's stretches.
  *
- * It clips `records` to `[scope.from, scope.to]` itself, although the reader
- * already filtered the range: the figures are measured against `scope.to`
- * (`minutesSinceLastVisit`), so the range is this function's input either
- * way, and owning the clip keeps it whole on its own — a record after the
- * range never counts, whoever forgot to filter it.
+ * It clips `records` to the stretches itself, although the reader already
+ * filtered them: the figures are measured against the selection
+ * (`minutesSinceLastVisit`, the stretches), so it is this function's input
+ * either way, and owning the clip keeps it whole on its own — a record outside
+ * never counts, whoever forgot to filter it.
  *
  * A visit is its **surviving** records, placed at the earliest of them. The
  * records of one submission normally share one instant, but a resend that
  * adds an activity stamps it when it is resent, minutes later — so a range
  * boundary can split a submission, and only the part inside counts, placed
- * at its own earliest record.
+ * at its own earliest record. One lying in two stretches is still one visit.
  *
  * Filter first, then compute: intervals are measured between consecutive
- * surviving visits (or records, per activity) of one piece of equipment;
+ * surviving visits (or records, per activity) of one piece of equipment
+ * inside one stretch, never across two, and pooled over the stretches;
  * the average is taken on the exact gaps and rounded to the minute once,
- * the longest gap is whole minutes, floored; fewer than two → `null`.
+ * the longest gap is whole minutes, floored; no gap → `null`.
  *
  * Listed equipment: in service with an activity assigned now — narrowed by
  * the equipment filter and, with an activity filter, to those it is
@@ -173,14 +176,11 @@ export function qcDashboardOf(
   records: readonly QcDashboardRecord[],
 ): QcDashboardFigures {
   const surviving = records
-    .filter(
-      (record) =>
-        record.performedAt >= scope.from && record.performedAt <= scope.to,
-    )
+    .filter((record) => scope.selection.stretchOf(record.performedAt) !== null)
     .toSorted(
       (left, right) => left.performedAt.getTime() - right.performedAt.getTime(),
     );
-  const chronological = visitsOf(surviving);
+  const chronological = visitsOf(scope.selection, surviving);
   const equipment = listedEquipment(scope, catalog, surviving).map((listed) =>
     equipmentMonitoring(scope, listed, chronological, surviving),
   );
@@ -233,17 +233,23 @@ function reportedIssueOf(record: QcDashboardRecord): QcReportedIssue {
 }
 
 /** The visits of `records` (oldest first), oldest first. */
-function visitsOf(records: readonly QcDashboardRecord[]): QcVisit[] {
+function visitsOf(
+  selection: QcSelection,
+  records: readonly QcDashboardRecord[],
+): QcVisit[] {
   const grouped = new Map<string, QcDashboardRecord[]>();
   for (const record of records) {
     const visitId = record.submissionId ?? record.id;
     grouped.set(visitId, [...(grouped.get(visitId) ?? []), record]);
   }
   const lastOfEquipment = new Map<string, Date>();
+  const lastOfInspector = new Map<string, Date>();
   return [...grouped.entries()].map(([visitId, held]) => {
     const [first] = held;
     const previous = lastOfEquipment.get(first.equipmentId);
     lastOfEquipment.set(first.equipmentId, first.performedAt);
+    const inspectorsPrevious = lastOfInspector.get(first.performedById);
+    lastOfInspector.set(first.performedById, first.performedAt);
     return {
       visitId,
       equipmentId: first.equipmentId,
@@ -252,9 +258,16 @@ function visitsOf(records: readonly QcDashboardRecord[]): QcVisit[] {
       performedByName: first.performedByName,
       performedAt: first.performedAt,
       trackingNumber: first.trackingNumber,
-      minutesSincePreviousVisit: previous
-        ? wholeMinutesBetween(previous, first.performedAt)
-        : null,
+      minutesSincePreviousVisit: minutesInOneStretch(
+        selection,
+        previous,
+        first.performedAt,
+      ),
+      minutesSinceInspectorsPreviousVisit: minutesInOneStretch(
+        selection,
+        inspectorsPrevious,
+        first.performedAt,
+      ),
       executions: held.map((record) => ({
         executionId: record.id,
         activityId: record.activityId,
@@ -306,9 +319,12 @@ function equipmentMonitoring(
     lastVisitAt: last?.performedAt ?? null,
     lastInspectorName: last?.performedByName ?? null,
     minutesSinceLastVisit: last
-      ? wholeMinutesBetween(last.performedAt, scope.to)
+      ? wholeMinutesBetween(last.performedAt, scope.selection.to)
       : null,
-    ...intervalsBetween(visits.map((each) => each.performedAt)),
+    ...intervalsBetween(
+      scope.selection,
+      visits.map((each) => each.performedAt),
+    ),
     activities: activitiesOf(scope, equipment, records),
   };
 }
@@ -338,7 +354,7 @@ function activitiesOf(
         activityName,
         count: performed.length,
         lastPerformedAt: performed.at(-1) ?? null,
-        ...intervalsBetween(performed),
+        ...intervalsBetween(scope.selection, performed),
       };
     });
 }
@@ -369,17 +385,43 @@ function inspectorsOf(
   });
 }
 
+function inOneStretch(
+  selection: QcSelection,
+  earlier: Date,
+  later: Date,
+): boolean {
+  const stretch = selection.stretchOf(earlier);
+  return stretch !== null && stretch === selection.stretchOf(later);
+}
+
+/** Whole minutes; `null` with no `earlier`, or one in another stretch. */
+function minutesInOneStretch(
+  selection: QcSelection,
+  earlier: Date | undefined,
+  later: Date,
+): number | null {
+  return earlier && inOneStretch(selection, earlier, later)
+    ? wholeMinutesBetween(earlier, later)
+    : null;
+}
+
 const MILLISECONDS_PER_MINUTE = 60_000;
 
 /**
- * Between consecutive moments, oldest first: the average of the exact gaps
- * rounded to the minute once, the longest in whole minutes, floored (as
- * every other duration here).
+ * Between consecutive moments of one stretch, `moments` oldest first: the
+ * average of the exact gaps rounded to the minute once, the longest in whole
+ * minutes, floored (as every other duration here).
  */
-function intervalsBetween(moments: readonly Date[]): Intervals {
-  const gaps = moments
-    .slice(1)
-    .map((moment, index) => moment.getTime() - moments[index].getTime());
+function intervalsBetween(
+  selection: QcSelection,
+  moments: readonly Date[],
+): Intervals {
+  const gaps = moments.slice(1).flatMap((moment, index) => {
+    const previous = moments[index];
+    return inOneStretch(selection, previous, moment)
+      ? [moment.getTime() - previous.getTime()]
+      : [];
+  });
   if (gaps.length === 0) {
     return { averageIntervalMinutes: null, maxIntervalMinutes: null };
   }

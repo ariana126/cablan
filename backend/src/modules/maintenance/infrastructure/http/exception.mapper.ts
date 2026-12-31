@@ -347,28 +347,10 @@ export class MaintenanceExceptionMapper implements ExceptionMapper {
         );
       }
 
-      // The QC records' `from` after their `to`: the request's validation
-      // error on its start, the shape the validation pipe gives.
-      case exception instanceof InvalidQcExecutionRange: {
-        return new ProblemDetail(
-          'validation-error',
-          'Validation Error',
-          HttpStatus.BAD_REQUEST,
-          'One or more fields failed validation.',
-          undefined,
-          {
-            errors: [
-              {
-                field: 'from',
-                message: `from must not be after to (${exception.from.toISOString()} – ${exception.to.toISOString()})`,
-              },
-            ],
-          },
-        );
-      }
-
-      // The dashboard's range asked for both ways, half of it, or starting
-      // after it ends (issue #145): the validation error on the field at fault.
+      // The QC records or the dashboard asked for their time in two ways, half
+      // a range, or one starting after it ends: the request's validation error
+      // on the field at fault, the shape the validation pipe gives.
+      case exception instanceof InvalidQcExecutionRange:
       case exception instanceof InvalidQcDashboardRange: {
         return new ProblemDetail(
           'validation-error',

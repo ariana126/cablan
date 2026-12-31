@@ -5,14 +5,12 @@
   />
 
   <div class="filter-bar qc-dashboard__filters" role="group" aria-label="فیلترهای پایش بازرسی">
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-      <mat-label>بازه زمانی</mat-label>
-      <mat-select [value]="periodChoice()" (selectionChange)="choosePeriod($event.value)">
-        @for (period of periods; track period.value) {
-          <mat-option [value]="period.value">{{ period.label }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <app-filter-button
+      class="qc-dashboard__time"
+      [label]="timeFilterField.label"
+      [selectedCount]="timeFilterCount()"
+      (pressed)="openTimeFilterDialog()"
+    />
 
     <mat-form-field appearance="outline" subscriptSizing="dynamic">
       <mat-label>تجهیز</mat-label>
@@ -59,35 +57,18 @@
       <mat-icon appIcon="clear" />پاک کردن فیلترها
     </button>
 
-    @if (periodChoice() === 'custom') {
-      <form
-        novalidate
-        class="qc-dashboard__custom"
-        aria-label="بازه دلخواه"
-        (submit)="applyCustomRange($event)"
-      >
-        <app-jalali-datetime-field
-          [field]="customForm.from"
-          dateLabel="از تاریخ"
-          timeLabel="از ساعت"
-          boundName="آغاز بازه"
-          subscriptSizing="dynamic"
-        />
-        <app-jalali-datetime-field
-          [field]="customForm.to"
-          dateLabel="تا تاریخ"
-          timeLabel="تا ساعت"
-          boundName="پایان بازه"
-          subscriptSizing="dynamic"
-        />
-        <button matButton="filled" type="submit">
-          <mat-icon appIcon="calendar-check" />اعمال بازه
-        </button>
-        <p class="qc-dashboard__hint">تاریخ‌ها شمسی و ساعت‌ها ۲۴ ساعته به وقت تهران است.</p>
-      </form>
-    }
-
-    <p class="qc-dashboard__range" role="status">{{ appliedRange() }}</p>
+    <div class="qc-dashboard__applied">
+      <p class="qc-dashboard__range" role="status">{{ appliedRange() }}</p>
+      <!-- Always there, so that a screen reader hears what arrives in it. -->
+      <div class="qc-dashboard__separate" role="status">
+        @if (dashboard()?.separateShifts) {
+          <p class="dialog-notice">
+            <mat-icon appIcon="info" />
+            <span>فاصلهٔ بین شیفت‌های جدا از هم حساب نشده است.</span>
+          </p>
+        }
+      </div>
+    </div>
   </div>
 
   @if (dashboardResource.isLoading()) {
@@ -121,7 +102,7 @@
     <mat-tab-group class="qc-dashboard__tabs" mat-stretch-tabs="false" animationDuration="0ms">
       <mat-tab label="پایش تجهیزات">
         <div class="qc-dashboard__tab">
-          <app-qc-equipment-sheet [dashboard]="current" [rangeIsPreset]="rangeIsPreset()" />
+          <app-qc-equipment-sheet [dashboard]="current" />
         </div>
       </mat-tab>
       <mat-tab label="پایش بازرسین">
@@ -169,7 +150,7 @@
 
     <p class="qc-dashboard__disclaimer">
       این صفحه تنها سوابق ثبت‌شده را نشان می‌دهد. فاصله طولانی یا نبود ثبت بازرسی به تنهایی به معنی
-      کم‌کاری نیست؛ برنامه تولید و شیفت‌ها در آن لحاظ نشده‌اند.
+      کم‌کاری نیست؛ برنامه تولید در آن لحاظ نشده است.
     </p>
   }
 </div>

@@ -4,6 +4,7 @@ import {
   QcDashboardRecord,
   QcDashboardScope,
 } from './qc-dashboard';
+import { QcSelection } from './value/qc-selection.vo';
 
 // A time of day in Tehran (UTC+03:30) on Jalali 1405/06/31–07/05, which are
 // 2026-09-22–27.
@@ -26,8 +27,7 @@ const KAVEH = { id: 'user-kaveh', name: 'کاوه' };
 
 /** The day 1405/07/01, whole, every filter off. */
 const ONE_DAY: QcDashboardScope = {
-  from: at('07/01', '00:00'),
-  to: at('07/01', '23:59'),
+  selection: QcSelection.ofRange(at('07/01', '00:00'), at('07/01', '23:59')),
   equipmentId: null,
   activityId: null,
 };
@@ -95,6 +95,25 @@ function extruderOf(
   if (!found) throw new Error('the extruder is not listed');
   return found;
 }
+
+const morningOf = (day: '07/02' | '07/03') => ({
+  start: at(day, '06:00'),
+  end: at(day, '18:00'),
+});
+const scopeOf = (...days: ('07/02' | '07/03')[]): QcDashboardScope => ({
+  ...ONE_DAY,
+  selection: QcSelection.ofWindows(
+    days.map((day) => morningOf(day)),
+    at('07/05', '08:00'),
+  ),
+});
+
+const twoMornings = () => [
+  ...visit(at('07/02', '08:00'), [DIMENSIONAL]),
+  ...visit(at('07/02', '12:00'), [DIMENSIONAL]),
+  ...visit(at('07/03', '08:00'), [DIMENSIONAL]),
+  ...visit(at('07/03', '10:00'), [DIMENSIONAL]),
+];
 
 describe('qcDashboardOf', () => {
   describe('a submission is one visit', () => {
@@ -205,6 +224,7 @@ describe('qcDashboardOf', () => {
           performedAt: at('07/01', '08:00'),
           trackingNumber: 'TR-7',
           minutesSincePreviousVisit: null,
+          minutesSinceInspectorsPreviousVisit: null,
           executions: [
             {
               executionId: records[0].id,
@@ -340,7 +360,13 @@ describe('qcDashboardOf', () => {
 
   describe('last visit', () => {
     it('measures the time since the last visit to the end of the range and ignores a visit after it', () => {
-      const untilEvening = { ...ONE_DAY, to: at('07/03', '20:00') };
+      const untilEvening = {
+        ...ONE_DAY,
+        selection: QcSelection.ofRange(
+          at('07/01', '00:00'),
+          at('07/03', '20:00'),
+        ),
+      };
       const records = [
         ...visit(at('07/03', '08:00'), [DIMENSIONAL], { performer: KAVEH }),
         ...visit(at('07/05', '08:00'), [DIMENSIONAL]),
@@ -601,6 +627,169 @@ describe('qcDashboardOf', () => {
       const sut = qcDashboardOf(ONE_DAY, [equipment(EXTRUDER)], records);
 
       expect(sut.summary.visitCount).toBe(2);
+    });
+  });
+
+  describe('separate stretches', () => {
+    it('pools the gaps inside each stretch, never counting one across two', () => {
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER)],
+        twoMornings(),
+      );
+
+      expect(extruderOf(sut)).toMatchObject({
+        visitCount: 4,
+        averageIntervalMinutes: 180,
+        maxIntervalMinutes: 240,
+      });
+      expect(sut.visits.map((each) => each.minutesSincePreviousVisit)).toEqual([
+        120,
+        null,
+        240,
+        null,
+      ]);
+    });
+
+    it('measures an inspector’s visits across equipment, anew in each stretch', () => {
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER), equipment(MIXER)],
+        [
+          ...visit(at('07/02', '08:00'), [DIMENSIONAL]),
+          ...visit(at('07/02', '09:30'), [DIMENSIONAL], { equipmentId: MIXER }),
+          ...visit(at('07/03', '07:00'), [DIMENSIONAL]),
+          ...visit(at('07/03', '07:45'), [DIMENSIONAL], { equipmentId: MIXER }),
+        ],
+      );
+
+      expect(
+        sut.visits.map((each) => each.minutesSinceInspectorsPreviousVisit),
+      ).toEqual([45, null, 90, null]);
+    });
+
+    it('measures each of two interleaved inspectors on their own', () => {
+      const sut = qcDashboardOf(
+        ONE_DAY,
+        [equipment(EXTRUDER)],
+        [
+          ...visit(at('07/01', '08:00'), [DIMENSIONAL]),
+          ...visit(at('07/01', '08:10'), [DIMENSIONAL], { performer: KAVEH }),
+          ...visit(at('07/01', '09:00'), [DIMENSIONAL]),
+          ...visit(at('07/01', '10:10'), [DIMENSIONAL], { performer: KAVEH }),
+        ],
+      );
+
+      expect(
+        sut.visits.map((each) => each.minutesSinceInspectorsPreviousVisit),
+      ).toEqual([120, 60, null, null]);
+    });
+
+    it('measures across shifts that touch, which make one stretch', () => {
+      const sut = qcDashboardOf(
+        {
+          ...ONE_DAY,
+          selection: QcSelection.ofWindows(
+            [
+              { start: at('07/01', '06:00'), end: at('07/01', '18:00') },
+              { start: at('07/01', '18:00'), end: at('07/02', '06:00') },
+            ],
+            at('07/03', '12:00'),
+          ),
+        },
+        [equipment(EXTRUDER)],
+        [
+          ...visit(at('07/01', '17:00'), [DIMENSIONAL]),
+          ...visit(at('07/01', '19:00'), [DIMENSIONAL]),
+        ],
+      );
+
+      expect(sut.visits[0].minutesSincePreviousVisit).toBe(120);
+      expect(extruderOf(sut)).toMatchObject({
+        averageIntervalMinutes: 120,
+        maxIntervalMinutes: 120,
+      });
+    });
+
+    it('measures each activity’s intervals inside each stretch too', () => {
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER)],
+        twoMornings(),
+      );
+
+      expect(extruderOf(sut).activities[0]).toMatchObject({
+        activityId: DIMENSIONAL.id,
+        count: 4,
+        lastPerformedAt: at('07/03', '10:00'),
+        averageIntervalMinutes: 180,
+        maxIntervalMinutes: 240,
+      });
+    });
+
+    it('has no interval when no stretch holds two visits', () => {
+      const records = [
+        ...visit(at('07/02', '08:00'), [DIMENSIONAL]),
+        ...visit(at('07/03', '08:00'), [DIMENSIONAL]),
+      ];
+
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER)],
+        records,
+      );
+
+      expect(extruderOf(sut)).toMatchObject({
+        visitCount: 2,
+        averageIntervalMinutes: null,
+        maxIntervalMinutes: null,
+      });
+    });
+
+    it('measures the time since the last visit to the end of the selection', () => {
+      const sut = qcDashboardOf(
+        scopeOf('07/02'),
+        [equipment(EXTRUDER)],
+        visit(at('07/02', '10:00'), [DIMENSIONAL]),
+      );
+
+      expect(extruderOf(sut).minutesSinceLastVisit).toBe(480);
+    });
+
+    it('does not count a record outside every stretch', () => {
+      const records = [
+        ...visit(at('07/02', '10:00'), [DIMENSIONAL]),
+        ...visit(at('07/02', '20:00'), [DIMENSIONAL], { performer: KAVEH }),
+      ];
+
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER)],
+        records,
+      );
+
+      expect(sut.summary).toMatchObject({
+        visitCount: 1,
+        activityCount: 1,
+        inspectorCount: 1,
+      });
+    });
+
+    it('keeps a submission lying in two stretches one visit, at its earliest record', () => {
+      const records = [
+        ...visit(at('07/02', '17:59'), [DIMENSIONAL], { submissionId: 'sent' }),
+        ...visit(at('07/03', '06:01'), [VISUAL], { submissionId: 'sent' }),
+      ];
+
+      const sut = qcDashboardOf(
+        scopeOf('07/02', '07/03'),
+        [equipment(EXTRUDER)],
+        records,
+      );
+
+      expect(
+        sut.visits.map((each) => [each.performedAt, each.executions.length]),
+      ).toEqual([[at('07/02', '17:59'), 2]]);
     });
   });
 

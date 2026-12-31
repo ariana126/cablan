@@ -61,6 +61,10 @@ describe('timeFilterCount', () => {
     expect(timeFilterCount({ kind: 'shifts', shifts: [night(16), night(18)] })).toBe(2);
     expect(timeFilterCount(range(FROM))).toBe(1);
   });
+
+  it('is none without a filter', () => {
+    expect(timeFilterCount(undefined)).toBe(0);
+  });
 });
 
 describe('timeFilterChip', () => {

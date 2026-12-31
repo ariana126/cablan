@@ -18,7 +18,7 @@ const FOLDER = {
   activities: [{ activityId: 'q1', activityName: 'بازرسی ابعادی', lastPerformedAt: null }],
 };
 
-const isHistory = (request: { url: string }) => request.url === '/api/qc-executions';
+const isHistory = { method: 'POST', url: '/api/qc-executions/search' };
 
 const RECORDS = 'سوابق انجام فعالیت‌ها';
 const ASSIGNED = 'فعالیت‌های QC تجهیز';
@@ -70,7 +70,7 @@ function flushHistory(httpMock: HttpTestingController) {
     .expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' })
     .flush({ equipment: [], activities: [], performers: [] });
   const history = httpMock.expectOne(isHistory);
-  expect(history.request.params.get('equipmentId')).toBe('e1');
+  expect(history.request.body).toEqual({ equipmentId: 'e1' });
   history.flush({ executions: [], counts: [] });
 }
 

@@ -19,6 +19,11 @@ import {
   paginator,
   resultCount,
 } from '../../ui/paged-rows/testing/paged-list';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { QcExecutionDetailsDialog } from './qc-execution-details-dialog';
 import { QcExecutionHistory } from './qc-execution-history';
 import { EXECUTION } from './testing/qc-execution';
@@ -59,7 +64,7 @@ const OPTIONS = {
   performers: [{ id: 'u1', name: 'نیکروش' }],
 };
 
-const isHistory = (request: { url: string }) => request.url === '/api/qc-executions';
+const isHistory = { method: 'POST', url: '/api/qc-executions/search' };
 
 async function render(inputs: { equipmentId: string | null; canDelete?: boolean }) {
   TestBed.configureTestingModule({
@@ -132,8 +137,7 @@ describe('QcExecutionHistory', () => {
     it('reads that equipment’s records only', async () => {
       const { first } = await render({ equipmentId: 'e1' });
 
-      expect(first.request.params.get('equipmentId')).toBe('e1');
-      expect(first.request.params.keys()).toEqual(['equipmentId']);
+      expect(first.request.body).toEqual({ equipmentId: 'e1' });
       first.flush(HISTORY);
     });
 
@@ -175,8 +179,7 @@ describe('QcExecutionHistory', () => {
         'بازرسی ظاهری',
       ]);
       const request = httpMock.expectOne(isHistory);
-      expect(request.request.params.get('activityId')).toBe('q2');
-      expect(request.request.params.get('equipmentId')).toBe('e1');
+      expect(request.request.body).toEqual({ activityId: 'q2', equipmentId: 'e1' });
       request.flush({ executions: [], counts: [] });
       await fixture.whenStable();
 
@@ -197,7 +200,7 @@ describe('QcExecutionHistory', () => {
         TestBed.inject(ApplicationRef).tick();
         return httpMock.expectOne(isHistory);
       });
-      expect(request.request.params.get('trackingNumber')).toBe('TR-10');
+      expect(request.request.body).toMatchObject({ trackingNumber: 'TR-10' });
       request.flush(HISTORY);
     });
 
@@ -214,7 +217,7 @@ describe('QcExecutionHistory', () => {
   describe('in the plant-wide report', () => {
     it('reads every record, and names the equipment in the rows and the counts', async () => {
       const { root, first, fixture } = await render({ equipmentId: null });
-      expect(first.request.params.keys()).toEqual([]);
+      expect(first.request.body).toEqual({});
       first.flush(HISTORY);
       await fixture.whenStable();
 
@@ -231,8 +234,113 @@ describe('QcExecutionHistory', () => {
         'اکسترودر 2 (کنار گذاشته شده)',
       ]);
       const request = httpMock.expectOne(isHistory);
-      expect(request.request.params.get('equipmentId')).toBe('e2');
+      expect(request.request.body).toEqual({ equipmentId: 'e2' });
       request.flush(HISTORY);
+    });
+  });
+
+  describe('the time filter', () => {
+    const SHIFTS = [
+      { date: '1405/07/01', name: 'صبح' },
+      { date: '1405/07/02', name: 'صبح' },
+    ];
+    const TWO_MORNINGS: AppTimeFilter = { kind: 'shifts', shifts: SHIFTS };
+    const REMOVE = `حذف فیلتر ${timeFilterChipLabel(TWO_MORNINGS)}`;
+
+    const button = (root: HTMLElement, name: string) =>
+      Array.from(root.querySelectorAll('button')).find(
+        (candidate) =>
+          (candidate.getAttribute('aria-label') ?? candidate.textContent?.trim()) === name,
+      );
+    const timeButton = (root: HTMLElement) =>
+      root.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر بازه زمانی"]');
+
+    /** Opens its dialog, which answers with `result` at once. */
+    function chooseTime(root: HTMLElement, result: unknown): TimeFilterDialogData {
+      const open = vi
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(result) } as MatDialogRef<unknown, unknown>);
+      timeButton(root)?.click();
+      TestBed.inject(ApplicationRef).tick();
+      expect(open).toHaveBeenLastCalledWith(TimeFilterDialog, expect.anything());
+      return open.mock.lastCall?.[1]?.data as TimeFilterDialogData;
+    }
+
+    it('is one idle button in place of the two dates', async () => {
+      const { root } = await loaded({ equipmentId: null });
+
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
+      expect(root.textContent).not.toContain('از تاریخ');
+      expect(root.textContent).not.toContain('تا تاریخ');
+    });
+
+    it('sends the chosen shifts with the folder’s equipment, and is lifted by its chip', async () => {
+      const { fixture, root, httpMock } = await loaded({ equipmentId: 'e1' });
+
+      chooseTime(root, TWO_MORNINGS);
+      let request = httpMock.expectOne(isHistory);
+      expect(request.request.body).toEqual({ shifts: SHIFTS, equipmentId: 'e1' });
+      request.flush(HISTORY);
+      await fixture.whenStable();
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۲ مقدار انتخاب شده',
+      );
+
+      button(root, REMOVE)?.click();
+      TestBed.inject(ApplicationRef).tick();
+      request = httpMock.expectOne(isHistory);
+      expect(request.request.body).toEqual({ equipmentId: 'e1' });
+      request.flush(HISTORY);
+      await fixture.whenStable();
+      expect(button(root, REMOVE)).toBeUndefined();
+    });
+
+    it('sends a free range, which may have one bound', async () => {
+      const { fixture, root, httpMock } = await loaded({ equipmentId: null });
+
+      const data = chooseTime(root, {
+        kind: 'range',
+        from: '2026-09-22T20:30:00.000Z',
+        to: undefined,
+      });
+
+      expect(data.bothBounds).toBeUndefined();
+      const request = httpMock.expectOne(isHistory);
+      expect(request.request.body).toEqual({ from: '2026-09-22T20:30:00.000Z' });
+      request.flush(HISTORY);
+      await fixture.whenStable();
+    });
+
+    it('is cleared with the others from an empty list', async () => {
+      const { fixture, root, httpMock } = await loaded({ equipmentId: 'e1' });
+      chooseTime(root, TWO_MORNINGS);
+      httpMock.expectOne(isHistory).flush({ executions: [], counts: [] });
+      await fixture.whenStable();
+      expect(root.textContent).toContain('سابقه‌ای با این فیلترها یافت نشد.');
+
+      button(root, 'پاک کردن فیلترها')?.click();
+      TestBed.inject(ApplicationRef).tick();
+
+      const request = httpMock.expectOne(isHistory);
+      expect(request.request.body).toEqual({ equipmentId: 'e1' });
+      request.flush(HISTORY);
+      await fixture.whenStable();
+    });
+
+    it('reopens on the filter in use, with the shift calendar to read', async () => {
+      const { fixture, root, httpMock } = await loaded({ equipmentId: 'e1' });
+      chooseTime(root, TWO_MORNINGS);
+      httpMock.expectOne(isHistory).flush(HISTORY);
+      await fixture.whenStable();
+
+      const data = chooseTime(root, '');
+
+      expect(data.current).toEqual(TWO_MORNINGS);
+      httpMock.expectNone(isHistory);
+      data.loadDays('2026-09-23', '2026-09-24').subscribe();
+      httpMock.expectOne('/api/shift-calendar/days?from=2026-09-23&to=2026-09-24').flush([]);
+      data.loadPreset('current').subscribe();
+      httpMock.expectOne('/api/shift-calendar/recent-shifts?preset=current').flush([]);
     });
   });
 

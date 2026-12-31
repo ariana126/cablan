@@ -77,6 +77,7 @@ const NO_FILTER = {
   activityId: null,
   performedById: null,
   trackingNumber: null,
+  windows: null,
 };
 
 describe('production QC against Postgres', () => {
@@ -764,6 +765,7 @@ describe('production QC against Postgres', () => {
           activityId: dimensional,
           performedById: Identity.fromString(actorId),
           trackingNumber: 'tr-1',
+          windows: null,
         }),
       );
 
@@ -791,6 +793,59 @@ describe('production QC against Postgres', () => {
         notes: 'خراش جزئی',
       });
       expect(rows[0]).not.toHaveProperty('previousPerformedAt');
+    });
+
+    it.each(['matching', 'visitRecords'] as const)(
+      '%s admits what lies in one of the windows, each end excluded, nothing for no window and everything without the filter (issue #208)',
+      async (read) => {
+        const extruder = await equipment();
+        const dimensional = await qcActivity();
+        const before = await recordAt(extruder, dimensional, AT_08_00);
+        const atStart = await recordAt(extruder, dimensional, AT_09_00);
+        const atEnd = await recordAt(extruder, dimensional, AT_10_00);
+        const later = await recordAt(extruder, dimensional, NEXT_DAY_11_20);
+        const idsInside = async (
+          windows: { start: Date; end: Date }[] | null,
+        ) => {
+          const found = await reader[read](
+            QcExecutionFilter.of({
+              ...NO_FILTER,
+              equipmentId: extruder,
+              windows,
+            }),
+          );
+          return found.map((each) => each.id);
+        };
+
+        expect(
+          await idsInside([
+            { start: AT_09_00, end: AT_10_00 },
+            {
+              start: NEXT_DAY_11_20,
+              end: new Date(NEXT_DAY_11_20.getTime() + 1),
+            },
+          ]),
+        ).toEqual([atStart, later]);
+        expect(await idsInside([])).toEqual([]);
+        expect(await idsInside(null)).toEqual([before, atStart, atEnd, later]);
+      },
+    );
+
+    it('keeps the interval from the previous record when a window leaves that record out (issue #208)', async () => {
+      const extruder = await equipment();
+      const dimensional = await qcActivity();
+      await recordAt(extruder, dimensional, AT_08_00);
+      await recordAt(extruder, dimensional, AT_10_00);
+
+      const rows = await reader.matching(
+        QcExecutionFilter.of({
+          ...NO_FILTER,
+          equipmentId: extruder,
+          windows: [{ start: AT_09_00, end: NEXT_DAY_11_20 }],
+        }),
+      );
+
+      expect(rows.map((row) => row.previousPerformedAt)).toEqual([AT_08_00]);
     });
 
     it('answers each pair’s last record, and each performer once by their latest name', async () => {

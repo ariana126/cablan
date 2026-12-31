@@ -12,12 +12,13 @@ import {
   untracked,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { form, required, submit, validate } from '@angular/forms/signals';
+import { apply, form, required, submit, validate } from '@angular/forms/signals';
 import { MatButton } from '@angular/material/button';
 import { MatButtonToggle, MatButtonToggleGroup } from '@angular/material/button-toggle';
 import { MatChipListbox, MatChipOption } from '@angular/material/chips';
 import {
   MAT_DIALOG_DATA,
+  MatDialog,
   MatDialogActions,
   MatDialogClose,
   MatDialogContent,
@@ -27,7 +28,7 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { MatProgressBar } from '@angular/material/progress-bar';
 import { differenceInCalendarDays, max, subDays } from 'date-fns';
-import { Observable } from 'rxjs';
+import { filter, Observable } from 'rxjs';
 
 import { fromJalaliDate, toIsoCalendarDate } from '../../core/date/calendar-date';
 import {
@@ -54,10 +55,37 @@ import { AppTimeFilter, dateSpan, SHIFT_PRESET_LABELS, shiftLabel } from './time
 /** What the host page gives: the filter in use, and how to read the shift calendar. */
 export interface TimeFilterDialogData {
   readonly current: AppTimeFilter | undefined;
+  /** For a page whose API refuses a free range with one bound: the dialog then refuses it first. */
+  readonly bothBounds?: true;
   /** Dates as `YYYY-MM-DD`, both included. */
   readonly loadDays: (from: string, to: string) => Observable<readonly AppShiftDay[]>;
   readonly loadPreset: (preset: AppShiftPreset) => Observable<readonly AppShiftRef[]>;
 }
+
+/** What a page reads the shift calendar with. */
+export interface ShiftCalendarReads {
+  /** Dates as `YYYY-MM-DD`, both included. */
+  days(query: { from: string; to: string }): Observable<readonly AppShiftDay[]>;
+  recentShifts(preset: AppShiftPreset): Observable<readonly AppShiftRef[]>;
+}
+
+/** Opens the dialog on the page's calendar. Emits the filter applied, and nothing for a cancel. */
+export const pickTimeFilter = (
+  dialog: MatDialog,
+  calendar: ShiftCalendarReads,
+  options: Pick<TimeFilterDialogData, 'current' | 'bothBounds'>,
+): Observable<AppTimeFilter> => {
+  const data: TimeFilterDialogData = {
+    ...options,
+    loadDays: (from, to) => calendar.days({ from, to }),
+    loadPreset: (preset) => calendar.recentShifts(preset),
+  };
+  // «انصراف» closes with an empty string, Escape with nothing.
+  return dialog
+    .open<TimeFilterDialog, TimeFilterDialogData, AppTimeFilter | ''>(TimeFilterDialog, { data })
+    .afterClosed()
+    .pipe(filter((picked): picked is AppTimeFilter => Boolean(picked)));
+};
 
 interface ShiftsModel {
   /** Days at local midnight, both included. */
@@ -366,7 +394,21 @@ export class TimeFilterDialog {
 
   private readonly rangeModel = signal<DateRangeFormModel>(rangeModelOf(this.data.current));
 
-  protected readonly rangeForm = form(this.rangeModel, dateRangeSchema);
+  protected readonly rangeForm = form(this.rangeModel, (path) => {
+    apply(path, dateRangeSchema);
+    if (this.data.bothBounds) {
+      validate(path.from, ({ value, valueOf }) =>
+        value() === null && valueOf(path.to) !== null
+          ? { kind: 'missingBound', message: 'آغاز بازه را انتخاب کنید.' }
+          : undefined,
+      );
+      validate(path.to, ({ value, valueOf }) =>
+        value() === null && valueOf(path.from) !== null
+          ? { kind: 'missingBound', message: 'پایان بازه را انتخاب کنید.' }
+          : undefined,
+      );
+    }
+  });
 
   protected readonly activeForm = computed(() =>
     this.mode() === 'shifts' ? this.shiftsForm : this.rangeForm,
@@ -577,7 +619,8 @@ export class TimeFilterDialog {
     return submit(this.rangeForm, async () => {
       const range = toIsoDateRange(this.rangeModel());
       if (range.from === undefined && range.to === undefined) {
-        return { kind: 'noBound', message: 'آغاز یا پایان بازه را انتخاب کنید.' };
+        const bounds = this.data.bothBounds ? 'آغاز و پایان' : 'آغاز یا پایان';
+        return { kind: 'noBound', message: `${bounds} بازه را انتخاب کنید.` };
       }
       this.close({ kind: 'range', ...range });
       return undefined;

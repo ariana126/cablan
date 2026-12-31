@@ -67,17 +67,17 @@ describe('TimeFilterDialog', () => {
   const settle = () => TestBed.inject(ApplicationRef).whenStable();
 
   /** In a real `MatDialog`, whose way of closing the late answers below depend on. */
-  function openPending(current?: AppTimeFilter) {
+  function openPending(current?: AppTimeFilter, bothBounds?: true) {
     TestBed.configureTestingModule({ providers: [provideJalaliDateAdapter()] });
-    const data: TimeFilterDialogData = { current, loadDays, loadPreset };
+    const data: TimeFilterDialogData = { current, bothBounds, loadDays, loadPreset };
     dialogRef = TestBed.inject(MatDialog).open(TimeFilterDialog, { data });
     dialogRef.afterClosed().subscribe(closed);
     tick();
     root = document.querySelector<HTMLElement>('app-time-filter-dialog')!;
   }
 
-  async function open(current?: AppTimeFilter) {
-    openPending(current);
+  async function open(current?: AppTimeFilter, bothBounds?: true) {
+    openPending(current, bothBounds);
     await settle();
   }
 
@@ -149,6 +149,10 @@ describe('TimeFilterDialog', () => {
     expect(closed).toHaveBeenCalledOnce();
     return closed.mock.calls[0][0];
   }
+
+  /** The dialog takes the focus once its opening animation ends. */
+  const openingEnds = () =>
+    vi.waitFor(() => expect(root.closest('mat-dialog-container')).toBe(document.activeElement));
 
   const stayedOpen = () => expect(dialogRef.getState()).toBe(0);
 
@@ -422,10 +426,7 @@ describe('TimeFilterDialog', () => {
         shifts: [on('1403/03/01', 'صبح'), on('1403/03/02', 'صبح'), on('1403/03/03', 'صبح')],
       });
       await showFirstOfMonth(-2);
-      // The dialog takes the focus once its opening animation ends.
-      await vi.waitFor(() =>
-        expect(root.closest('mat-dialog-container')).toBe(document.activeElement),
-      );
+      await openingEnds();
 
       await press(removerOf('صبح ۱۴۰۳/۰۳/۰۱'));
       expect(document.activeElement).toBe(removers()[0]);
@@ -748,6 +749,43 @@ describe('TimeFilterDialog', () => {
 
       expect(alerts()).toEqual(['آغاز یا پایان بازه را انتخاب کنید.']);
       stayedOpen();
+    });
+
+    describe('for a page that needs both bounds', () => {
+      it.each([
+        ['آغاز', 'پایان', 'تا تاریخ'],
+        ['پایان', 'آغاز', 'از تاریخ'],
+      ])('refuses the %s alone, on the field of the other', async (picked, missing, field) => {
+        await open(undefined, true);
+        await openingEnds();
+        // The wait has moved the fake clock on.
+        vi.setSystemTime(new Date(2027, 0, 6, 9));
+        await press('بازهٔ دلخواه');
+        await press(`اکنون برای ${picked} بازه`);
+
+        await press('اعمال');
+
+        expect(errors()).toEqual([`${missing} بازه را انتخاب کنید.`]);
+        expect(input(field)?.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(input(field));
+        stayedOpen();
+
+        await press(`اکنون برای ${missing} بازه`);
+        expect(errors()).toEqual([]);
+        await press('اعمال');
+        const now = new Date(2027, 0, 6, 9).toISOString();
+        expect(await result()).toEqual({ kind: 'range', from: now, to: now });
+      });
+
+      it('asks for the two when there is neither', async () => {
+        await open(undefined, true);
+        await press('بازهٔ دلخواه');
+        await press('اعمال');
+
+        expect(errors()).toEqual([]);
+        expect(alerts()).toEqual(['آغاز و پایان بازه را انتخاب کنید.']);
+        stayedOpen();
+      });
     });
 
     it('keeps the selected shifts while the mode is switched and back', async () => {

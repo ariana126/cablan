@@ -3,7 +3,7 @@ import { formatPersianNumber } from '../i18n/persian-numerals';
 /** What a QC record shows when it is the first of its activity on its equipment. */
 export const NO_PREVIOUS_EXECUTION = 'بدون سابقه قبلی';
 
-/** What a dashboard gap says with fewer than two visits (or records) to measure it between. */
+/** What a dashboard gap says when no stretch of consecutive shifts holds two visits (or records). */
 export const NO_GAP = 'قابل محاسبه نیست';
 
 const MINUTES_PER_HOUR = 60;

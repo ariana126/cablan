@@ -11,25 +11,17 @@
   max-inline-size: 16rem;
 }
 
-/* «بازه دلخواه» takes a line of its own under the filters. */
-.qc-dashboard__custom {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--cablan-space-3);
-  padding-block-start: var(--cablan-space-3);
-  border-block-start: 1px solid var(--mat-sys-outline-variant);
+/* Smaller than the fields it shares the line with. */
+.qc-dashboard__time {
+  align-self: center;
 }
 
-.qc-dashboard__custom app-jalali-datetime-field {
-  flex: 1 1 22rem;
+.qc-dashboard__applied {
+  flex: 1 1 100%;
   min-inline-size: 0;
 }
 
-.qc-dashboard__hint,
 .qc-dashboard__range {
-  flex: 1 1 100%;
   margin: 0;
   color: var(--mat-sys-on-surface-variant);
   font: var(--cablan-meta);
@@ -37,6 +29,10 @@
 
 .qc-dashboard__range:empty {
   display: none;
+}
+
+.qc-dashboard__separate > .dialog-notice {
+  margin-block-start: var(--cablan-space-2);
 }
 
 /* Four tiles of one width; two a row on a phone, so they cost one screen, not two. */

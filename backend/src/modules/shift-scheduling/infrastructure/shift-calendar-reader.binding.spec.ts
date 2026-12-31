@@ -5,6 +5,7 @@ import {
   POWER_CUT,
   program,
   weeklyProgram,
+  WORKDAY,
 } from '@shift-scheduling/application/support/shift-program.fixtures';
 import { shiftSchedulingWorld } from '@shift-scheduling/application/support/shift-scheduling-world';
 import { ShiftDayCorrection } from '@shift-scheduling/domain/shift-day-correction.aggregate';
@@ -24,18 +25,20 @@ function powerCut(): ShiftDayCorrection {
 
 function makeSut(
   options: {
+    now?: Date;
     programs?: readonly ShiftProgram[];
     corrections?: readonly ShiftDayCorrection[];
   } = {},
 ) {
   const world = shiftSchedulingWorld({
-    now: dey(13, '10:00'),
+    now: options.now ?? dey(13, '10:00'),
     programs: options.programs ?? [weeklyProgram()],
     corrections: options.corrections,
   });
   return {
     sut: new ShiftSchedulingShiftCalendarReader(
       world.calendar,
+      world.clock,
       world.unitOfWork,
     ),
     unitOfWork: world.unitOfWork,
@@ -43,7 +46,57 @@ function makeSut(
   };
 }
 
+/** A Tehran clock time of 1405/07/01 (2026-09-23) or the day after it. */
+function mehr(day: 1 | 2, time: string): Date {
+  return new Date(`2026-09-${22 + day}T${time}:00+03:30`);
+}
+
+/** Every day alike, صبح and شب, seen on the evening of its second day. */
+function onTheEveningOfTheSecondDay() {
+  return makeSut({
+    now: mehr(2, '20:00'),
+    programs: [
+      program({
+        name: 'هر روز',
+        kind: 'repeating',
+        startsAt: mehr(1, '06:00'),
+        days: [WORKDAY],
+      }),
+    ],
+  });
+}
+
 describe('ShiftSchedulingShiftCalendarReader', () => {
+  describe('the shifts of a preset', () => {
+    it('are those it means at the clock’s instant, from one consistent read', async () => {
+      const { sut, unitOfWork } = onTheEveningOfTheSecondDay();
+
+      const shifts = await sut.recentShifts('previous-day');
+
+      expect(shifts).toEqual([
+        { date: '1405/07/01', name: 'شب' },
+        { date: '1405/07/02', name: 'صبح' },
+      ]);
+      expect(unitOfWork.snapshotsRead()).toBe(1);
+    });
+
+    it('are the running shift alone for the current one', async () => {
+      const { sut } = onTheEveningOfTheSecondDay();
+
+      const shifts = await sut.recentShifts('current');
+
+      expect(shifts).toEqual([{ date: '1405/07/02', name: 'شب' }]);
+    });
+
+    it('are none where no program covers now', async () => {
+      const { sut } = makeSut({ programs: [] });
+
+      const shifts = await sut.recentShifts('previous-day');
+
+      expect(shifts).toEqual([]);
+    });
+  });
+
   describe('the shift of an instant', () => {
     it('is the one it falls in, under the day that shift day started, and none before the first program', async () => {
       const { sut } = makeSut();

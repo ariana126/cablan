@@ -1,20 +1,31 @@
+import { MaintenanceShiftFilterDto } from '@maintenance/infrastructure/http/shift-filter.dto';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsISO8601, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsISO8601,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  ValidateNested,
+} from 'class-validator';
 
-/** An empty query value (`?from=`) is no filter, as an absent one. */
-function emptyAsMissing({ value }: { value: unknown }): unknown {
-  return value === '' ? undefined : value;
+/** An empty or `null` value is no filter, as an absent one. */
+export function blankAsMissing({ value }: { value: unknown }): unknown {
+  return value === '' || value === null ? undefined : value;
 }
 
 /**
- * The QC records' filters (issue #119), each optional and combinable. `from`
- * after `to` is a 400 `validation-error` on `from` (the handler's
+ * The QC records' filters (issue #119), each optional and combinable, but
+ * `shifts` not with `from`/`to`. That, and `from` after `to`, are a 400
+ * `validation-error` on `shifts` and `from` (the handler's
  * `InvalidQcExecutionRange`). They narrow the records, never what an
  * interval is measured from.
  */
-export class QcExecutionQueryDto {
-  @Transform(emptyAsMissing)
+export class QcExecutionSearchDto {
+  @Transform(blankAsMissing)
   @IsOptional()
   @IsISO8601({ strict: true })
   @ApiPropertyOptional({
@@ -23,7 +34,7 @@ export class QcExecutionQueryDto {
   })
   from?: string;
 
-  @Transform(emptyAsMissing)
+  @Transform(blankAsMissing)
   @IsOptional()
   @IsISO8601({ strict: true })
   @ApiPropertyOptional({
@@ -32,19 +43,19 @@ export class QcExecutionQueryDto {
   })
   to?: string;
 
-  @Transform(emptyAsMissing)
+  @Transform(blankAsMissing)
   @IsOptional()
   @IsUUID()
   @ApiPropertyOptional({ example: '550e8400-e29b-41d4-a716-446655440000' })
   equipmentId?: string;
 
-  @Transform(emptyAsMissing)
+  @Transform(blankAsMissing)
   @IsOptional()
   @IsUUID()
   @ApiPropertyOptional({ example: '550e8400-e29b-41d4-a716-446655440000' })
   activityId?: string;
 
-  @Transform(emptyAsMissing)
+  @Transform(blankAsMissing)
   @IsOptional()
   @IsUUID()
   @ApiPropertyOptional({
@@ -61,6 +72,22 @@ export class QcExecutionQueryDto {
       'Records whose tracking number contains it, case-insensitive, trimmed; blank is no filter',
   })
   trackingNumber?: string;
+
+  // `@IsObject` because `@ValidateNested` lets an entry that is itself a list
+  // (`[[]]`) through.
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(400)
+  @IsObject({ each: true })
+  @ValidateNested({ each: true })
+  @Type(() => MaintenanceShiftFilterDto)
+  @ApiPropertyOptional({
+    type: MaintenanceShiftFilterDto,
+    isArray: true,
+    description:
+      'Records performed during any of these shifts; `[]` matches nothing',
+  })
+  shifts?: MaintenanceShiftFilterDto[];
 }
 
 /** `/qc-executions/:id` — a malformed id is a 400 on `id`. */

@@ -1,6 +1,7 @@
 import { Ensure, equals } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
+import { GetRequest, LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import { tehranWallClockInstant } from '../common/jalali-datetime';
+import type { ShiftRef } from '../common/time-filter';
 import { ApiReader } from '../maintenance-management/maintenance-api';
 
 /**
@@ -51,7 +52,7 @@ export const qcResultFrom = (label: string): QcResult => {
   return result;
 };
 
-/** One record of `GET qc-executions`, newest first. Names are the **current** ones. */
+/** One record of `POST qc-executions/search`, newest first. Names are the **current** ones. */
 export interface QcExecutionReadModel {
   id: string;
   equipmentId: string;
@@ -119,12 +120,13 @@ export const qcInstantFrom = (text: string): QcInstant => {
 };
 
 /**
- * The filters `GET qc-executions` takes and the Gherkin names: a range of Tehran wall-clock minutes
- * (both bounds inclusive) and a tracking number. Absent means unfiltered.
+ * The filters `POST qc-executions/search` takes and the Gherkin names: a range of Tehran wall-clock
+ * minutes (both bounds inclusive) or shifts, and a tracking number. Absent means unfiltered.
  */
 export interface QcExecutionFilters {
   from?: QcInstant;
   to?: QcInstant;
+  shifts?: ShiftRef[];
   equipmentId?: string;
   trackingNumber?: string;
 }
@@ -132,25 +134,16 @@ export interface QcExecutionFilters {
 const isoInstantOf = ({ date, time }: QcInstant): string =>
   tehranWallClockInstant(date, time).toISOString();
 
-/** `qc-executions?from=…&to=…&equipmentId=…&trackingNumber=…`, leaving out what is not filtered. */
-export const qcExecutionsResource = (
-  filters: QcExecutionFilters = {},
-): string => {
-  const query = new URLSearchParams();
-  if (filters.from) {
-    query.set('from', isoInstantOf(filters.from));
-  }
-  if (filters.to) {
-    query.set('to', isoInstantOf(filters.to));
-  }
-  if (filters.equipmentId) {
-    query.set('equipmentId', filters.equipmentId);
-  }
-  if (filters.trackingNumber !== undefined) {
-    query.set('trackingNumber', filters.trackingNumber);
-  }
-  const search = query.toString();
-  return search === '' ? 'qc-executions' : `qc-executions?${search}`;
+/** The records' read; what is not filtered is left out of the body. */
+export const searchQcExecutions = (filters: QcExecutionFilters = {}) => {
+  const { from, to, shifts, equipmentId, trackingNumber } = filters;
+  return PostRequest.to('qc-executions/search').with({
+    ...(from === undefined ? {} : { from: isoInstantOf(from) }),
+    ...(to === undefined ? {} : { to: isoInstantOf(to) }),
+    ...(shifts === undefined ? {} : { shifts }),
+    ...(equipmentId === undefined ? {} : { equipmentId }),
+    ...(trackingNumber === undefined ? {} : { trackingNumber }),
+  });
 };
 
 /**
@@ -202,8 +195,11 @@ export const readQcEquipment = (
   equipmentId: string,
 ): Promise<QcEquipmentReadModel> => read(actor, `qc-equipment/${equipmentId}`);
 
-export const readQcExecutionHistory = (
+export const readQcExecutionHistory = async (
   actor: ApiReader,
   filters: QcExecutionFilters = {},
-): Promise<QcExecutionHistoryReadModel> =>
-  read(actor, qcExecutionsResource(filters));
+): Promise<QcExecutionHistoryReadModel> => {
+  await Send.a(searchQcExecutions(filters)).performAs(actor);
+  await Ensure.that(LastResponse.status(), equals(200)).performAs(actor);
+  return actor.answer(LastResponse.body<QcExecutionHistoryReadModel>());
+};

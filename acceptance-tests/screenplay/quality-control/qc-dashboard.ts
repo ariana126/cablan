@@ -1,12 +1,14 @@
 import { d, Interaction, notes, Task } from '@serenity-js/core';
 import { Ensure, equals, isTrue } from '@serenity-js/assertions';
-import { GetRequest, LastResponse, Send } from '@serenity-js/rest';
+import { LastResponse, PostRequest, Send } from '@serenity-js/rest';
 import {
   tehranJalaliDateTimeOf,
   tehranWallClockInstant,
 } from '../common/jalali-datetime';
 import { readAsTheSystemAdmin } from '../common/observer';
 import { realNameFor, usernameFor } from '../common/personas';
+import { parseShiftRefs } from '../common/time-filter';
+import { recentShiftsPresetNamed } from '../shift-scheduling/recent-shifts';
 import { theEquipmentNamed } from '../maintenance-management/maintenance-records';
 import { intervalLabel, qcInstantFrom } from './qc-api';
 import { theQcActivityNamed } from './qc-records';
@@ -14,8 +16,8 @@ import { theQcActivityNamed } from './qc-records';
 /**
  * The inspection monitoring dashboard — inspection-monitoring-dashboard.feature (issue #145; design
  * `docs/superpowers/specs/2026-12-06-inspection-monitoring-dashboard-design.md`, contract pinned in
- * the plan of the same date). `GET qc-executions/dashboard` (System Admin, Management, Factory
- * Manager) answers, for a range and filters, the summary, one row per equipment (with one row per
+ * the plan of the same date). `POST qc-executions/dashboard` (System Admin, Management, Factory
+ * Manager) answers, for a preset, shifts or range and filters, the summary, one row per equipment (with one row per
  * activity), one row per inspector, the visits and the reported issues (the records whose result is
  * `issue`, newest first; design `2026-12-30-qc-dashboard-reported-issues-design.md`). A visit is the records of one submission
  * (`submissionId`), or one record made without one.
@@ -89,24 +91,21 @@ export interface QcDashboardReadModel {
   inspectors: QcDashboardInspectorReadModel[];
   /** Newest first. */
   issues: QcDashboardIssueReadModel[];
+  /** The selection has more than one stretch, so the gaps between them are not counted. */
+  separateShifts: boolean;
 }
 
-/** The periods the dashboard offers, as the Gherkin names them. */
-const periods: Record<string, string> = {
-  '24 ساعت اخیر': '24h',
-  '7 روز اخیر': '7d',
-  '30 روز اخیر': '30d',
-};
-
 /**
- * What the dashboard is asked for, as the Gherkin states it: no range (the system's default, the
- * last 24 hours), a named period, or two Tehran wall-clock minutes «1405/07/01 00:00», both
- * inclusive: `from` is sent as the start of its minute (`HH:mm:00.000`) and `to` as the end of its
- * minute (`HH:mm:59.999`, as the page sends it), so «… تا "… 23:59"» holds a record at 23:59:30;
- * and optionally one inspector (a persona), one activity or one equipment.
+ * What the dashboard is asked for, as the Gherkin states it: nothing (the system's default, «روز
+ * قبلی»), a preset by its label, shifts «صبح 1405/07/02، شب 1405/07/02», or two Tehran wall-clock
+ * minutes «1405/07/01 00:00», both inclusive: `from` is sent as the start of its minute
+ * (`HH:mm:00.000`) and `to` as the end of its minute (`HH:mm:59.999`, as the page sends it), so
+ * «… تا "… 23:59"» holds a record at 23:59:30; and optionally one inspector (a persona), one
+ * activity or one equipment.
  */
 export interface QcDashboardView {
-  period?: string;
+  preset?: string;
+  shifts?: string;
   from?: string;
   to?: string;
   inspector?: string;
@@ -145,35 +144,23 @@ const theUserIdOf = async (personaName: string): Promise<string> => {
   return user.id;
 };
 
-const dashboardResourceFor = async (view: QcDashboardView): Promise<string> => {
-  const query = new URLSearchParams();
-  if (view.period !== undefined) {
-    const period = periods[view.period];
-    if (!period) {
-      throw new Error(`"${view.period}" is not a period the dashboard offers.`);
-    }
-    query.set('period', period);
-  }
-  if (view.from !== undefined) {
-    query.set('from', startOfTheMinute(view.from));
-  }
-  if (view.to !== undefined) {
-    query.set('to', endOfTheMinute(view.to));
-  }
-  if (view.inspector !== undefined) {
-    query.set('performedById', await theUserIdOf(view.inspector));
-  }
-  if (view.activity !== undefined) {
-    query.set('activityId', theQcActivityNamed(view.activity).id);
-  }
-  if (view.equipment !== undefined) {
-    query.set('equipmentId', theEquipmentNamed(view.equipment).id);
-  }
-  const search = query.toString();
-  return search === ''
-    ? 'qc-executions/dashboard'
-    : `qc-executions/dashboard?${search}`;
-};
+const dashboardRequestFor = async (view: QcDashboardView) => ({
+  ...(view.preset === undefined
+    ? {}
+    : { preset: recentShiftsPresetNamed(view.preset) }),
+  ...(view.shifts === undefined ? {} : { shifts: parseShiftRefs(view.shifts) }),
+  ...(view.from === undefined ? {} : { from: startOfTheMinute(view.from) }),
+  ...(view.to === undefined ? {} : { to: endOfTheMinute(view.to) }),
+  ...(view.inspector === undefined
+    ? {}
+    : { performedById: await theUserIdOf(view.inspector) }),
+  ...(view.activity === undefined
+    ? {}
+    : { activityId: theQcActivityNamed(view.activity).id }),
+  ...(view.equipment === undefined
+    ? {}
+    : { equipmentId: theEquipmentNamed(view.equipment).id }),
+});
 
 interface QcDashboardNotes {
   qcDashboard: QcDashboardReadModel;
@@ -185,8 +172,10 @@ export const ViewTheInspectionDashboard = {
     Interaction.where(
       d`#actor looks at the inspection monitoring dashboard for ${view}`,
       async (actor) => {
-        const resource = await dashboardResourceFor(view);
-        await Send.a(GetRequest.to(resource)).performAs(actor);
+        const body = await dashboardRequestFor(view);
+        await Send.a(
+          PostRequest.to('qc-executions/dashboard').with(body),
+        ).performAs(actor);
         await Ensure.that(LastResponse.status(), equals(200)).performAs(actor);
         await notes<QcDashboardNotes>()
           .set(
@@ -479,6 +468,16 @@ export const EnsureTheEquipmentIsListedWithVisits = (
         equipmentName,
       );
       await Ensure.that(row.visitCount, equals(visitCount)).performAs(actor);
+    },
+  );
+
+/** «روی داشبورد گفته شود که فاصله بین شیفت های جدا از هم حساب نشده است». */
+export const EnsureTheDashboardSaysTheShiftsAreSeparate = (): Interaction =>
+  Interaction.where(
+    '#actor ensures the dashboard says gaps between separate shifts are not counted',
+    async (actor) => {
+      const { separateShifts } = await actor.answer(TheNotedDashboard());
+      await Ensure.that(separateShifts, isTrue()).performAs(actor);
     },
   );
 

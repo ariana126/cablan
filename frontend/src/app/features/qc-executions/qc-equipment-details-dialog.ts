@@ -33,8 +33,8 @@ export interface QcEquipmentDetailsDialogData {
   readonly equipment: AppQcDashboardEquipment;
   /** The dashboard's visits, newest first; the dialog keeps this equipment's. */
   readonly visits: readonly AppQcDashboardVisit[];
-  /** Whether the range ends now (a preset) — how the time since the last visit is worded. */
-  readonly rangeIsPreset: boolean;
+  /** Whether the dashboard ends now — how the time since the last visit is worded. */
+  readonly endsNow: boolean;
 }
 
 const ACTIVITY_COLUMNS = ['activity', 'count', 'last', 'average', 'max'];
@@ -195,7 +195,7 @@ export class QcEquipmentDetailsDialog {
   protected readonly since =
     this.equipment.minutesSinceLastVisit === null
       ? null
-      : sinceLastVisitLabel(this.equipment.minutesSinceLastVisit, this.data.rangeIsPreset);
+      : sinceLastVisitLabel(this.equipment.minutesSinceLastVisit, this.data.endsNow);
 
   protected readonly visits: readonly TimelineVisit[] = this.data.visits
     .filter((visit) => visit.equipmentId === this.equipment.equipmentId)

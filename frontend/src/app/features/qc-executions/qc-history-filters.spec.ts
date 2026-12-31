@@ -7,20 +7,23 @@ describe('toQcExecutionFilters', () => {
     expect(toQcExecutionFilters(NO_QC_HISTORY_FILTER)).toEqual({});
   });
 
-  it('sends a chosen range as the whole of each Tehran day', () => {
+  it('sends the chosen shifts', () => {
+    const shifts = [{ date: '1405/07/01', name: 'صبح' }];
+
+    expect(
+      toQcExecutionFilters({ ...NO_QC_HISTORY_FILTER, timeFilter: { kind: 'shifts', shifts } }),
+    ).toEqual({ shifts });
+  });
+
+  it('sends a free range with its last minute whole, an open end left open', () => {
+    const to = '2026-09-24T20:29:00.000Z';
+
     expect(
       toQcExecutionFilters({
         ...NO_QC_HISTORY_FILTER,
-        from: new Date(2026, 8, 23),
-        to: new Date(2026, 8, 24),
+        timeFilter: { kind: 'range', from: undefined, to },
       }),
-    ).toEqual({ from: '2026-09-22T20:30:00.000Z', to: '2026-09-24T20:29:59.999Z' });
-  });
-
-  it('leaves an open end of the range open', () => {
-    expect(toQcExecutionFilters({ ...NO_QC_HISTORY_FILTER, to: new Date(2026, 8, 24) })).toEqual({
-      to: '2026-09-24T20:29:59.999Z',
-    });
+    ).toEqual({ to: '2026-09-24T20:29:59.999Z' });
   });
 
   it('sends the chosen equipment, activity and recorder, and the tracking number trimmed', () => {

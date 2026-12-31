@@ -1,13 +1,10 @@
-import { tehranDayEnd, tehranDayStart } from '../../core/date/tehran-day-bounds';
 import { AppQcExecutionFilters } from '../../core/qc/qc-executions-gateway';
+import { AppTimeFilter } from '../../ui/time-filter-dialog/time-filter';
+import { qcTimeCriteria } from './qc-time-criteria';
 
-/**
- * What the QC records' filters hold (issue #119). `''` is «همه» for the three pickers; `from`/`to`
- * are the days the date-only fields wrote (local midnights), `null` while open.
- */
+/** What the QC records' filters hold (issue #119). `''` is «همه» for the three pickers. */
 export interface QcHistoryFilter {
-  readonly from: Date | null;
-  readonly to: Date | null;
+  readonly timeFilter: AppTimeFilter | undefined;
   readonly equipmentId: string;
   readonly activityId: string;
   readonly performedById: string;
@@ -15,28 +12,24 @@ export interface QcHistoryFilter {
 }
 
 export const NO_QC_HISTORY_FILTER: QcHistoryFilter = {
-  from: null,
-  to: null,
+  timeFilter: undefined,
   equipmentId: '',
   activityId: '',
   performedById: '',
   trackingNumber: '',
 };
 
-/**
- * The filters as the API takes them: each day of the range as the whole **Tehran** day (records are
- * shown on Tehran's clock, so a day means the same on both sides), every blank one left off.
- */
-export function toQcExecutionFilters(filter: QcHistoryFilter): AppQcExecutionFilters {
-  const trackingNumber = filter.trackingNumber.trim();
-  const entries: [keyof AppQcExecutionFilters, string | undefined][] = [
-    ['from', filter.from === null ? undefined : tehranDayStart(filter.from)],
-    ['to', filter.to === null ? undefined : tehranDayEnd(filter.to)],
-    ['equipmentId', filter.equipmentId],
-    ['activityId', filter.activityId],
-    ['performedById', filter.performedById],
-    ['trackingNumber', trackingNumber],
-  ];
+/** The filters as the API takes them, every blank one left off. */
+export function toQcExecutionFilters({
+  timeFilter,
+  trackingNumber,
+  ...ids
+}: QcHistoryFilter): AppQcExecutionFilters {
+  const entries = Object.entries({
+    ...qcTimeCriteria(timeFilter),
+    ...ids,
+    trackingNumber: trackingNumber.trim(),
+  });
   return Object.fromEntries(
     entries.filter(([, value]) => value !== undefined && value !== ''),
   ) as AppQcExecutionFilters;

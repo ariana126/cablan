@@ -15,6 +15,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Role } from '../../api/model';
 import { signInAs } from '../../core/identity/testing/sign-in-as';
 import { provideJalaliDateAdapter } from '../../core/material/jalali-date-adapter';
+import { AppQcDashboard } from '../../core/qc/qc-executions-gateway';
+import { AppTimeFilter, timeFilterChipLabel } from '../../ui/time-filter-dialog/time-filter';
+import {
+  TimeFilterDialog,
+  TimeFilterDialogData,
+} from '../../ui/time-filter-dialog/time-filter-dialog';
 import { QcEquipmentDetailsDialog } from './qc-equipment-details-dialog';
 import { QcExecutionDetailsDialog } from './qc-execution-details-dialog';
 import { QcExecutionHistory } from './qc-execution-history';
@@ -33,14 +39,28 @@ const OPTIONS = {
   performers: [{ id: 'u1', name: 'نیکروش' }],
 };
 
-const isDashboard = (request: { url: string }) => request.url === '/api/qc-executions/dashboard';
+const isDashboard = { method: 'POST', url: '/api/qc-executions/dashboard' };
+const isHistory = { method: 'POST', url: '/api/qc-executions/search' };
 
-const paramsOf = (request: TestRequest): Record<string, string> =>
-  Object.fromEntries(
-    request.request.params.keys().map((key) => [key, request.request.params.get(key) ?? '']),
-  );
+/** The last 24 hours, the server's answer where no shift program covers now. */
+const LAST_24_HOURS: AppQcDashboard = {
+  ...DASHBOARD,
+  preset: null,
+  shifts: null,
+  endsNow: true,
+};
 
-async function loaded(role: Role = Role.management) {
+const TWO_MORNINGS: AppTimeFilter = {
+  kind: 'shifts',
+  shifts: [
+    { date: '1405/07/01', name: 'صبح' },
+    { date: '1405/07/02', name: 'صبح' },
+  ],
+};
+const TWO_MORNINGS_LABEL = 'بازه زمانی: صبح ۱۴۰۵/۰۷/۰۱، صبح ۱۴۰۵/۰۷/۰۲';
+const SEPARATE_NOTICE = 'فاصلهٔ بین شیفت‌های جدا از هم حساب نشده است.';
+
+async function loaded(role: Role = Role.management, answer: AppQcDashboard = DASHBOARD) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -55,11 +75,11 @@ async function loaded(role: Role = Role.management) {
   TestBed.inject(ApplicationRef).tick();
   httpMock.expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' }).flush(OPTIONS);
   const first = httpMock.expectOne(isDashboard);
-  const firstParams = paramsOf(first);
-  first.flush(DASHBOARD);
+  const firstBody = first.request.body as unknown;
+  first.flush(answer);
   await fixture.whenStable();
   const root = fixture.nativeElement as HTMLElement;
-  return { fixture, httpMock, root, firstParams };
+  return { fixture, httpMock, root, firstBody };
 }
 
 const settle = async (fixture: { whenStable(): Promise<unknown> }) => {
@@ -113,29 +133,61 @@ function tableRows(root: HTMLElement, header: string): string[][] {
   );
 }
 
-const spyOnDialogs = () =>
+const spyOnDialogs = (result?: unknown) =>
   vi
     .spyOn(TestBed.inject(MatDialog), 'open')
-    .mockReturnValue({ afterClosed: () => of(undefined) } as MatDialogRef<unknown, unknown>);
+    .mockReturnValue({ afterClosed: () => of(result) } as MatDialogRef<unknown, unknown>);
+
+const timeButton = (root: HTMLElement) =>
+  root.querySelector<HTMLButtonElement>('button[aria-label^="فیلتر بازه زمانی"]');
+
+/** Opens «بازه زمانی»'s dialog, which answers with `result` at once. */
+function chooseTime(root: HTMLElement, result: unknown): TimeFilterDialogData {
+  const open = spyOnDialogs(result);
+  timeButton(root)?.click();
+  TestBed.inject(ApplicationRef).tick();
+  expect(open).toHaveBeenLastCalledWith(TimeFilterDialog, expect.anything());
+  return open.mock.lastCall?.[1]?.data as TimeFilterDialogData;
+}
+
+const rangeLine = (root: HTMLElement) =>
+  root.querySelector('.qc-dashboard__range')?.textContent?.trim();
+
+const statuses = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('[role="status"]')).map((status) => status.textContent?.trim());
 
 describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  it('is headed «پایش بازرسی حین تولید» and opens on the last 24 hours, with no filter', async () => {
-    const { root, firstParams } = await loaded();
+  it('is headed «پایش بازرسی حین تولید», and leaves the time it opens on to the server', async () => {
+    const { root, firstBody } = await loaded();
 
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('پایش بازرسی حین تولید');
-    expect(firstParams).toEqual({ period: '24h' });
-    expect(fieldLabelled(root, 'بازه زمانی')?.textContent).toContain('۲۴ ساعت اخیر');
+    expect(firstBody).toEqual({});
+    expect(rangeLine(root)).toBe('بازه زمانی: روز قبلی');
+    expect(timeButton(root)?.getAttribute('aria-label')).toBe(
+      'فیلتر بازه زمانی، ۲ مقدار انتخاب شده',
+    );
   });
 
-  it('states the applied range from the answer, Jalali on Tehran’s clock', async () => {
-    const { root } = await loaded();
+  it('states the last 24 hours by their bounds, where no shift program covers now', async () => {
+    const { root } = await loaded(Role.management, LAST_24_HOURS);
 
-    expect(root.querySelector('.qc-dashboard__range')?.textContent?.trim()).toBe(
+    expect(rangeLine(root)).toBe(
       'بازه اعمال‌شده: ۱۴۰۵/۰۷/۰۱ ۰۰:۰۰ تا ۱۴۰۵/۰۷/۰۱ ۲۳:۵۹ (به وقت تهران)',
     );
+    expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
+    expect(chooseTime(root, undefined).current).toBeUndefined();
+  });
+
+  it('has no range band of its own', async () => {
+    const { root } = await loaded();
+
+    expect(fieldLabelled(root, 'بازه زمانی')).toBeUndefined();
+    expect(fieldLabelled(root, 'از تاریخ')).toBeUndefined();
+    expect(buttonNamed(root, 'اعمال بازه')).toBeUndefined();
+    expect(root.textContent).not.toContain('بازه دلخواه');
   });
 
   it('shows the four summary figures', async () => {
@@ -172,7 +224,7 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
       'اکسترودر 1',
       '۲',
       '۳',
-      '۱۴۰۵/۰۷/۰۱ ۱۰:۳۰ ۳ ساعت و ۲۰ دقیقه پیش',
+      '۱۴۰۵/۰۷/۰۱ ۱۰:۳۰ ۳ ساعت و ۲۰ دقیقه پیش از پایان بازه',
       '۲ ساعت',
       '۲ ساعت',
       'نیکروش',
@@ -200,49 +252,176 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
       data: {
         equipment: EXTRUDER,
         visits: DASHBOARD.visits,
-        rangeIsPreset: true,
+        endsNow: false,
       },
     });
   });
 
-  it('asks again for a preset period, as the server’s own range', async () => {
-    const { fixture, root, httpMock } = await loaded();
+  describe('the time filter', () => {
+    it('opens its dialog on what the server chose, with the shift calendar to read', async () => {
+      const { root, httpMock } = await loaded();
 
-    await choose(fixture, root, 'بازه زمانی', '۷ روز اخیر');
+      const data = chooseTime(root, undefined);
 
-    const request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toEqual({ period: '7d' });
-    request.flush(DASHBOARD);
-    await fixture.whenStable();
+      expect(data.current).toEqual({
+        kind: 'shifts',
+        shifts: DASHBOARD.shifts,
+        preset: 'previous-day',
+      });
+      expect(data.bothBounds).toBe(true);
+      httpMock.expectNone(isDashboard);
+      data.loadDays('2026-09-23', '2026-09-24').subscribe();
+      httpMock.expectOne('/api/shift-calendar/days?from=2026-09-23&to=2026-09-24').flush([]);
+      data.loadPreset('previous').subscribe();
+      httpMock.expectOne('/api/shift-calendar/recent-shifts?preset=previous').flush([]);
+    });
+
+    it('asks for the shifts chosen, and names them', async () => {
+      const { fixture, root, httpMock } = await loaded();
+
+      chooseTime(root, TWO_MORNINGS);
+
+      const request = httpMock.expectOne(isDashboard);
+      expect(request.request.body).toEqual({ shifts: TWO_MORNINGS.shifts });
+      // Until the answer comes, the line is of the one still on screen.
+      expect(rangeLine(root)).toBe('بازه زمانی: روز قبلی');
+      request.flush({ ...DASHBOARD, preset: null, shifts: TWO_MORNINGS.shifts });
+      await fixture.whenStable();
+      expect(rangeLine(root)).toBe(TWO_MORNINGS_LABEL);
+      expect(chooseTime(root, '').current).toEqual(TWO_MORNINGS);
+      httpMock.expectNone(isDashboard);
+    });
+
+    it('keeps the name of a preset chosen in the dialog, whose shifts are what it asks for', async () => {
+      const { fixture, root, httpMock } = await loaded();
+
+      chooseTime(root, { ...TWO_MORNINGS, preset: 'previous-week' });
+
+      const request = httpMock.expectOne(isDashboard);
+      expect(request.request.body).toEqual({ shifts: TWO_MORNINGS.shifts });
+      request.flush({ ...DASHBOARD, preset: null, shifts: TWO_MORNINGS.shifts });
+      await fixture.whenStable();
+      expect(rangeLine(root)).toBe('بازه زمانی: هفته قبلی');
+    });
+
+    it('asks for a free range by its bounds, and states it', async () => {
+      const { fixture, root, httpMock } = await loaded();
+      const range: AppTimeFilter = {
+        kind: 'range',
+        from: '2026-09-22T20:30:00.000Z',
+        to: '2026-09-23T20:29:00.000Z',
+      };
+
+      chooseTime(root, range);
+
+      const request = httpMock.expectOne(isDashboard);
+      expect(request.request.body).toEqual({ from: range.from, to: '2026-09-23T20:29:59.999Z' });
+      request.flush({ ...DASHBOARD, preset: null, shifts: null });
+      await fixture.whenStable();
+      expect(rangeLine(root)).toBe(timeFilterChipLabel(range));
+      expect(timeButton(root)?.getAttribute('aria-label')).toBe(
+        'فیلتر بازه زمانی، ۱ مقدار انتخاب شده',
+      );
+    });
+
+    it('answers the second choice alone when it comes while the first is being read', async () => {
+      const { fixture, root, httpMock } = await loaded();
+      chooseTime(root, { ...TWO_MORNINGS, preset: 'previous-week' });
+      const first = httpMock.expectOne(isDashboard);
+
+      chooseTime(root, TWO_MORNINGS);
+
+      expect(first.cancelled).toBe(true);
+      httpMock.expectOne(isDashboard).flush({
+        ...DASHBOARD,
+        preset: null,
+        shifts: TWO_MORNINGS.shifts,
+        summary: { ...DASHBOARD.summary, visitCount: 7 },
+      });
+      await fixture.whenStable();
+      expect(rangeLine(root)).toBe(TWO_MORNINGS_LABEL);
+      expect(
+        Array.from(root.querySelectorAll('.stat-tile__value')).map((value) =>
+          value.textContent?.trim(),
+        ),
+      ).toContain('۷');
+    });
+
+    it('drops a cleared choice at once, even when the read after it fails', async () => {
+      const { fixture, root, httpMock } = await loaded();
+      chooseTime(root, TWO_MORNINGS);
+      httpMock.expectOne(isDashboard).flush({
+        ...DASHBOARD,
+        preset: null,
+        shifts: TWO_MORNINGS.shifts,
+      });
+      await fixture.whenStable();
+      const nothingChosen = () => {
+        expect(timeButton(root)?.getAttribute('aria-label')).toBe('فیلتر بازه زمانی');
+        expect(chooseTime(root, undefined).current).toBeUndefined();
+      };
+
+      buttonNamed(root, 'پاک کردن فیلترها')?.click();
+      TestBed.inject(ApplicationRef).tick();
+      nothingChosen();
+
+      httpMock.expectOne(isDashboard).flush(null, { status: 500, statusText: 'Server Error' });
+      await fixture.whenStable();
+      nothingChosen();
+      // The figures still on screen are of the choice, and so is the line over them.
+      expect(rangeLine(root)).toBe(TWO_MORNINGS_LABEL);
+    });
+
+    it('says that the time between separate shifts isn’t counted, only when they are', async () => {
+      const { fixture, root, httpMock } = await loaded();
+      expect(root.textContent).not.toContain(SEPARATE_NOTICE);
+
+      chooseTime(root, TWO_MORNINGS);
+      httpMock.expectOne(isDashboard).flush({ ...DASHBOARD, separateShifts: true });
+      await fixture.whenStable();
+
+      expect(statuses(root)).toContain(SEPARATE_NOTICE);
+    });
   });
 
-  it('asks again with each filter, and clears them all back to the last 24 hours', async () => {
+  it('asks again with each filter, and clears them all, the time too', async () => {
     const { fixture, root, httpMock } = await loaded();
 
     await choose(fixture, root, 'تجهیز', 'اکسترودر 1');
     let request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toEqual({ period: '24h', equipmentId: 'e1' });
+    expect(request.request.body).toEqual({ equipmentId: 'e1' });
     request.flush(DASHBOARD);
     await fixture.whenStable();
 
     await choose(fixture, root, 'بازرس', 'نیکروش');
     request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toEqual({ period: '24h', equipmentId: 'e1', performedById: 'u1' });
+    expect(request.request.body).toEqual({ equipmentId: 'e1', performedById: 'u1' });
     request.flush(DASHBOARD);
+    await fixture.whenStable();
+
+    chooseTime(root, TWO_MORNINGS);
+    request = httpMock.expectOne(isDashboard);
+    expect(request.request.body).toEqual({
+      shifts: TWO_MORNINGS.shifts,
+      equipmentId: 'e1',
+      performedById: 'u1',
+    });
+    request.flush({ ...DASHBOARD, preset: null, shifts: TWO_MORNINGS.shifts });
     await fixture.whenStable();
 
     await choose(fixture, root, 'فعالیت QC', 'بازرسی ابعادی');
     request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toMatchObject({ activityId: 'q1' });
+    expect(request.request.body).toMatchObject({ activityId: 'q1' });
     request.flush(DASHBOARD);
     await fixture.whenStable();
 
     buttonNamed(root, 'پاک کردن فیلترها')?.click();
     TestBed.inject(ApplicationRef).tick();
     request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toEqual({ period: '24h' });
+    expect(request.request.body).toEqual({});
     request.flush(DASHBOARD);
     await fixture.whenStable();
+    expect(rangeLine(root)).toBe('بازه زمانی: روز قبلی');
   });
 
   it('filters by tracking number once typing pauses', async () => {
@@ -258,68 +437,23 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
       TestBed.inject(ApplicationRef).tick();
       return httpMock.expectOne(isDashboard);
     });
-    expect(paramsOf(request)).toEqual({ period: '24h', trackingNumber: 'TR-1' });
+    expect(request.request.body).toEqual({ trackingNumber: 'TR-1' });
     request.flush(DASHBOARD);
     await fixture.whenStable();
   });
 
-  it('reveals the custom range on the range last applied, asking nothing until it is applied', async () => {
-    const { fixture, root, httpMock } = await loaded();
-
-    await choose(fixture, root, 'بازه زمانی', 'بازه دلخواه');
-    await fixture.whenStable();
-
-    httpMock.expectNone(isDashboard);
-    const fromDate = fieldLabelled(root, 'از تاریخ')?.querySelector('input');
-    const toTime = fieldLabelled(root, 'تا ساعت')?.querySelector('input');
-    // The pickers' own display format (core/material/jalali-date-adapter.ts), Latin digits.
-    expect(fromDate?.value).toBe('1405/07/01');
-    expect(toTime?.value).toBe('23:59');
-
-    buttonNamed(root, 'اعمال بازه')?.click();
-    TestBed.inject(ApplicationRef).tick();
-
-    const request = httpMock.expectOne(isDashboard);
-    expect(paramsOf(request)).toEqual({
-      from: '2026-09-22T20:30:00.000Z',
-      to: '2026-09-23T20:29:59.999Z',
-    });
-    request.flush(DASHBOARD);
-    await fixture.whenStable();
-  });
-
-  it('refuses a custom range whose end is before its start, under the end', async () => {
-    const { fixture, root, httpMock } = await loaded();
-    await choose(fixture, root, 'بازه زمانی', 'بازه دلخواه');
-    await fixture.whenStable();
-    const page = fixture.debugElement.componentInstance as QcExecutionsPage;
-
-    page['customModel'].set({ from: new Date(2026, 8, 23, 9, 0), to: new Date(2026, 8, 23, 8, 0) });
-    buttonNamed(root, 'اعمال بازه')?.click();
-    await settle(fixture);
-
-    httpMock.expectNone(isDashboard);
-    expect(root.querySelector('mat-error')?.textContent?.trim()).toBe(
-      'زمان پایان نباید پیش از زمان شروع باشد.',
-    );
-  });
-
-  it('words the time since the last visit for the answer shown, not the range still loading', async () => {
+  it('words the time since the last visit for the answer shown, not the one still loading', async () => {
     const { fixture, root, httpMock } = await loaded();
     const sinceLastVisit = () => tableRows(root, 'تجهیز')[0][3];
 
-    await choose(fixture, root, 'بازه زمانی', 'بازه دلخواه');
-    await fixture.whenStable();
-    buttonNamed(root, 'اعمال بازه')?.click();
-    TestBed.inject(ApplicationRef).tick();
+    chooseTime(root, TWO_MORNINGS);
     const request = httpMock.expectOne(isDashboard);
+    expect(sinceLastVisit()).toBe('۱۴۰۵/۰۷/۰۱ ۱۰:۳۰ ۳ ساعت و ۲۰ دقیقه پیش از پایان بازه');
+
+    request.flush({ ...DASHBOARD, endsNow: true });
+    await fixture.whenStable();
 
     expect(sinceLastVisit()).toBe('۱۴۰۵/۰۷/۰۱ ۱۰:۳۰ ۳ ساعت و ۲۰ دقیقه پیش');
-
-    request.flush(DASHBOARD);
-    await fixture.whenStable();
-
-    expect(sinceLastVisit()).toBe('۱۴۰۵/۰۷/۰۱ ۱۰:۳۰ ۳ ساعت و ۲۰ دقیقه پیش از پایان بازه');
   });
 
   it('lists the inspectors and places each one’s visits on a timeline, each mark named', async () => {
@@ -410,9 +544,7 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
     buttonNamed(root, 'سوابق فعالیت‌ها')?.click();
     TestBed.inject(ApplicationRef).tick();
     httpMock.expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' }).flush(OPTIONS);
-    httpMock
-      .expectOne((request) => request.url === '/api/qc-executions')
-      .flush({ executions: [EXECUTION], counts: [] });
+    httpMock.expectOne(isHistory).flush({ executions: [EXECUTION], counts: [] });
     await fixture.whenStable();
     const open = spyOnDialogs();
 
@@ -433,9 +565,7 @@ describe('QcExecutionsPage — the inspection monitoring dashboard', () => {
     buttonNamed(root, 'سوابق فعالیت‌ها')?.click();
     TestBed.inject(ApplicationRef).tick();
     httpMock.expectOne({ method: 'GET', url: '/api/qc-executions/filter-options' }).flush(OPTIONS);
-    httpMock
-      .expectOne((request) => request.url === '/api/qc-executions')
-      .flush({ executions: [EXECUTION], counts: [] });
+    httpMock.expectOne(isHistory).flush({ executions: [EXECUTION], counts: [] });
     await fixture.whenStable();
 
     const history = fixture.debugElement.query(By.directive(QcExecutionHistory))
