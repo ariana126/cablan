@@ -52,6 +52,15 @@ nothing. Its concurrency group `deploy-staging` does not cancel-in-progress, and
 - Each build job has **`timeout-minutes: 15`** — GitHub-hosted pushes to Hamravesh's registry have
   hung for 20+ minutes (2026-12-07, 2026-12-09). There is no fallback: when a build job fails or
   times out, `deploy` is skipped and nothing is staged; re-run it (`gh run rerun <run-id> --failed`).
+  Only the backend stalls: its `npm ci` layer is far bigger than anything the frontend pushes, and it is
+  uploaded on every deploy, because a fresh runner rebuilds it with a new digest. Of 45 backend pushes from
+  2026-12-15 to 2026-12-31, 19 hit the limit. npm's download cache, half of that layer, is therefore kept out
+  of the image. If pushes still stall, the options not yet taken, best first:
+  1. **Don't upload the layer when dependencies are unchanged**: keep the Docker build cache between runs
+     (GitHub Actions cache), and install packages before copying `prisma/`, with `prisma generate` in a layer
+     of its own. Today `postinstall` runs it, so every migration rebuilds the big layer.
+  2. **Limit each push attempt to about 5 minutes and retry.** A safety net only: healthy pushes took under
+     about 5 minutes, but stalls cluster for an hour or more, so quick retries often meet the same one.
 - `deploy` (GitHub-hosted too) connects to the team server over SSH as `cablan-deploy`, sending the
   full commit SHA as the command and the registry password on stdin, then sets a
   **`deploy/staging` success commit status** on the deployed SHA — the record the production gate
