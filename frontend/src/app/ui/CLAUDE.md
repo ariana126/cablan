@@ -68,6 +68,15 @@ Designs in `docs/superpowers/specs/`: `2026-12-21-phone-top-bar-returns-on-scrol
 - Removing the last value's chip lifts the filter (`withoutFilterValue`).
 - «انتخاب همه» acts on what the search shows alone. Hidden values that were ticked stay ticked.
 
+## The time filter
+
+- **A page hosts `time-filter-dialog/` with two functions** that read the shift calendar, as
+  `features/audit-log/audit-log-page.ts` does. The endpoints behind them admit the shift planners alone, so a page with
+  other roles settles that first.
+- **A preset is resolved by the server, never here**: its clock and calendar say what «امروز» is.
+- **Bind a `mat-chip-listbox`'s `[value]`, never `[selected]` on its chips.** It keeps what was last tapped, and selects
+  that again when its chips change.
+
 ## Icons
 
 - **Every Material button, menu item and drawer entry has a leading icon**, new ones as `<mat-icon appIcon="…" />`. The

@@ -8,6 +8,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-31 | [classify-starred-product](2026-12-31-classify-starred-product.md) | [spec](../specs/2026-12-31-classify-starred-product-design.md) | landed | 1h 48m | 2h 8m | 172k | 26.9M | 1 | 0 | 1 |
 | 2026-12-31 | [module-based-menu](2026-12-31-module-based-menu.md) | [spec](../specs/2026-12-31-module-based-menu-design.md) | landed | 1h 12m | 1h 25m | 114k | 19.0M | 3 | 1 | 0 |
+| 2026-12-30 | [shift-time-filter-audit-log](2026-12-30-shift-time-filter-audit-log.md) | [spec](../specs/2026-12-30-shift-time-filter-audit-log-design.md) | landed | 2h 40m | 3h 3m | 205k | 27.9M | 1 | 0 | 1 |
 | 2026-12-30 | [qc-dashboard-reported-issues](2026-12-30-qc-dashboard-reported-issues.md) | [spec](../specs/2026-12-30-qc-dashboard-reported-issues-design.md) | landed | 1h 25m | 1h 21m | 103k | 17.5M | 1 | 0 | 0 |
 | 2026-12-30 | [qc-record-result-ok-or-issue](2026-12-30-qc-record-result-ok-or-issue.md) | [spec](../specs/2026-12-30-qc-record-result-ok-or-issue-design.md) | landed | 2h 35m | 2h 41m | 218k | 34.6M | 1 | 0 | 3 |
 | 2026-12-29 | [rename-inspection-roles](2026-12-29-rename-inspection-roles.md) | [spec](../specs/2026-12-29-rename-inspection-roles-design.md) | landed | 39m | 40m | 40k | 5.2M | 1 | 0 | 0 |
