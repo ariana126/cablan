@@ -145,9 +145,12 @@ found by its MI's id, pinned or not.
   in the database. A new read of many daily BOMs does the same.
 - **A filter left out is unfiltered; `[]` matches nothing.** Never default one to `[]`. Among the reviewers, `''` means
   "no reviewer".
-- **The dashboard uses the report's own filters and `toWhereInput`**, so a change to the report's approval filters
-  changes it too. Its searches by order and tracking number are its own, and **don't turn Persian digits into English
-  ones**, so «۶۰۰۱» doesn't find 6001.
+- **A shift filter is resolved before the read port.** Each handler passes its filters through `ShiftWindowsResolver`,
+  which asks framework's `ShiftCalendarReader` for the windows; the ports filter by `registeredInWindows` and ignore
+  `shifts`, so a new read that skips the resolver is silently unfiltered.
+- **The dashboard uses the report's own filters and `toWhereInput`**, so a change to the report's approval or shift
+  filters changes it too. Its searches by order and tracking number are its own, and **don't turn Persian digits into
+  English ones**, so «۶۰۰۱» doesn't find 6001.
 - An unknown product on the dashboard is an empty list, not a 404.
 - **The Reporter («گزارشگیر») writes nothing here and reads everything**: the reports exist for them. The QC inspector
   writes daily BOMs but reaches neither the dashboard nor the orders, only the lookup of an order by its number.

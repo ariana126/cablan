@@ -6,6 +6,7 @@ Duration is from the first to the last message on the feature's branches, waitin
 
 | Date | Feature | Spec | Outcome | Duration | Active | Output tokens | All tokens | CI rounds | CI failed | Fix rounds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-31 | [shift-time-filter-boms](2026-12-31-shift-time-filter-boms.md) | [spec](../specs/2026-12-31-shift-time-filter-boms-design.md) | landed | 2h 38m | 2h 48m | 229k | 37.5M | 2 | 0 | 0 |
 | 2026-12-31 | [classify-starred-product](2026-12-31-classify-starred-product.md) | [spec](../specs/2026-12-31-classify-starred-product-design.md) | landed | 1h 48m | 2h 8m | 172k | 26.9M | 1 | 0 | 1 |
 | 2026-12-31 | [module-based-menu](2026-12-31-module-based-menu.md) | [spec](../specs/2026-12-31-module-based-menu-design.md) | landed | 1h 12m | 1h 25m | 114k | 19.0M | 3 | 1 | 0 |
 | 2026-12-30 | [shift-time-filter-audit-log](2026-12-30-shift-time-filter-audit-log.md) | [spec](../specs/2026-12-30-shift-time-filter-audit-log-design.md) | landed | 2h 40m | 3h 3m | 205k | 27.9M | 1 | 0 | 1 |

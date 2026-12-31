@@ -20,6 +20,8 @@ For the features in `specs/bom-analyzing/`, their steps, `screenplay/bom-analyzi
   newest registration, or a daily BOM registered afterwards would fall outside «امروز».
 - **daily-bom-edit-details opens the dashboard with no date range.** Its scenarios move the clock back, so what the
   background registered is later than "now" and no range up to today holds it.
+- **The dashboard fixtures register times as UTC**, 3.5 hours behind Tehran, so near a shift boundary a daily BOM falls
+  in another shift than its table's time suggests.
 - «آخرین» in resampling-bom is decided by the registration time, so each registration lets a minute pass.
 
 ## What would pass, or fail, for the wrong reason

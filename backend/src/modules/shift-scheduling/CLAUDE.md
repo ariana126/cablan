@@ -31,6 +31,8 @@ assigned to one.
 
 ## HTTP
 
+- **The calendar's reads are for every role (`SHIFT_CALENDAR_READER_ROLES`); correcting a day and the programs are
+  for the planners.** A new route on `ShiftCalendarController` names its own `@Roles()`: the class has none.
 - **Dates go in Gregorian (`2027-01-06`) and come out Jalali (`1405/10/16`)**, in problems too. A `dayIndex` counts
   from 1.
 - `GET shift-calendar/current` writes its response by hand: Nest answers a returned `null` with an empty body, which

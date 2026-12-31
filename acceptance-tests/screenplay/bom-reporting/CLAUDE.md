@@ -12,6 +12,9 @@ header comment of each module gives its doors.
 
 - A row's time and author can't be sent: they come from the clock and the session, so each row freezes the one and logs
   its author in after that.
+- **«تاریخ و زمان ثبت» is registered as UTC**, matching the browser's zone, which the free range picks in. A shift is a
+  span of Tehran time, so a scenario that filters by shifts registers it as Tehran time instead, or 16:45 would land in
+  the night.
 - **The order of a table's rows matters**: it is the order of the MI's lines, and so of the export's columns.
 - **exporting-bom's standard weights are read ahead.** «… با مجموع وزن مواد اولیه N …» comes after daily BOMs that already
   lock the standard BOM, so a `Before` hook reads the totals off the pickle, the background registers with them and the

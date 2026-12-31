@@ -274,7 +274,8 @@ accounting database, read-only. Its rules are in `backend/src/modules/finance/CL
 - A dev stack may read the real Nosa from a whitelisted machine. Every call then hits the live accounting
   database, so keep them light. A 503 `sales-data-unavailable` there means Nosa is unreachable, not a bug.
 - Finance is isolated from the QC and maintenance side, both ways. Only the System Admin, `sales_accountant`,
-  `sales_manager` and `treasurer` reach it, and those three roles reach nothing else. The treasurer gets only
+  `sales_manager` and `treasurer` reach it, and those three roles reach nothing else but reading the shift
+  calendar, which is every role's. The treasurer gets only
   «دریافت پرداخت», where receipts are allocated to sales; the two sales roles get all of finance but that page.
 
 ## The dependency runs one way

@@ -40,7 +40,7 @@ Browser tests outside this project find these by role, name, class and position.
 - The two number searches are plain text inputs, «شماره سفارش» and «شماره ردیابی», in the group «جست‌وجوی شماره». Not
   `app-table-search`, which is a searchbox by default. The approval filters are in the group «فیلتر تایید».
 - **«پاک کردن فیلترها» is on the page once**: beside the filters' summary, or in the empty state when there are no
-  products.
+  products. So the time filter's chip is an `inline` `app-active-filters`, without «پاک کردن همه».
 - **«تایید» and «عدم تایید» are in the card's body**, because its header is itself a button. `aria-describedby` tells them
   apart by the order number. The rejection dialog's submit is «عدم تایید» too; the page behind it is hidden then.
 - The pencils are «ویرایش وزن مواد اولیه {material} جز {component}» and «ویرایش توضیحات», and the edit details' list is

@@ -233,7 +233,8 @@ each with its reason.
   role, and a deleted user until the token expires. Only identity's `me` and `GET /features` do that, on
   purpose. `src/route-roles.spec.ts` pins who reaches what.
 - `src/framework/domain/role.ts` says what each role is for and has the lists to name (`PRODUCTION_ROLES`,
-  `PRODUCTION_OVERSIGHT_ROLES`, `FINANCE_ROLES`, `RECEIPT_TRIAGE_ROLES`, `SHIFT_PLANNER_ROLES`).
+  `PRODUCTION_OVERSIGHT_ROLES`, `FINANCE_ROLES`, `RECEIPT_TRIAGE_ROLES`, `SHIFT_PLANNER_ROLES`,
+  `SHIFT_CALENDAR_READER_ROLES`).
 - **A System Admin exception compares with `Role.SystemAdmin` itself.** The factory manager does almost
   everything else, and must fall on the other side.
 
