@@ -1,0 +1,3353 @@
+{
+  "schema": 1,
+  "round": "2027-01-02",
+  "date": "2027-01-02",
+  "since": "2026-12-29",
+  "checks": {
+    "security-audit-backend": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "security-audit-backend-baseline-browser-mapping-c4b80737",
+          "check": "security-audit-backend",
+          "title": "development, moderate: baseline-browser-mapping: baseline-browser-mapping process termination on invalid input causes denial of service (GHSA-w5vr-8v7q-w6rv); npm audit fix solves it",
+          "place": "baseline-browser-mapping"
+        },
+        {
+          "id": "security-audit-backend-brace-expansion-72b7f27c",
+          "check": "security-audit-backend",
+          "title": "development, high: brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion (GHSA-6j4f-fj2g-mc7p) and 4 more; npm audit fix solves it",
+          "place": "brace-expansion"
+        },
+        {
+          "id": "security-audit-backend-browserslist-7b90446e",
+          "check": "security-audit-backend",
+          "title": "development, high: browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats) (GHSA-73wf-gq98-2v4g) and 1 more; npm audit fix solves it",
+          "place": "browserslist"
+        },
+        {
+          "id": "security-audit-backend-cross-spawn-914fdde3",
+          "check": "security-audit-backend",
+          "title": "production, critical: cross-spawn: Command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m) and 2 more; npm audit fix solves it",
+          "place": "cross-spawn"
+        },
+        {
+          "id": "security-audit-backend-deepmerge-ts-a0c769e1",
+          "check": "security-audit-backend",
+          "title": "production, high: deepmerge-ts: DeepmergeTS has stack exhaustion when merging recursive object graphs (GHSA-ggr8-5vv4-36mx); npm audit fix solves it",
+          "place": "deepmerge-ts"
+        },
+        {
+          "id": "security-audit-backend-effect-fbe72d89",
+          "check": "security-audit-backend",
+          "title": "production, high: effect: ReDoS in Schema.TemplateLiteral compiled regex (GHSA-7589-6fvf-x4pw); npm audit fix solves it",
+          "place": "effect"
+        },
+        {
+          "id": "security-audit-backend-fast-copy-adeb46e5",
+          "check": "security-audit-backend",
+          "title": "development, moderate: fast-copy: Stack exhaustion in fast-copy when copying deeply-nested values (GHSA-jggr-w7fw-pc2j); npm audit fix solves it",
+          "place": "fast-copy"
+        },
+        {
+          "id": "security-audit-backend-fast-uri-08c7abdd",
+          "check": "security-audit-backend",
+          "title": "production, high: fast-uri: fast-uri vulnerable to host confusion via skipped IDN canonicalization on scheme-relative references (GHSA-5jgf-p345-68v8) and 10 more; npm audit fix solves it",
+          "place": "fast-uri"
+        },
+        {
+          "id": "security-audit-backend-glob-3d8a28dd",
+          "check": "security-audit-backend",
+          "title": "development, moderate: glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal (GHSA-3g3m-2fjr-6pw4) and 3 more; the fix is @nestjs/cli 12.1.0, a breaking change",
+          "place": "glob"
+        },
+        {
+          "id": "security-audit-backend-handlebars-a9af07e9",
+          "check": "security-audit-backend",
+          "title": "development, critical: handlebars: JavaScript Injection via AST Type Confusion in compile (bypass of CVE-2026-33937) (GHSA-8r5x-fm3f-whwj) and 2 more; npm audit fix solves it",
+          "place": "handlebars"
+        },
+        {
+          "id": "security-audit-backend-js-yaml-cf95d1f9",
+          "check": "security-audit-backend",
+          "title": "production, high: js-yaml: maxTotalMergeKeys does not limit CPU use for empty merge sources (GHSA-2883-xcg3-v3hh) and 2 more; npm audit fix solves it",
+          "place": "js-yaml"
+        },
+        {
+          "id": "security-audit-backend-minimatch-97a4c2c1",
+          "check": "security-audit-backend",
+          "title": "development, moderate: minimatch: minimatch.escape() output matches more or less than the literal input (GHSA-c859-jr93-m5j4) and 1 more; the fix is @nestjs/cli 12.1.0, a breaking change",
+          "place": "minimatch"
+        },
+        {
+          "id": "security-audit-backend-mysql2-dd876f8c",
+          "check": "security-audit-backend",
+          "title": "production, high: mysql2: Auth Plugin Downgrade to mysql_clear_password Leaks Plaintext Credentials (GHSA-3f6p-5ww8-9rcr) and 2 more; npm audit fix solves it",
+          "place": "mysql2"
+        },
+        {
+          "id": "security-audit-backend-proxy-addr-c45db494",
+          "check": "security-audit-backend",
+          "title": "production, critical: proxy-addr: proxy-addr vulnerable to IP spoofing via IPv4-mapped IPv6 trust subnet (GHSA-jqcg-44mw-7w3h); npm audit fix solves it",
+          "place": "proxy-addr"
+        },
+        {
+          "id": "security-audit-backend-semver-851f1667",
+          "check": "security-audit-backend",
+          "title": "production, moderate: semver: node-semver has Regular Expression Denial of Service (ReDoS) in range parsing (GHSA-rfgr-cjwv-66j6); npm audit fix solves it",
+          "place": "semver"
+        },
+        {
+          "id": "security-audit-backend-terser-84077674",
+          "check": "security-audit-backend",
+          "title": "development, moderate: terser: Input sourcemap sourcesContent leaks, revealing input source code (GHSA-6jpm-p5cq-9q44); npm audit fix solves it",
+          "place": "terser"
+        }
+      ],
+      "figures": {
+        "production": {
+          "critical": 2,
+          "high": 5,
+          "moderate": 1,
+          "low": 0,
+          "info": 0
+        },
+        "development": {
+          "critical": 1,
+          "high": 2,
+          "moderate": 5,
+          "low": 0,
+          "info": 0
+        }
+      }
+    },
+    "security-audit-frontend": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "security-audit-frontend-js-yaml-6ff8561f",
+          "check": "security-audit-frontend",
+          "title": "development, high: js-yaml: Uncontrolled Resource Consumption (GHSA-2xrw-5p2q-h55j); the fix is orval 7.11.2, a breaking change",
+          "place": "js-yaml"
+        }
+      ],
+      "figures": {
+        "production": {
+          "critical": 0,
+          "high": 0,
+          "moderate": 0,
+          "low": 0,
+          "info": 0
+        },
+        "development": {
+          "critical": 0,
+          "high": 1,
+          "moderate": 0,
+          "low": 0,
+          "info": 0
+        }
+      }
+    },
+    "security-audit-acceptance-tests": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "security-audit-acceptance-tests-axios-b6baaf82",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, high: axios: Prototype-polluted unsubscribe causes an uncaught exception in fetch signal cleanup (GHSA-6746-99mh-37fc) and 1 more; npm audit fix solves it",
+          "place": "axios"
+        },
+        {
+          "id": "security-audit-acceptance-tests-brace-expansion-d0861118",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, high: brace-expansion: DoS via uncontrolled recursion in parseCommaParts causing stack exhaustion (GHSA-6j4f-fj2g-mc7p) and 3 more; npm audit fix solves it",
+          "place": "brace-expansion"
+        },
+        {
+          "id": "security-audit-acceptance-tests-cross-spawn-3e3ad2eb",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, critical: cross-spawn: Command injection on Windows when spawning batch files (GHSA-ghv9-86vm-4v8m) and 2 more; npm audit fix solves it",
+          "place": "cross-spawn"
+        },
+        {
+          "id": "security-audit-acceptance-tests-follow-redirects-9757a94d",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, high: follow-redirects: follow-redirects sensitiveHeaders regex escaping can expose credential headers (GHSA-8r9p-f939-6h3c) and 2 more; npm audit fix solves it",
+          "place": "follow-redirects"
+        },
+        {
+          "id": "security-audit-acceptance-tests-minimatch-76ed37bb",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, moderate: minimatch: minimatch.escape() output matches more or less than the literal input (GHSA-c859-jr93-m5j4) and 1 more; npm audit fix solves it",
+          "place": "minimatch"
+        },
+        {
+          "id": "security-audit-acceptance-tests-semver-2f8f06df",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, moderate: semver: node-semver has Regular Expression Denial of Service (ReDoS) in range parsing (GHSA-rfgr-cjwv-66j6); the fix is @cucumber/cucumber 7.3.2, a breaking change",
+          "place": "semver"
+        },
+        {
+          "id": "security-audit-acceptance-tests-source-map-js-23fe92ce",
+          "check": "security-audit-acceptance-tests",
+          "title": "development, high: source-map-js: source-map-js allows event-loop denial of service through indexed source-map section offsets (GHSA-68fv-2mgg-jv7q); npm audit fix solves it",
+          "place": "source-map-js"
+        }
+      ],
+      "figures": {
+        "production": {
+          "critical": 0,
+          "high": 0,
+          "moderate": 0,
+          "low": 0,
+          "info": 0
+        },
+        "development": {
+          "critical": 1,
+          "high": 4,
+          "moderate": 2,
+          "low": 0,
+          "info": 0
+        }
+      }
+    },
+    "security-code": {
+      "status": "ok",
+      "items": [],
+      "figures": {
+        "findings": 0,
+        "filesScanned": 2273,
+        "filesPartlyRead": 0
+      }
+    },
+    "dead-code-backend": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "dead-code-backend-package.json-ffb5eaae",
+          "check": "dead-code-backend",
+          "title": "unused development dependency: @eslint/eslintrc, line 69",
+          "place": "backend/package.json"
+        },
+        {
+          "id": "dead-code-backend-package.json-08dc53a6",
+          "check": "dead-code-backend",
+          "title": "unused development dependency: source-map-support, line 97",
+          "place": "backend/package.json"
+        },
+        {
+          "id": "dead-code-backend-package.json-7f46ef21",
+          "check": "dead-code-backend",
+          "title": "unused development dependency: ts-loader, line 100",
+          "place": "backend/package.json"
+        },
+        {
+          "id": "dead-code-backend-prisma.config.ts-f78edbbf",
+          "check": "dead-code-backend",
+          "title": "dependency missing from package.json: dotenv, line 3",
+          "place": "backend/prisma.config.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-ef5207f6",
+          "check": "dead-code-backend",
+          "title": "unused export: SystemClock, line 2",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-a0a6ae17",
+          "check": "dead-code-backend",
+          "title": "unused export: DEFAULT_INSTANT, line 3",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-74cea892",
+          "check": "dead-code-backend",
+          "title": "unused export: InMemoryEmailOutbox, line 7",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-3883414e",
+          "check": "dead-code-backend",
+          "title": "unused export: SentEmail, line 7",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-1743e92e",
+          "check": "dead-code-backend",
+          "title": "unused export: FrameworkExceptionMapper, line 16",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-9134f694",
+          "check": "dead-code-backend",
+          "title": "unused export: XLSX_CONTENT_TYPE, line 53",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-cf4f0d0f",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ComponentMaterialColumns, line 44",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-bc6b09f5",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ComponentMaterials, line 45",
+          "place": "backend/src/framework/infrastructure/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-7b5a2199",
+          "check": "dead-code-backend",
+          "title": "unused export: orderedByComponentIds, line 23",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-2c9e68c3",
+          "check": "dead-code-backend",
+          "title": "unused export: DEPENDENT_KINDS, line 47",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-bf2939ed",
+          "check": "dead-code-backend",
+          "title": "unused exported type: PlannedMaterial, line 5",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-309d6aaa",
+          "check": "dead-code-backend",
+          "title": "unused exported type: StoredSnapshotComponent, line 6",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-802b5df2",
+          "check": "dead-code-backend",
+          "title": "unused exported type: StoredSnapshotMaterial, line 7",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-2414f750",
+          "check": "dead-code-backend",
+          "title": "unused exported type: CompositionComponentLayout, line 13",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-1a51f131",
+          "check": "dead-code-backend",
+          "title": "unused exported type: RemovedCompositionComponent, line 14",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-38012e25",
+          "check": "dead-code-backend",
+          "title": "unused exported type: RemovedCompositionMaterial, line 15",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-746e09dc",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ReplacedCompositionComponent, line 16",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-9d71138d",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ReplacedCompositionMaterial, line 17",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-d86be4bc",
+          "check": "dead-code-backend",
+          "title": "unused exported type: StandardWeight, line 18",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-477a4d10",
+          "check": "dead-code-backend",
+          "title": "unused exported type: StoredComponentLine, line 21",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-72284fde",
+          "check": "dead-code-backend",
+          "title": "unused exported type: CorrectionWithoutConfirmation, line 35",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-c0d6bfa4",
+          "check": "dead-code-backend",
+          "title": "unused exported type: EditOfRecordInUse, line 36",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-c0c7b0c1",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ReferencedRecordType, line 45",
+          "place": "backend/src/framework/application/index.ts"
+        },
+        {
+          "id": "dead-code-backend-stub-manufacturing-instr-bb914a89",
+          "check": "dead-code-backend",
+          "title": "unused export: stubStandardBomDetails, line 85",
+          "place": "backend/src/modules/boms/application/support/stub-manufacturing-instructions.ts"
+        },
+        {
+          "id": "dead-code-backend-index.ts-3a812d6d",
+          "check": "dead-code-backend",
+          "title": "unused exported type: InvalidMaterialImportRow, line 5",
+          "place": "backend/src/modules/products/application/exceptions/index.ts"
+        },
+        {
+          "id": "dead-code-backend-proforma-status-moved.ev-8dcb3ac5",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ProformaMoveName, line 30",
+          "place": "backend/src/modules/finance/domain/events/proforma-status-moved.event.ts"
+        },
+        {
+          "id": "dead-code-backend-proforma-status.mapper.t-aa8e202f",
+          "check": "dead-code-backend",
+          "title": "unused exported type: ProformaDeliveryRow, line 55",
+          "place": "backend/src/modules/finance/infrastructure/persistence/proforma-status.mapper.ts"
+        }
+      ],
+      "figures": {
+        "devDependencies": 3,
+        "unlisted": 1,
+        "exports": 9,
+        "types": 18
+      }
+    },
+    "dead-code-frontend": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "dead-code-frontend-accessibility.spec.ts-e84c23f6",
+          "check": "dead-code-frontend",
+          "title": "dependency missing from package.json: axe-core, line 4",
+          "place": "frontend/a11y/accessibility.spec.ts"
+        },
+        {
+          "id": "dead-code-frontend-paged-list.ts-a3617a92",
+          "check": "dead-code-frontend",
+          "title": "unused export: shownRowCount, line 28",
+          "place": "frontend/src/app/ui/paged-rows/testing/paged-list.ts"
+        }
+      ],
+      "figures": {
+        "unlisted": 1,
+        "exports": 1
+      }
+    },
+    "dead-code-acceptance-tests": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "dead-code-acceptance-tests-composition-context.ts-58214cd7",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused file",
+          "place": "acceptance-tests/screenplay/common/composition-context.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-users-page.ts-bb9f8344",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused file",
+          "place": "acceptance-tests/screenplay/ui/users-page.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-package.json-0ca23537",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused development dependency: axios, line 32",
+          "place": "acceptance-tests/package.json"
+        },
+        {
+          "id": "dead-code-acceptance-tests-manufacturing-instructio-87474a4d",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: freshMiStandardLength, line 175",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction-records.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-manufacturing-instructio-b0871e1f",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: theMiRegisteredWithCode, line 204",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction-records.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-manufacturing-instructio-4c527916",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: theLastRegisteredMi, line 214",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction-records.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-manufacturing-instructio-edcda3a2",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: RegisterMisOfProductUnlessRegistered, line 218",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-manufacturing-instructio-986ce032",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureTheLastRequestSucceeded, line 1134",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-register-standard-bom.ts-b4aad519",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureStandardBomWasRegistered, line 509",
+          "place": "acceptance-tests/screenplay/bom-registration/register-standard-bom.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-mi-correction-effects.ts-b88f1b10",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: forgetTheNotedDailyBomDetails, line 210",
+          "place": "acceptance-tests/screenplay/bom-registration/mi-correction-effects.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-material-import.ts-359cc365",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: theUploadedSheet, line 83",
+          "place": "acceptance-tests/screenplay/bom-registration/material-import.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-material-import.ts-d47b84de",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: theLastChangeList, line 313",
+          "place": "acceptance-tests/screenplay/bom-registration/material-import.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-bom-dashboard-fixtures.t-0eddee96",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: registerBomDashboardFixtures, line 550",
+          "place": "acceptance-tests/screenplay/bom-analyzing/bom-dashboard-fixtures.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-correction.-8cd05b89",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: RegisterStandardBomWithStandardLength, line 438",
+          "place": "acceptance-tests/screenplay/bom-registration/standard-bom-correction.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-correction.-9817aea6",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureOrderAndDailyBomStillHoldMiCode, line 519",
+          "place": "acceptance-tests/screenplay/bom-registration/standard-bom-correction.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-bom-dashboard-list.ts-d0a8ef4f",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureProductListIsEmpty, line 395",
+          "place": "acceptance-tests/screenplay/bom-analyzing/bom-dashboard-list.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-record-dependencies.ts-b3cfc372",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: RegisterStandardBomForProduct, line 122",
+          "place": "acceptance-tests/screenplay/bom-registration/record-dependencies.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-bom-form.ts-f1b4b8c8",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: SelectOption, line 231",
+          "place": "acceptance-tests/screenplay/bom-registration/bom-form.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-component-order.ts-273764e9",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: componentOrderFrom, line 21",
+          "place": "acceptance-tests/screenplay/bom-registration/component-order.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-form.ts-8cd1a2f9",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureMiCodeErrorShown, line 161",
+          "place": "acceptance-tests/screenplay/bom-registration/standard-bom-form.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-form.ts-9f9409e7",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureDuplicateMiCodeErrorShown, line 164",
+          "place": "acceptance-tests/screenplay/bom-registration/standard-bom-form.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-form.ts-0dfe25af",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureStandardLengthErrorShown, line 170",
+          "place": "acceptance-tests/screenplay/bom-registration/standard-bom-form.ts"
+        },
+        {
+          "id": "dead-code-acceptance-tests-standard-bom-report-list-a1445538",
+          "check": "dead-code-acceptance-tests",
+          "title": "unused export: EnsureMaterialWeightIsNotAFilterableField, line 265",
+          "place": "acceptance-tests/screenplay/bom-reporting/standard-bom-report-list.ts"
+        }
+      ],
+      "figures": {
+        "files": 2,
+        "devDependencies": 1,
+        "exports": 20
+      }
+    },
+    "duplication": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "duplication-mi-audit.ts-1a42459b",
+          "check": "duplication",
+          "title": "27 copied lines: line 234, and acceptance-tests/screenplay/audit-logging/system-admin-exception-audit.ts line 230",
+          "place": "acceptance-tests/screenplay/audit-logging/mi-audit.ts"
+        },
+        {
+          "id": "duplication-mi-composition-correctio-d081c256",
+          "check": "duplication",
+          "title": "18 copied lines: line 346, and acceptance-tests/screenplay/bom-registration/mi-full-correction.ts line 111",
+          "place": "acceptance-tests/screenplay/bom-registration/mi-composition-correction.ts"
+        },
+        {
+          "id": "duplication-mi-correction-effects.ts-d6b7c7da",
+          "check": "duplication",
+          "title": "14 copied lines: line 57, and acceptance-tests/screenplay/bom-registration/record-correction.ts line 79",
+          "place": "acceptance-tests/screenplay/bom-registration/mi-correction-effects.ts"
+        },
+        {
+          "id": "duplication-bom-report-details.ts-f029a9fb",
+          "check": "duplication",
+          "title": "24 copied lines: line 59, and acceptance-tests/screenplay/bom-reporting/standard-bom-report-details.ts line 64",
+          "place": "acceptance-tests/screenplay/bom-reporting/bom-report-details.ts"
+        },
+        {
+          "id": "duplication-bom-report-fixtures.ts-6108cc98",
+          "check": "duplication",
+          "title": "16 copied lines: line 113, and acceptance-tests/screenplay/bom-reporting/standard-bom-report-fixtures.ts line 73",
+          "place": "acceptance-tests/screenplay/bom-reporting/bom-report-fixtures.ts"
+        },
+        {
+          "id": "duplication-bom-report-fixtures.ts-c7388214",
+          "check": "duplication",
+          "title": "22 copied lines: line 188, and acceptance-tests/screenplay/bom-reporting/standard-bom-report-fixtures.ts line 98",
+          "place": "acceptance-tests/screenplay/bom-reporting/bom-report-fixtures.ts"
+        },
+        {
+          "id": "duplication-pm-scan.ts-5fa5f734",
+          "check": "duplication",
+          "title": "17 copied lines: line 835, and acceptance-tests/screenplay/quality-control/qc-submission.ts line 374",
+          "place": "acceptance-tests/screenplay/maintenance-management/pm-scan.ts"
+        },
+        {
+          "id": "duplication-bom-dashboard-page.ts-5db269e8",
+          "check": "duplication",
+          "title": "22 copied lines: line 465, and acceptance-tests/screenplay/ui/standard-bom-reports-page.ts line 42",
+          "place": "acceptance-tests/screenplay/ui/bom-dashboard-page.ts"
+        },
+        {
+          "id": "duplication-bom-reports-page.ts-e2b51226",
+          "check": "duplication",
+          "title": "35 copied lines: line 46, and acceptance-tests/screenplay/ui/standard-bom-reports-page.ts line 25",
+          "place": "acceptance-tests/screenplay/ui/bom-reports-page.ts"
+        },
+        {
+          "id": "duplication-bom-reports-page.ts-d98e6235",
+          "check": "duplication",
+          "title": "47 copied lines: line 236, and acceptance-tests/screenplay/ui/standard-bom-reports-page.ts line 190",
+          "place": "acceptance-tests/screenplay/ui/bom-reports-page.ts"
+        },
+        {
+          "id": "duplication-bom-reports-page.ts-66a9e432",
+          "check": "duplication",
+          "title": "24 copied lines: line 282, and acceptance-tests/screenplay/ui/standard-bom-reports-page.ts line 243",
+          "place": "acceptance-tests/screenplay/ui/bom-reports-page.ts"
+        },
+        {
+          "id": "duplication-cheques-page.ts-ebe27911",
+          "check": "duplication",
+          "title": "15 copied lines: line 48, and acceptance-tests/screenplay/ui/follow-ups-page.ts line 46",
+          "place": "acceptance-tests/screenplay/ui/cheques-page.ts"
+        },
+        {
+          "id": "duplication-cheques-page.ts-fd749796",
+          "check": "duplication",
+          "title": "15 copied lines: line 48, and acceptance-tests/screenplay/ui/sales-cash-plan-page.ts line 87",
+          "place": "acceptance-tests/screenplay/ui/cheques-page.ts"
+        },
+        {
+          "id": "duplication-customer-account-page.ts-1d13fc74",
+          "check": "duplication",
+          "title": "27 copied lines: line 8, and acceptance-tests/screenplay/ui/proforma-page.ts line 54",
+          "place": "acceptance-tests/screenplay/ui/customer-account-page.ts"
+        },
+        {
+          "id": "duplication-pm-recording-dialogs.ts-cc504c0b",
+          "check": "duplication",
+          "title": "25 copied lines: line 122, and acceptance-tests/screenplay/ui/qc-inspection-page.ts line 246",
+          "place": "acceptance-tests/screenplay/ui/pm-recording-dialogs.ts"
+        },
+        {
+          "id": "duplication-bom-deleted.handler.ts-ce68afdf",
+          "check": "duplication",
+          "title": "14 copied lines: line 21, and backend/src/modules/audit-logging/application/event-handlers/boms/bom-registered.handler.ts line 21",
+          "place": "backend/src/modules/audit-logging/application/event-handlers/boms/bom-deleted.handler.ts"
+        },
+        {
+          "id": "duplication-stub-query-bus.ts-0759f0f3",
+          "check": "duplication",
+          "title": "29 copied lines: line 7, and backend/src/modules/manufacturing-instructions/application/support/stub-query-bus.ts line 7",
+          "place": "backend/src/modules/boms/application/support/stub-query-bus.ts"
+        },
+        {
+          "id": "duplication-stub-shift-calendar-read-e3f756ea",
+          "check": "duplication",
+          "title": "10 copied lines: line 24, and backend/src/modules/maintenance/application/support/stub-shift-calendar-reader.ts line 19",
+          "place": "backend/src/modules/boms/application/support/stub-shift-calendar-reader.ts"
+        },
+        {
+          "id": "duplication-weight.vo.ts-a0e63cf4",
+          "check": "duplication",
+          "title": "16 copied lines: line 8, and backend/src/modules/manufacturing-instructions/domain/value/weight.vo.ts line 5",
+          "place": "backend/src/modules/boms/domain/value/weight.vo.ts"
+        },
+        {
+          "id": "duplication-dashboard-products.dto.t-c0622c28",
+          "check": "duplication",
+          "title": "33 copied lines: line 16, and backend/src/modules/boms/infrastructure/http/controllers/bom-dashboard/dto/product-daily-boms.dto.ts line 10",
+          "place": "backend/src/modules/boms/infrastructure/http/controllers/bom-dashboard/dto/dashboard-products.dto.ts"
+        },
+        {
+          "id": "duplication-bom.controller.ts-a117966c",
+          "check": "duplication",
+          "title": "17 copied lines: line 98, and backend/src/modules/manufacturing-instructions/infrastructure/http/controllers/standard-bom/standard-bom.controller.ts line 76",
+          "place": "backend/src/modules/boms/infrastructure/http/controllers/bom/bom.controller.ts"
+        },
+        {
+          "id": "duplication-report-boms.dto.ts-2256544d",
+          "check": "duplication",
+          "title": "12 copied lines: line 55, and backend/src/modules/manufacturing-instructions/infrastructure/http/controllers/standard-bom/dto/report-standard-boms.dto.ts line 37",
+          "place": "backend/src/modules/boms/infrastructure/http/controllers/bom/dto/report-boms.dto.ts"
+        },
+        {
+          "id": "duplication-report-boms.dto.ts-98c47782",
+          "check": "duplication",
+          "title": "19 copied lines: line 67, and backend/src/modules/manufacturing-instructions/infrastructure/http/controllers/standard-bom/dto/report-standard-boms.dto.ts line 27",
+          "place": "backend/src/modules/boms/infrastructure/http/controllers/bom/dto/report-boms.dto.ts"
+        },
+        {
+          "id": "duplication-bom.repository.ts-3f5b017b",
+          "check": "duplication",
+          "title": "18 copied lines: line 37, and backend/src/modules/boms/infrastructure/persistence/bom.repository.ts line 96",
+          "place": "backend/src/modules/boms/infrastructure/persistence/bom.repository.ts"
+        },
+        {
+          "id": "duplication-bom.repository.ts-3556766d",
+          "check": "duplication",
+          "title": "14 copied lines: line 41, and backend/src/modules/boms/infrastructure/persistence/bom.repository.ts line 134",
+          "place": "backend/src/modules/boms/infrastructure/persistence/bom.repository.ts"
+        },
+        {
+          "id": "duplication-bom.repository.ts-056c534a",
+          "check": "duplication",
+          "title": "14 copied lines: line 57, and backend/src/modules/manufacturing-instructions/infrastructure/persistence/standard-bom.repository.ts line 45",
+          "place": "backend/src/modules/boms/infrastructure/persistence/bom.repository.ts"
+        },
+        {
+          "id": "duplication-bom.repository.ts-50dd7058",
+          "check": "duplication",
+          "title": "27 copied lines: line 70, and backend/src/modules/manufacturing-instructions/infrastructure/persistence/standard-bom.repository.ts line 58",
+          "place": "backend/src/modules/boms/infrastructure/persistence/bom.repository.ts"
+        },
+        {
+          "id": "duplication-bom.repository.ts-02912a7f",
+          "check": "duplication",
+          "title": "14 copied lines: line 101, and backend/src/modules/boms/infrastructure/persistence/bom.repository.ts line 135",
+          "place": "backend/src/modules/boms/infrastructure/persistence/bom.repository.ts"
+        },
+        {
+          "id": "duplication-order.repository.ts-e7bc8ca3",
+          "check": "duplication",
+          "title": "16 copied lines: line 210, and backend/src/modules/manufacturing-instructions/infrastructure/persistence/manufacturing-instruction.repository.ts line 215",
+          "place": "backend/src/modules/boms/infrastructure/persistence/order.repository.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-9165090a",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts line 28",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-799405ec",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/decide-return/decide-return.handler.ts line 49",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-474a2bfd",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/move-to-credit/move-to-credit.handler.ts line 28",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-7636ee12",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/record-opening-obligations/record-opening-obligations.handler.ts line 27",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-caa035e4",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/return-cheque/return-cheque.handler.ts line 30",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-30cf1b26",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/set-opening-credit/set-opening-credit.handler.ts line 28",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-1572e33e",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/spend-credit/spend-credit.handler.ts line 28",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-69864662",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/undo-opening-obligation/undo-opening-obligation.handler.ts line 28",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-7c2b3abf",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/undo-return/undo-return.handler.ts line 37",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-a96dc642",
+          "check": "duplication",
+          "title": "15 copied lines: line 31, and backend/src/modules/finance/application/commands/undo-settlement/undo-settlement.handler.ts line 29",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-92ad0723",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-0bec3ae8",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/move-to-credit/move-to-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-f087cf70",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/record-opening-obligations/record-opening-obligations.handler.ts line 41",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-a67b778c",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/return-cheque/return-cheque.handler.ts line 44",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-e3081f68",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/set-opening-credit/set-opening-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-f3228936",
+          "check": "duplication",
+          "title": "18 copied lines: line 45, and backend/src/modules/finance/application/commands/spend-credit/spend-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-3da1ad2e",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/undo-opening-obligation/undo-opening-obligation.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-dea48b71",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/undo-settlement/undo-settlement.handler.ts line 43",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-allocate-receipt.handler-80dc5afc",
+          "check": "duplication",
+          "title": "16 copied lines: line 46, and backend/src/modules/finance/application/commands/undo-return/undo-return.handler.ts line 58",
+          "place": "backend/src/modules/finance/application/commands/allocate-receipt/allocate-receipt.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-b108ba0b",
+          "check": "duplication",
+          "title": "19 copied lines: line 42, and backend/src/modules/finance/application/commands/move-to-credit/move-to-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-6c2bf045",
+          "check": "duplication",
+          "title": "18 copied lines: line 42, and backend/src/modules/finance/application/commands/record-opening-obligations/record-opening-obligations.handler.ts line 41",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-7eeb8217",
+          "check": "duplication",
+          "title": "17 copied lines: line 42, and backend/src/modules/finance/application/commands/return-cheque/return-cheque.handler.ts line 44",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-f4f537de",
+          "check": "duplication",
+          "title": "18 copied lines: line 42, and backend/src/modules/finance/application/commands/set-opening-credit/set-opening-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-c4fb5a3a",
+          "check": "duplication",
+          "title": "18 copied lines: line 42, and backend/src/modules/finance/application/commands/undo-opening-obligation/undo-opening-obligation.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-f238fc19",
+          "check": "duplication",
+          "title": "17 copied lines: line 42, and backend/src/modules/finance/application/commands/undo-settlement/undo-settlement.handler.ts line 43",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-await-cheque.handler.ts-a45459d9",
+          "check": "duplication",
+          "title": "16 copied lines: line 43, and backend/src/modules/finance/application/commands/undo-return/undo-return.handler.ts line 58",
+          "place": "backend/src/modules/finance/application/commands/await-cheque/await-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-record-opening-obligatio-12e93297",
+          "check": "duplication",
+          "title": "19 copied lines: line 41, and backend/src/modules/finance/application/commands/set-opening-credit/set-opening-credit.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/record-opening-obligations/record-opening-obligations.handler.ts"
+        },
+        {
+          "id": "duplication-record-opening-obligatio-5693b39b",
+          "check": "duplication",
+          "title": "19 copied lines: line 41, and backend/src/modules/finance/application/commands/undo-opening-obligation/undo-opening-obligation.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/record-opening-obligations/record-opening-obligations.handler.ts"
+        },
+        {
+          "id": "duplication-remove-invoice-terms.han-c92f9e57",
+          "check": "duplication",
+          "title": "14 copied lines: line 27, and backend/src/modules/finance/application/commands/save-invoice-terms/save-invoice-terms.handler.ts line 29",
+          "place": "backend/src/modules/finance/application/commands/remove-invoice-terms/remove-invoice-terms.handler.ts"
+        },
+        {
+          "id": "duplication-remove-invoice-terms.han-2d13702a",
+          "check": "duplication",
+          "title": "16 copied lines: line 40, and backend/src/modules/finance/application/commands/save-invoice-terms/save-invoice-terms.handler.ts line 42",
+          "place": "backend/src/modules/finance/application/commands/remove-invoice-terms/remove-invoice-terms.handler.ts"
+        },
+        {
+          "id": "duplication-return-cheque.handler.ts-99e54d4e",
+          "check": "duplication",
+          "title": "20 copied lines: line 44, and backend/src/modules/finance/application/commands/undo-settlement/undo-settlement.handler.ts line 43",
+          "place": "backend/src/modules/finance/application/commands/return-cheque/return-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-return-cheque.handler.ts-776e45d7",
+          "check": "duplication",
+          "title": "17 copied lines: line 45, and backend/src/modules/finance/application/commands/undo-return/undo-return.handler.ts line 58",
+          "place": "backend/src/modules/finance/application/commands/return-cheque/return-cheque.handler.ts"
+        },
+        {
+          "id": "duplication-save-settlement-terms.ha-3a4b9b32",
+          "check": "duplication",
+          "title": "15 copied lines: line 43, and backend/src/modules/finance/application/commands/undo-conversion/undo-conversion.handler.ts line 44",
+          "place": "backend/src/modules/finance/application/commands/save-settlement-terms/save-settlement-terms.handler.ts"
+        },
+        {
+          "id": "duplication-in-memory-invoice-agreem-76d89b9e",
+          "check": "duplication",
+          "title": "13 copied lines: line 96, and backend/src/modules/finance/application/support/in-memory-proforma-status-repository.ts line 194",
+          "place": "backend/src/modules/finance/application/support/in-memory-invoice-agreement-repository.ts"
+        },
+        {
+          "id": "duplication-stub-display-name-provid-38c53a55",
+          "check": "duplication",
+          "title": "18 copied lines: line 4, and backend/src/modules/maintenance/application/support/stub-display-name-provider.ts line 4",
+          "place": "backend/src/modules/finance/application/support/stub-display-name-provider.ts"
+        },
+        {
+          "id": "duplication-calendar-date.vo.ts-2c47905b",
+          "check": "duplication",
+          "title": "24 copied lines: line 8, and backend/src/modules/maintenance/domain/value/calendar-date.vo.ts line 14",
+          "place": "backend/src/modules/finance/domain/value/calendar-date.vo.ts"
+        },
+        {
+          "id": "duplication-qc-execution-history.rea-eefc6368",
+          "check": "duplication",
+          "title": "26 copied lines: line 4, and frontend/src/app/core/qc/qc-executions-gateway.ts line 22",
+          "place": "backend/src/modules/maintenance/application/queries/get-qc-execution-history/qc-execution-history.read-model.ts"
+        },
+        {
+          "id": "duplication-record-maintenance-execu-822875b7",
+          "check": "duplication",
+          "title": "19 copied lines: line 32, and backend/src/modules/maintenance/infrastructure/http/controllers/pm-plan-item/dto/record-maintenance-execution.dto.ts line 16",
+          "place": "backend/src/modules/maintenance/infrastructure/http/controllers/equipment/dto/record-maintenance-executions.dto.ts"
+        },
+        {
+          "id": "duplication-classify-product.handler-c4852a01",
+          "check": "duplication",
+          "title": "18 copied lines: line 54, and backend/src/modules/products/application/commands/edit-product/edit-product.handler.ts line 40",
+          "place": "backend/src/modules/products/application/commands/classify-product/classify-product.handler.ts"
+        },
+        {
+          "id": "duplication-audit-log-changes-dialog-86ff23ee",
+          "check": "duplication",
+          "title": "10 copied lines: line 14, and frontend/src/app/features/products/product-specifications.scss line 9",
+          "place": "frontend/src/app/features/audit-log/audit-log-changes-dialog.scss"
+        },
+        {
+          "id": "duplication-audit-log-changes-dialog-de529997",
+          "check": "duplication",
+          "title": "10 copied lines: line 14, and frontend/src/app/features/qc-executions/qc-dashboard-dialog.scss line 23",
+          "place": "frontend/src/app/features/audit-log/audit-log-changes-dialog.scss"
+        },
+        {
+          "id": "duplication-audit-log-page.scss-298d1737",
+          "check": "duplication",
+          "title": "17 copied lines: line 1, and frontend/src/app/features/boms/boms-page.scss line 1",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.scss"
+        },
+        {
+          "id": "duplication-audit-log-page.scss-f9dc630b",
+          "check": "duplication",
+          "title": "17 copied lines: line 1, and frontend/src/app/features/standard-boms/standard-boms-page.scss line 1",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.scss"
+        },
+        {
+          "id": "duplication-audit-log-page.ts-4cbe6ca1",
+          "check": "duplication",
+          "title": "13 copied lines: line 494, and frontend/src/app/features/boms/boms-page.ts line 716",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.ts"
+        },
+        {
+          "id": "duplication-audit-log-page.ts-943932df",
+          "check": "duplication",
+          "title": "17 copied lines: line 549, and frontend/src/app/features/boms/boms-page.ts line 887",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.ts"
+        },
+        {
+          "id": "duplication-audit-log-page.ts-767cbb28",
+          "check": "duplication",
+          "title": "16 copied lines: line 553, and frontend/src/app/features/bom-dashboard/bom-dashboard-page.ts line 365",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.ts"
+        },
+        {
+          "id": "duplication-bom-form-dialog.scss-9de996c6",
+          "check": "duplication",
+          "title": "24 copied lines: line 19, and frontend/src/app/features/manufacturing-instructions/mi-form-dialog.scss line 19",
+          "place": "frontend/src/app/features/boms/bom-form-dialog.scss"
+        },
+        {
+          "id": "duplication-bom-form-dialog.scss-4861f018",
+          "check": "duplication",
+          "title": "30 copied lines: line 19, and frontend/src/app/features/standard-boms/standard-bom-form-dialog.scss line 22",
+          "place": "frontend/src/app/features/boms/bom-form-dialog.scss"
+        },
+        {
+          "id": "duplication-bom-report-detail-dialog-4e193a33",
+          "check": "duplication",
+          "title": "10 copied lines: line 12, and frontend/src/app/features/pm-plans/pm-execution-details-dialog.scss line 13",
+          "place": "frontend/src/app/features/boms/bom-report-detail-dialog.scss"
+        },
+        {
+          "id": "duplication-bom-report-detail-dialog-83a65073",
+          "check": "duplication",
+          "title": "26 copied lines: line 12, and frontend/src/app/features/standard-boms/standard-bom-report-detail-dialog.scss line 11",
+          "place": "frontend/src/app/features/boms/bom-report-detail-dialog.scss"
+        },
+        {
+          "id": "duplication-bom-report-detail-dialog-57b2ecd2",
+          "check": "duplication",
+          "title": "23 copied lines: line 54, and frontend/src/app/features/standard-boms/standard-bom-report-detail-dialog.scss line 33",
+          "place": "frontend/src/app/features/boms/bom-report-detail-dialog.scss"
+        },
+        {
+          "id": "duplication-boms-page.scss-99701678",
+          "check": "duplication",
+          "title": "12 copied lines: line 22, and frontend/src/app/features/boms/boms-page.scss line 41",
+          "place": "frontend/src/app/features/boms/boms-page.scss"
+        },
+        {
+          "id": "duplication-boms-page.ts-412c8a4a",
+          "check": "duplication",
+          "title": "20 copied lines: line 759, and frontend/src/app/features/standard-boms/standard-boms-page.ts line 604",
+          "place": "frontend/src/app/features/boms/boms-page.ts"
+        },
+        {
+          "id": "duplication-boms-page.ts-c8cc15ef",
+          "check": "duplication",
+          "title": "15 copied lines: line 857, and frontend/src/app/features/standard-boms/standard-boms-page.ts line 659",
+          "place": "frontend/src/app/features/boms/boms-page.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-08b0a8d1",
+          "check": "duplication",
+          "title": "27 copied lines: line 67, and frontend/src/app/features/components/server-errors.ts line 20",
+          "place": "frontend/src/app/features/boms/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-0e46ade7",
+          "check": "duplication",
+          "title": "27 copied lines: line 67, and frontend/src/app/features/materials/server-errors.ts line 21",
+          "place": "frontend/src/app/features/boms/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-0fb52153",
+          "check": "duplication",
+          "title": "23 copied lines: line 67, and frontend/src/app/features/standard-boms/server-errors.ts line 59",
+          "place": "frontend/src/app/features/boms/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-90cd6915",
+          "check": "duplication",
+          "title": "28 copied lines: line 196, and frontend/src/app/features/components/server-errors.ts line 75",
+          "place": "frontend/src/app/features/boms/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-ac5916e3",
+          "check": "duplication",
+          "title": "20 copied lines: line 204, and frontend/src/app/features/standard-boms/server-errors.ts line 136",
+          "place": "frontend/src/app/features/boms/server-errors.ts"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-7c8b0b67",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/equipment/equipment-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-57ebca35",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/maintenance-activities/maintenance-activity-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-67fd64c1",
+          "check": "duplication",
+          "title": "11 copied lines: line 1, and frontend/src/app/features/manufacturing-instructions/mi-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-798e9660",
+          "check": "duplication",
+          "title": "11 copied lines: line 1, and frontend/src/app/features/manufacturing-instructions/standard-weights-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-5d5937a1",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/materials/material-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-06c4806c",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/orders/add-order-mi-code-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-265efa55",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/pm-plans/pm-plan-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-5ba27df4",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/product-classification/form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-b5b5deb7",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/products/product-folder-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-88a8409d",
+          "check": "duplication",
+          "title": "11 copied lines: line 1, and frontend/src/app/features/products/product-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-c6a81ce1",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/qc-activities/qc-activity-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-0318be3f",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/qc-equipment/add-qc-activity-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-c1adecc7",
+          "check": "duplication",
+          "title": "11 copied lines: line 1, and frontend/src/app/features/standard-boms/standard-bom-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-component-form-dialog.sc-9289a6ee",
+          "check": "duplication",
+          "title": "12 copied lines: line 1, and frontend/src/app/features/users/user-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/components/component-form-dialog.scss"
+        },
+        {
+          "id": "duplication-components-page.scss-c813cb0e",
+          "check": "duplication",
+          "title": "15 copied lines: line 1, and frontend/src/app/features/materials/materials-page.scss line 1",
+          "place": "frontend/src/app/features/components/components-page.scss"
+        },
+        {
+          "id": "duplication-components-page.scss-bdd63ef9",
+          "check": "duplication",
+          "title": "15 copied lines: line 1, and frontend/src/app/features/users/users-page.scss line 1",
+          "place": "frontend/src/app/features/components/components-page.scss"
+        },
+        {
+          "id": "duplication-components-page.scss-24598291",
+          "check": "duplication",
+          "title": "11 copied lines: line 5, and frontend/src/app/features/manufacturing-instructions/manufacturing-instructions-page.scss line 3",
+          "place": "frontend/src/app/features/components/components-page.scss"
+        },
+        {
+          "id": "duplication-components-page.scss-284e1511",
+          "check": "duplication",
+          "title": "11 copied lines: line 5, and frontend/src/app/features/standard-boms/standard-boms-page.scss line 10",
+          "place": "frontend/src/app/features/components/components-page.scss"
+        },
+        {
+          "id": "duplication-reactivate-equipment-dia-b8150b7d",
+          "check": "duplication",
+          "title": "10 copied lines: line 26, and frontend/src/app/features/maintenance-activities/specialty-assignment-dialog.scss line 17",
+          "place": "frontend/src/app/features/equipment/reactivate-equipment-dialog.scss"
+        },
+        {
+          "id": "duplication-server-errors.ts-9aac670e",
+          "check": "duplication",
+          "title": "15 copied lines: line 26, and frontend/src/app/features/qc-activities/server-errors.ts line 33",
+          "place": "frontend/src/app/features/equipment/server-errors.ts"
+        },
+        {
+          "id": "duplication-account-reason-dialog.ts-409eb87c",
+          "check": "duplication",
+          "title": "15 copied lines: line 116, and frontend/src/app/features/finance/invoice-remove-terms-dialog.ts line 111",
+          "place": "frontend/src/app/features/finance/account-reason-dialog.ts"
+        },
+        {
+          "id": "duplication-account-settle-dialog.sc-ac456ead",
+          "check": "duplication",
+          "title": "17 copied lines: line 19, and frontend/src/app/features/finance/proforma-conversion-dialog.scss line 16",
+          "place": "frontend/src/app/features/finance/account-settle-dialog.scss"
+        },
+        {
+          "id": "duplication-cheques-page.scss-d8de61df",
+          "check": "duplication",
+          "title": "13 copied lines: line 46, and frontend/src/app/features/finance/customer-statement.scss line 11",
+          "place": "frontend/src/app/features/finance/cheques-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.sc-8d4194a9",
+          "check": "duplication",
+          "title": "22 copied lines: line 12, and frontend/src/app/features/finance/proforma-page.scss line 10",
+          "place": "frontend/src/app/features/finance/customer-account-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.sc-c8064a39",
+          "check": "duplication",
+          "title": "26 copied lines: line 36, and frontend/src/app/features/finance/proforma-page.scss line 34",
+          "place": "frontend/src/app/features/finance/customer-account-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.sc-e6fa9694",
+          "check": "duplication",
+          "title": "14 copied lines: line 41, and frontend/src/app/features/finance/invoice-terms-dialog.scss line 20",
+          "place": "frontend/src/app/features/finance/customer-account-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.sc-cffa6334",
+          "check": "duplication",
+          "title": "38 copied lines: line 63, and frontend/src/app/features/finance/proforma-page.scss line 66",
+          "place": "frontend/src/app/features/finance/customer-account-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.sc-f20adec7",
+          "check": "duplication",
+          "title": "10 copied lines: line 139, and frontend/src/app/features/finance/proforma-page.scss line 117",
+          "place": "frontend/src/app/features/finance/customer-account-page.scss"
+        },
+        {
+          "id": "duplication-customer-account-page.ts-1a9e4705",
+          "check": "duplication",
+          "title": "26 copied lines: line 732, and frontend/src/app/features/finance/proforma-page.ts line 804",
+          "place": "frontend/src/app/features/finance/customer-account-page.ts"
+        },
+        {
+          "id": "duplication-customer-accounts-page.s-83736c4f",
+          "check": "duplication",
+          "title": "14 copied lines: line 1, and frontend/src/app/features/finance/invoices-page.scss line 1",
+          "place": "frontend/src/app/features/finance/customer-accounts-page.scss"
+        },
+        {
+          "id": "duplication-customer-accounts-page.s-ba9db82a",
+          "check": "duplication",
+          "title": "16 copied lines: line 1, and frontend/src/app/features/finance/proformas-page.scss line 1",
+          "place": "frontend/src/app/features/finance/customer-accounts-page.scss"
+        },
+        {
+          "id": "duplication-customer-accounts-page.s-602e8e39",
+          "check": "duplication",
+          "title": "12 copied lines: line 31, and frontend/src/app/features/finance/invoices-page.scss line 60",
+          "place": "frontend/src/app/features/finance/customer-accounts-page.scss"
+        },
+        {
+          "id": "duplication-follow-ups-page.scss-a0f7684b",
+          "check": "duplication",
+          "title": "15 copied lines: line 14, and frontend/src/app/features/products/product-records.scss line 12",
+          "place": "frontend/src/app/features/finance/follow-ups-page.scss"
+        },
+        {
+          "id": "duplication-invoice-remove-terms-dia-4bc6bea0",
+          "check": "duplication",
+          "title": "13 copied lines: line 129, and frontend/src/app/features/finance/invoice-terms-dialog.ts line 399",
+          "place": "frontend/src/app/features/finance/invoice-remove-terms-dialog.ts"
+        },
+        {
+          "id": "duplication-invoice-terms-dialog.ts-2a5fef1f",
+          "check": "duplication",
+          "title": "15 copied lines: line 340, and frontend/src/app/features/finance/proforma-terms-dialog.ts line 357",
+          "place": "frontend/src/app/features/finance/invoice-terms-dialog.ts"
+        },
+        {
+          "id": "duplication-invoice-terms-dialog.ts-5ebd6329",
+          "check": "duplication",
+          "title": "14 copied lines: line 377, and frontend/src/app/features/finance/opening-obligations-dialog.ts line 224",
+          "place": "frontend/src/app/features/finance/invoice-terms-dialog.ts"
+        },
+        {
+          "id": "duplication-invoice-terms-dialog.ts-4980d03c",
+          "check": "duplication",
+          "title": "16 copied lines: line 377, and frontend/src/app/features/finance/proforma-terms-dialog.ts line 400",
+          "place": "frontend/src/app/features/finance/invoice-terms-dialog.ts"
+        },
+        {
+          "id": "duplication-invoices-page.scss-28692d38",
+          "check": "duplication",
+          "title": "23 copied lines: line 49, and frontend/src/app/features/finance/proformas-page.scss line 40",
+          "place": "frontend/src/app/features/finance/invoices-page.scss"
+        },
+        {
+          "id": "duplication-proforma-items.scss-1d8371dc",
+          "check": "duplication",
+          "title": "10 copied lines: line 1, and frontend/src/app/features/finance/sales-plan-page.scss line 96",
+          "place": "frontend/src/app/features/finance/proforma-items.scss"
+        },
+        {
+          "id": "duplication-server-errors.ts-3b336cfc",
+          "check": "duplication",
+          "title": "11 copied lines: line 153, and frontend/src/app/features/finance/server-errors.ts line 232",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-9e67c173",
+          "check": "duplication",
+          "title": "11 copied lines: line 153, and frontend/src/app/features/finance/server-errors.ts line 325",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-085eadc2",
+          "check": "duplication",
+          "title": "11 copied lines: line 153, and frontend/src/app/features/finance/server-errors.ts line 439",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-e083288f",
+          "check": "duplication",
+          "title": "11 copied lines: line 153, and frontend/src/app/features/finance/server-errors.ts line 493",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-3d45d057",
+          "check": "duplication",
+          "title": "14 copied lines: line 233, and frontend/src/app/features/finance/server-errors.ts line 326",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-689002c8",
+          "check": "duplication",
+          "title": "17 copied lines: line 233, and frontend/src/app/features/finance/server-errors.ts line 440",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-server-errors.ts-72761e13",
+          "check": "duplication",
+          "title": "13 copied lines: line 233, and frontend/src/app/features/finance/server-errors.ts line 494",
+          "place": "frontend/src/app/features/finance/server-errors.ts"
+        },
+        {
+          "id": "duplication-home-page.scss-6c1ca78a",
+          "check": "duplication",
+          "title": "10 copied lines: line 34, and frontend/src/app/ui/offer-dialog/offer-dialog.scss line 16",
+          "place": "frontend/src/app/features/home/home-page.scss"
+        },
+        {
+          "id": "duplication-mi-form-dialog.scss-cf19aa85",
+          "check": "duplication",
+          "title": "20 copied lines: line 1, and frontend/src/app/features/products/product-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/manufacturing-instructions/mi-form-dialog.scss"
+        },
+        {
+          "id": "duplication-mi-form-dialog.scss-28792140",
+          "check": "duplication",
+          "title": "13 copied lines: line 1, and frontend/src/app/features/standard-boms/standard-bom-form-dialog.scss line 1",
+          "place": "frontend/src/app/features/manufacturing-instructions/mi-form-dialog.scss"
+        },
+        {
+          "id": "duplication-mi-form-dialog.scss-965ac74b",
+          "check": "duplication",
+          "title": "24 copied lines: line 19, and frontend/src/app/features/standard-boms/standard-bom-form-dialog.scss line 22",
+          "place": "frontend/src/app/features/manufacturing-instructions/mi-form-dialog.scss"
+        },
+        {
+          "id": "duplication-server-errors.ts-6dfa657e",
+          "check": "duplication",
+          "title": "16 copied lines: line 58, and frontend/src/app/features/orders/server-errors.ts line 38",
+          "place": "frontend/src/app/features/manufacturing-instructions/server-errors.ts"
+        },
+        {
+          "id": "duplication-add-order-mi-code-dialog-66457de9",
+          "check": "duplication",
+          "title": "14 copied lines: line 1, and frontend/src/app/features/pm-plans/pm-plan-dialog.scss line 1",
+          "place": "frontend/src/app/features/orders/add-order-mi-code-dialog.scss"
+        },
+        {
+          "id": "duplication-add-order-mi-code-dialog-b8f28152",
+          "check": "duplication",
+          "title": "14 copied lines: line 1, and frontend/src/app/features/product-classification/form-dialog.scss line 1",
+          "place": "frontend/src/app/features/orders/add-order-mi-code-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-follow-up-sheet.scss-c6245a1b",
+          "check": "duplication",
+          "title": "17 copied lines: line 3, and frontend/src/app/features/pm-schedule/pm-schedule-page.scss line 6",
+          "place": "frontend/src/app/features/pm-dashboard/pm-follow-up-sheet.scss"
+        },
+        {
+          "id": "duplication-equipment-folder-page.sc-30a79817",
+          "check": "duplication",
+          "title": "59 copied lines: line 1, and frontend/src/app/features/qc-equipment/qc-equipment-folder-page.scss line 1",
+          "place": "frontend/src/app/features/pm-plans/equipment-folder-page.scss"
+        },
+        {
+          "id": "duplication-equipment-folder-page.sc-dcce19a2",
+          "check": "duplication",
+          "title": "13 copied lines: line 68, and frontend/src/app/features/qc-equipment/qc-equipment-folder-page.scss line 56",
+          "place": "frontend/src/app/features/pm-plans/equipment-folder-page.scss"
+        },
+        {
+          "id": "duplication-pm-execution-details-dia-d0670ff8",
+          "check": "duplication",
+          "title": "32 copied lines: line 10, and frontend/src/app/features/qc-executions/qc-execution-details-dialog.scss line 9",
+          "place": "frontend/src/app/features/pm-plans/pm-execution-details-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-execution-details-dia-f1a7ffab",
+          "check": "duplication",
+          "title": "42 copied lines: line 11, and frontend/src/app/features/pm-schedule/pm-occurrence-details-dialog.scss line 9",
+          "place": "frontend/src/app/features/pm-plans/pm-execution-details-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-execution-details-dia-46fbb44f",
+          "check": "duplication",
+          "title": "10 copied lines: line 13, and frontend/src/app/features/standard-boms/standard-bom-report-detail-dialog.scss line 11",
+          "place": "frontend/src/app/features/pm-plans/pm-execution-details-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-plan-section.scss-d1e0ff5e",
+          "check": "duplication",
+          "title": "11 copied lines: line 11, and frontend/src/app/features/qc-equipment/qc-assigned-activities-section.scss line 11",
+          "place": "frontend/src/app/features/pm-plans/pm-plan-section.scss"
+        },
+        {
+          "id": "duplication-pm-plans-page.scss-6186c637",
+          "check": "duplication",
+          "title": "50 copied lines: line 1, and frontend/src/app/features/qc-equipment/qc-equipment-page.scss line 1",
+          "place": "frontend/src/app/features/pm-plans/pm-plans-page.scss"
+        },
+        {
+          "id": "duplication-pm-plans-page.ts-7763ccca",
+          "check": "duplication",
+          "title": "30 copied lines: line 213, and frontend/src/app/features/qc-equipment/qc-equipment-page.ts line 154",
+          "place": "frontend/src/app/features/pm-plans/pm-plans-page.ts"
+        },
+        {
+          "id": "duplication-daily-pm-schedule-page.t-fcdbb2ee",
+          "check": "duplication",
+          "title": "15 copied lines: line 345, and frontend/src/app/features/qc-inspection/qc-inspection-page.ts line 278",
+          "place": "frontend/src/app/features/pm-schedule/daily-pm-schedule-page.ts"
+        },
+        {
+          "id": "duplication-pm-recording-dialog.scss-b7ab366a",
+          "check": "duplication",
+          "title": "17 copied lines: line 51, and frontend/src/app/features/qc-inspection/qc-equipment-checklist.scss line 14",
+          "place": "frontend/src/app/features/pm-schedule/pm-recording-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-recording-dialog.ts-821b3631",
+          "check": "duplication",
+          "title": "14 copied lines: line 250, and frontend/src/app/features/qc-inspection/qc-recording-dialog.ts line 89",
+          "place": "frontend/src/app/features/pm-schedule/pm-recording-dialog.ts"
+        },
+        {
+          "id": "duplication-pm-scan-dialog.ts-f63757ad",
+          "check": "duplication",
+          "title": "17 copied lines: line 139, and frontend/src/app/features/qc-inspection/qc-scan-dialog.ts line 141",
+          "place": "frontend/src/app/features/pm-schedule/pm-scan-dialog.ts"
+        },
+        {
+          "id": "duplication-pm-scan-dialog.ts-690b71c4",
+          "check": "duplication",
+          "title": "66 copied lines: line 155, and frontend/src/app/features/qc-inspection/qc-scan-dialog.ts line 157",
+          "place": "frontend/src/app/features/pm-schedule/pm-scan-dialog.ts"
+        },
+        {
+          "id": "duplication-pm-schedule-page.scss-3983ed84",
+          "check": "duplication",
+          "title": "21 copied lines: line 27, and frontend/src/app/features/qc-inspection/qc-inspection-page.scss line 13",
+          "place": "frontend/src/app/features/pm-schedule/pm-schedule-page.scss"
+        },
+        {
+          "id": "duplication-pm-schedule-page.scss-c943d973",
+          "check": "duplication",
+          "title": "10 copied lines: line 36, and frontend/src/app/features/products/product-records.scss line 20",
+          "place": "frontend/src/app/features/pm-schedule/pm-schedule-page.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-53a34046",
+          "check": "duplication",
+          "title": "23 copied lines: line 1, and frontend/src/app/features/qc-inspection/qc-submission-dialog.scss line 1",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-8bb8917e",
+          "check": "duplication",
+          "title": "11 copied lines: line 33, and frontend/src/app/features/qc-inspection/qc-submission-dialog.scss line 34",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-8ba012d9",
+          "check": "duplication",
+          "title": "34 copied lines: line 59, and frontend/src/app/features/qc-inspection/qc-submission-dialog.scss line 59",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-461d1861",
+          "check": "duplication",
+          "title": "13 copied lines: line 67, and frontend/src/app/features/standard-boms/standard-boms-page.scss line 28",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-bfbf2ba7",
+          "check": "duplication",
+          "title": "13 copied lines: line 67, and frontend/src/app/ui/approval-status-badge/approval-status-badge.scss line 6",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-c2d6dfd2",
+          "check": "duplication",
+          "title": "13 copied lines: line 67, and frontend/src/app/ui/pm-status-badge/pm-status-badge.scss line 6",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.scs-1226b0a5",
+          "check": "duplication",
+          "title": "11 copied lines: line 67, and frontend/src/app/ui/weight-difference/weight-difference.scss line 6",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.scss"
+        },
+        {
+          "id": "duplication-pm-submission-dialog.ts-fe1cbb1b",
+          "check": "duplication",
+          "title": "19 copied lines: line 230, and frontend/src/app/features/qc-inspection/qc-submission-dialog.ts line 310",
+          "place": "frontend/src/app/features/pm-schedule/pm-submission-dialog.ts"
+        },
+        {
+          "id": "duplication-product-classification-p-9b111ebc",
+          "check": "duplication",
+          "title": "13 copied lines: line 218, and frontend/src/app/features/product-classification/product-family-page.ts line 148",
+          "place": "frontend/src/app/features/product-classification/product-classification-page.ts"
+        },
+        {
+          "id": "duplication-active-flag.scss-e492c579",
+          "check": "duplication",
+          "title": "11 copied lines: line 8, and frontend/src/app/features/shift-programs/shift-programs-page.scss line 47",
+          "place": "frontend/src/app/features/products/active-flag.scss"
+        },
+        {
+          "id": "duplication-table-view.ts-7d63d7c0",
+          "check": "duplication",
+          "title": "11 copied lines: line 52, and frontend/src/app/ui/paged-rows/paged-rows.ts line 35",
+          "place": "frontend/src/app/features/qc-executions/table-view.ts"
+        },
+        {
+          "id": "duplication-shift-programs-page.scss-a4c6de0b",
+          "check": "duplication",
+          "title": "10 copied lines: line 14, and frontend/src/app/ui/stat-tile/stat-tile.scss line 8",
+          "place": "frontend/src/app/features/shift-programs/shift-programs-page.scss"
+        },
+        {
+          "id": "duplication-active-filters.scss-fcd3a7bd",
+          "check": "duplication",
+          "title": "12 copied lines: line 23, and frontend/src/app/ui/checkbox-filter-list/checkbox-filter-list.scss line 92",
+          "place": "frontend/src/app/ui/active-filters/active-filters.scss"
+        },
+        {
+          "id": "duplication-active-filters.scss-1def841b",
+          "check": "duplication",
+          "title": "11 copied lines: line 23, and frontend/src/app/ui/time-filter-dialog/time-filter-dialog.scss line 58",
+          "place": "frontend/src/app/ui/active-filters/active-filters.scss"
+        },
+        {
+          "id": "duplication-checkbox-filter-list.scs-8fa921da",
+          "check": "duplication",
+          "title": "11 copied lines: line 42, and frontend/src/app/ui/empty-state/empty-state.scss line 14",
+          "place": "frontend/src/app/ui/checkbox-filter-list/checkbox-filter-list.scss"
+        },
+        {
+          "id": "duplication-checkbox-filter-list.scs-273c610b",
+          "check": "duplication",
+          "title": "15 copied lines: line 112, and frontend/src/app/ui/time-filter-dialog/time-filter-dialog.scss line 79",
+          "place": "frontend/src/app/ui/checkbox-filter-list/checkbox-filter-list.scss"
+        },
+        {
+          "id": "duplication-pm-status-badge.scss-2309e0fc",
+          "check": "duplication",
+          "title": "13 copied lines: line 6, and frontend/src/app/ui/status-badge/status-badge.scss line 6",
+          "place": "frontend/src/app/ui/pm-status-badge/pm-status-badge.scss"
+        }
+      ],
+      "figures": {
+        "blocks": 174,
+        "lines": 3087,
+        "percentage": 1.19,
+        "minLines": 10,
+        "minTokens": 75
+      }
+    },
+    "sessions": {
+      "status": "ok",
+      "items": [],
+      "figures": {
+        "totals": {
+          "sessions": 20,
+          "activeMinutes": 2025,
+          "inputTokens": 6165,
+          "outputTokens": 3033168,
+          "cacheReadTokens": 395252207,
+          "cacheWriteTokens": 37451007,
+          "failedCommands": {
+            "cat": 22,
+            "other": 11,
+            "git": 8,
+            "grep": 7,
+            "sed": 7,
+            "timeout": 7,
+            "for": 4,
+            "python3": 4,
+            "echo": 3,
+            "ls": 3,
+            "sleep": 3,
+            "docker": 2,
+            "date": 1,
+            "export": 1,
+            "find": 1,
+            "kill": 1,
+            "mkdir": 1,
+            "set": 1,
+            "which": 1
+          },
+          "refusedCommands": 5,
+          "unreadableMessages": 0,
+          "filesUnreadable": 0
+        },
+        "sessions": [
+          {
+            "id": "b263a34e-5bca-4c24-83e3-c47081cc1bb1",
+            "started": "2026-12-31T16:28:15.486Z",
+            "activeMinutes": 290,
+            "longestWaits": [
+              18
+            ],
+            "subagents": 19,
+            "inputTokens": 967,
+            "outputTokens": 446048,
+            "cacheReadTokens": 70584706,
+            "cacheWriteTokens": 6247420,
+            "failedCommands": {
+              "timeout": 3,
+              "cat": 2,
+              "grep": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "8c9d8909-3895-4943-8f3c-7c8aeefbff93",
+            "started": "2026-12-29T14:04:54.601Z",
+            "activeMinutes": 273,
+            "longestWaits": [
+              23,
+              19,
+              11
+            ],
+            "subagents": 4,
+            "inputTokens": 432,
+            "outputTokens": 181354,
+            "cacheReadTokens": 29117557,
+            "cacheWriteTokens": 4932486,
+            "failedCommands": {
+              "other": 7,
+              "cat": 3,
+              "date": 1,
+              "docker": 1,
+              "git": 1,
+              "mkdir": 1,
+              "sed": 1
+            },
+            "refusedCommands": 1
+          },
+          {
+            "id": "413e0450-383f-42d3-a9a6-b8af136f5280",
+            "started": "2026-12-29T19:40:53.955Z",
+            "activeMinutes": 254,
+            "longestWaits": [
+              18
+            ],
+            "subagents": 13,
+            "inputTokens": 620,
+            "outputTokens": 505679,
+            "cacheReadTokens": 43839226,
+            "cacheWriteTokens": 4567698,
+            "failedCommands": {
+              "cat": 2,
+              "sed": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "501c0304-281c-4682-b34b-2a78acf51956",
+            "started": "2026-12-30T09:59:47.571Z",
+            "activeMinutes": 189,
+            "longestWaits": [
+              18,
+              18,
+              17
+            ],
+            "subagents": 14,
+            "inputTokens": 685,
+            "outputTokens": 329476,
+            "cacheReadTokens": 50417517,
+            "cacheWriteTokens": 3154193,
+            "failedCommands": {
+              "cat": 3,
+              "git": 2,
+              "other": 2,
+              "export": 1,
+              "python3": 1,
+              "sleep": 1,
+              "timeout": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "d3395622-675d-410e-afdb-f8077b268e02",
+            "started": "2026-12-29T14:04:01.550Z",
+            "activeMinutes": 187,
+            "longestWaits": [
+              120,
+              19,
+              18
+            ],
+            "subagents": 4,
+            "inputTokens": 379,
+            "outputTokens": 108192,
+            "cacheReadTokens": 18553587,
+            "cacheWriteTokens": 1721534,
+            "failedCommands": {
+              "timeout": 3,
+              "cat": 2,
+              "other": 2,
+              "kill": 1,
+              "python3": 1,
+              "sleep": 1
+            },
+            "refusedCommands": 1
+          },
+          {
+            "id": "04bd4933-e8e3-45fa-8edd-06e08a12588e",
+            "started": "2026-12-31T12:38:27.672Z",
+            "activeMinutes": 180,
+            "longestWaits": [
+              20,
+              19,
+              11
+            ],
+            "subagents": 15,
+            "inputTokens": 673,
+            "outputTokens": 311056,
+            "cacheReadTokens": 47828465,
+            "cacheWriteTokens": 4127200,
+            "failedCommands": {
+              "cat": 1,
+              "grep": 1,
+              "python3": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "11013e38-5293-4ddc-a35f-9ee4e31ec798",
+            "started": "2026-12-31T08:33:10.308Z",
+            "activeMinutes": 155,
+            "longestWaits": [
+              15
+            ],
+            "subagents": 11,
+            "inputTokens": 437,
+            "outputTokens": 209817,
+            "cacheReadTokens": 27567636,
+            "cacheWriteTokens": 1782037,
+            "failedCommands": {
+              "git": 1,
+              "grep": 1,
+              "sed": 1,
+              "sleep": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "bf84efe6-de25-4b74-a768-4e174b4833fc",
+            "started": "2026-12-30T05:39:49.351Z",
+            "activeMinutes": 118,
+            "longestWaits": [
+              17
+            ],
+            "subagents": 8,
+            "inputTokens": 328,
+            "outputTokens": 168268,
+            "cacheReadTokens": 19848640,
+            "cacheWriteTokens": 3115324,
+            "failedCommands": {
+              "echo": 3,
+              "cat": 2,
+              "for": 2,
+              "sed": 2,
+              "find": 1,
+              "grep": 1,
+              "which": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "7249a5aa-125c-46fb-b54b-ea578cc36fb5",
+            "started": "2026-12-31T06:44:37.194Z",
+            "activeMinutes": 94,
+            "longestWaits": [
+              15
+            ],
+            "subagents": 9,
+            "inputTokens": 359,
+            "outputTokens": 175224,
+            "cacheReadTokens": 24539586,
+            "cacheWriteTokens": 2735241,
+            "failedCommands": {
+              "cat": 1,
+              "docker": 1,
+              "grep": 1,
+              "ls": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "660609f8-b09f-454e-b501-b3fdfab246fe",
+            "started": "2026-12-31T06:28:16.330Z",
+            "activeMinutes": 58,
+            "longestWaits": [
+              15
+            ],
+            "subagents": 5,
+            "inputTokens": 289,
+            "outputTokens": 117439,
+            "cacheReadTokens": 18690713,
+            "cacheWriteTokens": 1112664,
+            "failedCommands": {
+              "cat": 2,
+              "git": 1,
+              "sed": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "cbcc3d04-b3cc-4661-8aaf-405ad048a33d",
+            "started": "2026-12-29T12:53:55.683Z",
+            "activeMinutes": 55,
+            "longestWaits": [
+              19
+            ],
+            "subagents": 10,
+            "inputTokens": 127,
+            "outputTokens": 95435,
+            "cacheReadTokens": 3295839,
+            "cacheWriteTokens": 575667,
+            "failedCommands": {
+              "grep": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "a97d188e-642b-45a0-bc80-92b70d3f1f96",
+            "started": "2026-12-29T08:35:41.604Z",
+            "activeMinutes": 41,
+            "longestWaits": [
+              137,
+              44,
+              38
+            ],
+            "subagents": 1,
+            "inputTokens": 156,
+            "outputTokens": 48892,
+            "cacheReadTokens": 7345754,
+            "cacheWriteTokens": 312142,
+            "failedCommands": {
+              "ls": 1,
+              "set": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "f83f1be1-da0a-40c4-839d-c09f1adba903",
+            "started": "2026-12-31T11:10:12.560Z",
+            "activeMinutes": 31,
+            "longestWaits": [
+              24
+            ],
+            "subagents": 1,
+            "inputTokens": 106,
+            "outputTokens": 24631,
+            "cacheReadTokens": 3953438,
+            "cacheWriteTokens": 156979,
+            "failedCommands": {},
+            "refusedCommands": 0
+          },
+          {
+            "id": "bb0c67d2-1b20-4567-bad4-91dfd3f72bb2",
+            "started": "2026-12-29T14:04:09.556Z",
+            "activeMinutes": 30,
+            "longestWaits": [
+              245,
+              35,
+              17
+            ],
+            "subagents": 2,
+            "inputTokens": 97,
+            "outputTokens": 27286,
+            "cacheReadTokens": 3516242,
+            "cacheWriteTokens": 333235,
+            "failedCommands": {},
+            "refusedCommands": 2
+          },
+          {
+            "id": "a45918ea-0d8a-4f83-a474-b9f9c59e4891",
+            "started": "2026-12-29T09:06:25.042Z",
+            "activeMinutes": 27,
+            "longestWaits": [
+              209,
+              17
+            ],
+            "subagents": 2,
+            "inputTokens": 106,
+            "outputTokens": 101287,
+            "cacheReadTokens": 6679278,
+            "cacheWriteTokens": 467237,
+            "failedCommands": {
+              "git": 2,
+              "cat": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "939b9e05-e115-423c-bb05-960096bb0267",
+            "started": "2026-12-30T07:54:59.266Z",
+            "activeMinutes": 22,
+            "longestWaits": [
+              19
+            ],
+            "subagents": 5,
+            "inputTokens": 148,
+            "outputTokens": 43650,
+            "cacheReadTokens": 5234474,
+            "cacheWriteTokens": 570994,
+            "failedCommands": {
+              "cat": 1,
+              "python3": 1
+            },
+            "refusedCommands": 0
+          },
+          {
+            "id": "29357554-f92d-4a3e-8723-c0c5a36bc06f",
+            "started": "2026-12-29T13:09:00.292Z",
+            "activeMinutes": 17,
+            "longestWaits": [],
+            "subagents": 6,
+            "inputTokens": 232,
+            "outputTokens": 132912,
+            "cacheReadTokens": 13679557,
+            "cacheWriteTokens": 1395033,
+            "failedCommands": {
+              "cat": 2,
+              "for": 2,
+              "grep": 1,
+              "ls": 1,
+              "sed": 1
+            },
+            "refusedCommands": 1
+          },
+          {
+            "id": "17c75f96-f946-4afa-8798-8bff4751f096",
+            "started": "2026-12-30T09:10:51.432Z",
+            "activeMinutes": 3,
+            "longestWaits": [],
+            "subagents": 0,
+            "inputTokens": 8,
+            "outputTokens": 3374,
+            "cacheReadTokens": 143152,
+            "cacheWriteTokens": 49678,
+            "failedCommands": {},
+            "refusedCommands": 0
+          },
+          {
+            "id": "64040b59-7186-4586-a0fe-77f381826f25",
+            "started": "2026-12-29T14:07:25.565Z",
+            "activeMinutes": 1,
+            "longestWaits": [],
+            "subagents": 0,
+            "inputTokens": 8,
+            "outputTokens": 1407,
+            "cacheReadTokens": 200679,
+            "cacheWriteTokens": 43311,
+            "failedCommands": {},
+            "refusedCommands": 0
+          },
+          {
+            "id": "141b145d-a21b-4096-a1de-e3a9315e49e2",
+            "started": "2027-01-02T02:30:28.807Z",
+            "activeMinutes": 0,
+            "longestWaits": [],
+            "subagents": 0,
+            "inputTokens": 8,
+            "outputTokens": 1741,
+            "cacheReadTokens": 216161,
+            "cacheWriteTokens": 50934,
+            "failedCommands": {
+              "git": 1
+            },
+            "refusedCommands": 0
+          }
+        ]
+      }
+    },
+    "ci": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "ci-run-acceptance-tests-99fe265f",
+          "check": "ci",
+          "title": "Run acceptance tests: failed, then passed on the same commit, 3 times",
+          "place": "Run acceptance tests"
+        }
+      ],
+      "figures": {
+        "runs": 41,
+        "failedRuns": 7,
+        "failedJobs": {
+          "Run unit tests": 3,
+          "Check the selection": 2,
+          "Run acceptance tests": 2
+        },
+        "flaky": [
+          {
+            "job": "Run acceptance tests",
+            "commit": "fdf79e581a109f12b8fab34a12465153b112c46f",
+            "failedRun": 49779072230,
+            "passedRun": 49779072230
+          },
+          {
+            "job": "Run acceptance tests",
+            "commit": "009e1d92a38a877643739870a960fd96580552de",
+            "failedRun": 50215911036,
+            "passedRun": 50215911036
+          },
+          {
+            "job": "Run acceptance tests",
+            "commit": "22a5808882b1bddcbbfc2f006bfb701eefd6d2ce",
+            "failedRun": 52744997335,
+            "passedRun": 52744997335
+          }
+        ],
+        "flakyNote": "from the runs of the last 30 days, or of the period when that is longer",
+        "unreadJobs": []
+      }
+    },
+    "lessons": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "lessons-2026-12-27-finance-profo-4550e088",
+          "check": "lessons",
+          "title": "Root `CLAUDE.md`, design checklist: \"for work that reads Nosa, the plan says how the build session gets the login, or the design finds the columns itself\".",
+          "place": "2026-12-27-finance-proforma-items.md"
+        },
+        {
+          "id": "lessons-2026-12-27-finance-profo-ffb1a79b",
+          "check": "lessons",
+          "title": "The full accessibility audit has 637 tests and takes about 45 minutes on this machine. Give it an hour: a first run was cut off at 1,700 seconds.",
+          "place": "2026-12-27-finance-proforma-items.md"
+        },
+        {
+          "id": "lessons-2026-12-27-finance-profo-4043d2c4",
+          "check": "lessons",
+          "title": "`frontend/a11y/accessibility.spec.ts`, \"new family dialog, refused without a name\": three of its four variants failed (the other 634 checks passed). It fails on `main` without this feature too: `chooseOption` clicks an option of the list that is still closing. Wait for the first list to close.",
+          "place": "2026-12-27-finance-proforma-items.md"
+        },
+        {
+          "id": "lessons-2026-12-27-finance-profo-7edc73ce",
+          "check": "lessons",
+          "title": "maybe an open check: The plan asked for a comparison with a discounted pro-forma and one with an addition or deduction. Nosa has neither, so those columns are untested on real data.",
+          "place": "2026-12-27-finance-proforma-items.md"
+        },
+        {
+          "id": "lessons-2026-12-27-finance-profo-68de32bc",
+          "check": "lessons",
+          "title": "maybe an open check: Task 3: \"Nosa's printed pro-forma or its screen: never compared.\" Task 6, the check on staging, is open.",
+          "place": "2026-12-27-finance-proforma-items.md"
+        },
+        {
+          "id": "lessons-2026-12-27-run-records.m-27824778",
+          "check": "lessons",
+          "title": "Root `CLAUDE.md`, design checklist: \"a design that rests on how past sessions or data look is checked against several of them, not one\".",
+          "place": "2026-12-27-run-records.md"
+        },
+        {
+          "id": "lessons-2026-12-27-run-records.m-0f735c28",
+          "check": "lessons",
+          "title": "`.claude/hooks/guard-generated-files.sh`: its exact-path rules don't fire for a worktree's files when `CLAUDE_PROJECT_DIR` is the main checkout. Work happens in worktrees, so this matters.",
+          "place": "2026-12-27-run-records.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-openi-d4aada1a",
+          "check": "lessons",
+          "title": "A plan that adds a kind to a union lists the places that compare with the old kinds (grep), not \"what the compiler flags\".",
+          "place": "2026-12-28-finance-opening-obligations.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-openi-87269b98",
+          "check": "lessons",
+          "title": "A plan that adds a response field or a child list to an aggregate greps `backend/test/integration/` too.",
+          "place": "2026-12-28-finance-opening-obligations.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-openi-f0a02765",
+          "check": "lessons",
+          "title": "Check that a rebase finished before pushing, and look for root-owned files after generating a migration.",
+          "place": "2026-12-28-finance-opening-obligations.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-profo-d94bab3e",
+          "check": "lessons",
+          "title": "A plan that adds a table column says how it is aligned, header included, and names `endAlignedColumns` for its spec.",
+          "place": "2026-12-28-finance-proforma-list-invoice-count.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-profo-03ebea88",
+          "check": "lessons",
+          "title": "A plan that adds a response field lists the specs that pin whole bodies (grep for a neighbouring field's name) and the stubs in `frontend/a11y/accessibility.spec.ts`: both were missing here.",
+          "place": "2026-12-28-finance-proforma-list-invoice-count.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-recei-cf7bf9fc",
+          "check": "lessons",
+          "title": "Root `CLAUDE.md`, design checklist: \"run the numbers of a new background through the older rules: do the terms add up to the final amount?\"",
+          "place": "2026-12-28-finance-receipt-triage.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-recei-ec7eb628",
+          "check": "lessons",
+          "title": "A scoped CI run with `paths` as soon as the scenarios are on, beside the review, saved a round. When the floor is `all`, `areas` alone is refused.",
+          "place": "2026-12-28-finance-receipt-triage.md"
+        },
+        {
+          "id": "lessons-2026-12-28-finance-recei-d89dd591",
+          "check": "lessons",
+          "title": "The owner's `main` checkout can be ahead of `origin/main`: compare with `origin/main` before landing.",
+          "place": "2026-12-28-finance-receipt-triage.md"
+        },
+        {
+          "id": "lessons-2026-12-28-maintenance-r-f67f5011",
+          "check": "lessons",
+          "title": "maybe an open check: Not tried: a full `maintenance-facts` run with the 8-minute deadline, and the skill's wording after the final fixes.",
+          "place": "2026-12-28-maintenance-report.md"
+        },
+        {
+          "id": "lessons-2026-12-29-maintenance-f-79e83265",
+          "check": "lessons",
+          "title": "maybe an open check: Not tested: the time limits of `dismiss.sh`, and a checkout that is cut off by its own. `shellcheck` isn't installed here.",
+          "place": "2026-12-29-maintenance-findings-commands.md"
+        },
+        {
+          "id": "lessons-2026-12-30-qc-record-res-8118cb1c",
+          "check": "lessons",
+          "title": "maybe an open check: Task 4: other toggle groups probably clip their focus ring; not checked, not changed.",
+          "place": "2026-12-30-qc-record-result-ok-or-issue.md"
+        },
+        {
+          "id": "lessons-2026-12-31-shift-time-fi-641d2446",
+          "check": "lessons",
+          "title": "maybe an open check: A CI run on the affected areas alone, before the final review, cost 9 minutes and proved the untested parts early. The full run then passed at the first try.",
+          "place": "2026-12-31-shift-time-filter-boms.md"
+        },
+        {
+          "id": "lessons-2026-12-31-shift-time-fi-2877e00b",
+          "check": "lessons",
+          "title": "maybe an open check: Task 6: `TimeFilterDialogData.bothBounds` refuses a range with one bound; `pickTimeFilter()` opens the dialog. The audit log and the two BOM pages still open it with their own code.",
+          "place": "2026-12-31-shift-time-filter-qc.md"
+        }
+      ],
+      "figures": {
+        "records": 24,
+        "lessons": 13,
+        "openChecks": 7,
+        "openChecksNote": "a hint: found by their wording, so some may be missed or not be open",
+        "unreadable": [
+          {
+            "record": "2026-12-28-customer-account-receipt-actions-pinned.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-28-maintenance-report.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-audit-log-shifts.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-dev-server-loopback-only.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-maintenance-findings-commands.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-rename-inspection-roles.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-shift-programs.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-upgrade-angular-22.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-upgrade-backend-body-parser.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-29-upgrade-backend-multer.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-30-qc-dashboard-reported-issues.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-30-qc-record-result-ok-or-issue.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-30-shift-time-filter-audit-log.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-classify-starred-product.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-module-based-menu.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-shift-presets-day-week-month.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-shift-time-filter-boms.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-shift-time-filter-pm-history.md",
+            "reason": "it has no \"What to change\" part"
+          },
+          {
+            "record": "2026-12-31-shift-time-filter-qc.md",
+            "reason": "it has no \"What to change\" part"
+          }
+        ]
+      }
+    },
+    "file-size": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "file-size-accessibility.spec.ts-5d8d8a51",
+          "check": "file-size",
+          "title": "8156 lines of tests, 519 more than last time",
+          "place": "frontend/a11y/accessibility.spec.ts"
+        },
+        {
+          "id": "file-size-receipts-and-credit.ts-2dda78a8",
+          "check": "file-size",
+          "title": "2723 lines",
+          "place": "acceptance-tests/screenplay/finance/receipts-and-credit.ts"
+        },
+        {
+          "id": "file-size-customer-account.aggrega-a6a41c34",
+          "check": "file-size",
+          "title": "2107 lines",
+          "place": "backend/src/modules/finance/domain/customer-account.aggregate.ts"
+        },
+        {
+          "id": "file-size-proforma-status.aggregat-5fc1d714",
+          "check": "file-size",
+          "title": "2037 lines",
+          "place": "backend/src/modules/finance/domain/proforma-status.aggregate.ts"
+        },
+        {
+          "id": "file-size-customer-account.aggrega-2f750656",
+          "check": "file-size",
+          "title": "2007 lines of tests",
+          "place": "backend/src/modules/finance/domain/customer-account.aggregate.spec.ts"
+        },
+        {
+          "id": "file-size-bom-form-dialog.spec.ts-8b131eea",
+          "check": "file-size",
+          "title": "1857 lines of tests",
+          "place": "frontend/src/app/features/boms/bom-form-dialog.spec.ts"
+        },
+        {
+          "id": "file-size-registring-mi.steps.ts-496e9e9b",
+          "check": "file-size",
+          "title": "1773 lines",
+          "place": "acceptance-tests/step-definitions/bom-registration/registring-mi.steps.ts"
+        },
+        {
+          "id": "file-size-bom.aggregate.spec.ts-fd21f1db",
+          "check": "file-size",
+          "title": "1756 lines of tests",
+          "place": "backend/src/modules/boms/domain/bom.aggregate.spec.ts"
+        },
+        {
+          "id": "file-size-boms-page.spec.ts-abfdb0c6",
+          "check": "file-size",
+          "title": "1687 lines of tests, 84 more than last time",
+          "place": "frontend/src/app/features/boms/boms-page.spec.ts"
+        },
+        {
+          "id": "file-size-customer-account.http.sp-62a53dbd",
+          "check": "file-size",
+          "title": "1511 lines of tests",
+          "place": "backend/src/modules/finance/infrastructure/customer-account.http.spec.ts"
+        },
+        {
+          "id": "file-size-settlement-terms.ts-1c96fbe3",
+          "check": "file-size",
+          "title": "1398 lines",
+          "place": "acceptance-tests/screenplay/finance/settlement-terms.ts"
+        },
+        {
+          "id": "file-size-bom-dashboard-page.spec.-37dc55e8",
+          "check": "file-size",
+          "title": "1331 lines of tests, 131 more than last time",
+          "place": "frontend/src/app/features/bom-dashboard/bom-dashboard-page.spec.ts"
+        },
+        {
+          "id": "file-size-proforma-page.spec.ts-7b42e370",
+          "check": "file-size",
+          "title": "1296 lines of tests",
+          "place": "frontend/src/app/features/finance/proforma-page.spec.ts"
+        },
+        {
+          "id": "file-size-get-customer-account.han-55767814",
+          "check": "file-size",
+          "title": "1288 lines of tests",
+          "place": "backend/src/modules/finance/application/queries/get-customer-account/get-customer-account.handler.spec.ts"
+        },
+        {
+          "id": "file-size-customer-account.returns-f39ed997",
+          "check": "file-size",
+          "title": "1265 lines of tests",
+          "place": "backend/src/modules/finance/domain/customer-account.returns.spec.ts"
+        },
+        {
+          "id": "file-size-product-form-dialog.spec-2c241fbe",
+          "check": "file-size",
+          "title": "1238 lines of tests, 241 more than last time",
+          "place": "frontend/src/app/features/products/product-form-dialog.spec.ts"
+        },
+        {
+          "id": "file-size-manufacturing-instructio-e91167bf",
+          "check": "file-size",
+          "title": "1227 lines",
+          "place": "acceptance-tests/screenplay/bom-registration/manufacturing-instruction.ts"
+        },
+        {
+          "id": "file-size-registring-bom.steps.ts-00778369",
+          "check": "file-size",
+          "title": "1168 lines",
+          "place": "acceptance-tests/step-definitions/bom-registration/registring-bom.steps.ts"
+        },
+        {
+          "id": "file-size-invoice-conversion.ts-5885ccd0",
+          "check": "file-size",
+          "title": "1146 lines",
+          "place": "acceptance-tests/screenplay/finance/invoice-conversion.ts"
+        },
+        {
+          "id": "file-size-customer-account-page.sp-0fe3178c",
+          "check": "file-size",
+          "title": "1075 lines of tests",
+          "place": "frontend/src/app/features/finance/customer-account-page.spec.ts"
+        },
+        {
+          "id": "file-size-in-memory-sales-document-53c63cdb",
+          "check": "file-size",
+          "title": "1069 lines of tests",
+          "place": "backend/src/modules/finance/infrastructure/testing/in-memory-sales-documents.spec.ts"
+        },
+        {
+          "id": "file-size-boms-page.ts-785c6d1e",
+          "check": "file-size",
+          "title": "1063 lines, 17 fewer than last time",
+          "place": "frontend/src/app/features/boms/boms-page.ts"
+        },
+        {
+          "id": "file-size-proforma.view.ts-8ebd1285",
+          "check": "file-size",
+          "title": "1049 lines",
+          "place": "backend/src/modules/finance/infrastructure/http/controllers/proforma/dto/proforma.view.ts"
+        },
+        {
+          "id": "file-size-proforma-page.ts-465add1f",
+          "check": "file-size",
+          "title": "1047 lines",
+          "place": "frontend/src/app/features/finance/proforma-page.ts"
+        },
+        {
+          "id": "file-size-invoices-without-proform-0a022782",
+          "check": "file-size",
+          "title": "1046 lines",
+          "place": "acceptance-tests/screenplay/finance/invoices-without-proforma.ts"
+        },
+        {
+          "id": "file-size-customer-account-page.ts-0d5aa298",
+          "check": "file-size",
+          "title": "1045 lines",
+          "place": "frontend/src/app/features/finance/customer-account-page.ts"
+        },
+        {
+          "id": "file-size-registring-standard-bom.-5c5a2aaa",
+          "check": "file-size",
+          "title": "1025 lines",
+          "place": "acceptance-tests/step-definitions/bom-registration/registring-standard-bom.steps.ts"
+        },
+        {
+          "id": "file-size-sales-returns.ts-f0c1896f",
+          "check": "file-size",
+          "title": "1021 lines",
+          "place": "acceptance-tests/screenplay/finance/sales-returns.ts"
+        },
+        {
+          "id": "file-size-product-tree.int-spec.ts-b48972eb",
+          "check": "file-size",
+          "title": "1002 lines of tests, 2 more than last time",
+          "place": "backend/test/integration/product-tree.int-spec.ts"
+        },
+        {
+          "id": "file-size-finance-receipts-credit.-c04a5aa8",
+          "check": "file-size",
+          "title": "980 lines of tests, 2 more than last time",
+          "place": "backend/test/integration/finance-receipts-credit.int-spec.ts"
+        },
+        {
+          "id": "file-size-bom-dashboard-product-de-8578975e",
+          "check": "file-size",
+          "title": "960 lines",
+          "place": "acceptance-tests/screenplay/bom-analyzing/bom-dashboard-product-details.ts"
+        },
+        {
+          "id": "file-size-finance-sales-returns.in-323ef7be",
+          "check": "file-size",
+          "title": "950 lines of tests, 2 more than last time",
+          "place": "backend/test/integration/finance-sales-returns.int-spec.ts"
+        },
+        {
+          "id": "file-size-bom.controller.ts-683484a9",
+          "check": "file-size",
+          "title": "947 lines, 1 more than last time",
+          "place": "backend/src/modules/boms/infrastructure/http/controllers/bom/bom.controller.ts"
+        },
+        {
+          "id": "file-size-proforma-status.ts-47e54d47",
+          "check": "file-size",
+          "title": "941 lines",
+          "place": "acceptance-tests/screenplay/finance/proforma-status.ts"
+        },
+        {
+          "id": "file-size-product-classification.t-f03d9dde",
+          "check": "file-size",
+          "title": "927 lines, 10 more than last time",
+          "place": "acceptance-tests/screenplay/bom-registration/product-classification.ts"
+        },
+        {
+          "id": "file-size-bom.aggregate.ts-49736403",
+          "check": "file-size",
+          "title": "917 lines",
+          "place": "backend/src/modules/boms/domain/bom.aggregate.ts"
+        },
+        {
+          "id": "file-size-production-qc.int-spec.t-96587f11",
+          "check": "file-size",
+          "title": "916 lines of tests",
+          "place": "backend/test/integration/production-qc.int-spec.ts"
+        },
+        {
+          "id": "file-size-pm-scan.ts-1a7b9cd7",
+          "check": "file-size",
+          "title": "913 lines",
+          "place": "acceptance-tests/screenplay/maintenance-management/pm-scan.ts"
+        },
+        {
+          "id": "file-size-sales-returns.spec.ts-977b9eb0",
+          "check": "file-size",
+          "title": "912 lines of tests",
+          "place": "backend/src/modules/finance/application/queries/sales-returns.spec.ts"
+        },
+        {
+          "id": "file-size-standard-boms-page.spec.-168b6d8a",
+          "check": "file-size",
+          "title": "906 lines of tests, 7 fewer than last time",
+          "place": "frontend/src/app/features/standard-boms/standard-boms-page.spec.ts"
+        },
+        {
+          "id": "file-size-proforma-status.conversi-5c22176f",
+          "check": "file-size",
+          "title": "903 lines of tests",
+          "place": "backend/src/modules/finance/domain/proforma-status.conversion.spec.ts"
+        },
+        {
+          "id": "file-size-pm-overview-page.spec.ts-d81a7e2c",
+          "check": "file-size",
+          "title": "901 lines of tests, 4 fewer than last time",
+          "place": "frontend/src/app/features/pm-schedule/pm-overview-page.spec.ts"
+        },
+        {
+          "id": "file-size-pm-dashboard-page.spec.t-fe35ab38",
+          "check": "file-size",
+          "title": "894 lines of tests",
+          "place": "frontend/src/app/features/pm-dashboard/pm-dashboard-page.spec.ts"
+        },
+        {
+          "id": "file-size-agreement-changes.http.s-584c72ed",
+          "check": "file-size",
+          "title": "893 lines of tests",
+          "place": "backend/src/modules/finance/infrastructure/agreement-changes.http.spec.ts"
+        },
+        {
+          "id": "file-size-proformas-gateway.ts-2ee56937",
+          "check": "file-size",
+          "title": "891 lines",
+          "place": "frontend/src/app/core/finance/proformas-gateway.ts"
+        },
+        {
+          "id": "file-size-daily-bom-approval.ts-4af44556",
+          "check": "file-size",
+          "title": "889 lines",
+          "place": "acceptance-tests/screenplay/bom-analyzing/daily-bom-approval.ts"
+        },
+        {
+          "id": "file-size-pm-occurrences.spec.ts-a75f1732",
+          "check": "file-size",
+          "title": "885 lines of tests",
+          "place": "backend/src/modules/maintenance/domain/pm-occurrences.spec.ts"
+        },
+        {
+          "id": "file-size-sales-plan.spec.ts-93c7aa7b",
+          "check": "file-size",
+          "title": "883 lines of tests",
+          "place": "backend/src/modules/finance/domain/value/sales-plan.spec.ts"
+        },
+        {
+          "id": "file-size-audit-log-page.spec.ts-0aff554b",
+          "check": "file-size",
+          "title": "866 lines of tests",
+          "place": "frontend/src/app/features/audit-log/audit-log-page.spec.ts"
+        },
+        {
+          "id": "file-size-standard-boms-page.ts-7642cb3e",
+          "check": "file-size",
+          "title": "866 lines, 2 more than last time",
+          "place": "frontend/src/app/features/standard-boms/standard-boms-page.ts"
+        },
+        {
+          "id": "file-size-sales-documents.ts-94b0eb30",
+          "check": "file-size",
+          "title": "858 lines",
+          "place": "acceptance-tests/screenplay/finance/sales-documents.ts"
+        },
+        {
+          "id": "file-size-planning-preventive-main-5ea9e39c",
+          "check": "file-size",
+          "title": "853 lines, 2 more than last time",
+          "place": "acceptance-tests/step-definitions/maintenance-management/planning-preventive-maintenance.steps.ts"
+        },
+        {
+          "id": "file-size-navigation.spec.ts-1a49d0d1",
+          "check": "file-size",
+          "title": "847 lines of tests",
+          "place": "frontend/src/app/core/identity/navigation.spec.ts"
+        },
+        {
+          "id": "file-size-proforma-status.settleme-bec77f31",
+          "check": "file-size",
+          "title": "842 lines of tests",
+          "place": "backend/src/modules/finance/domain/proforma-status.settlement.spec.ts"
+        },
+        {
+          "id": "file-size-get-sales-plan.handler.s-93eec76a",
+          "check": "file-size",
+          "title": "833 lines of tests",
+          "place": "backend/src/modules/finance/application/queries/get-sales-plan/get-sales-plan.handler.spec.ts"
+        },
+        {
+          "id": "file-size-product-classification.s-f0563ec1",
+          "check": "file-size",
+          "title": "831 lines",
+          "place": "acceptance-tests/step-definitions/bom-registration/product-classification.steps.ts"
+        },
+        {
+          "id": "file-size-proformas-gateway.spec.t-80ad3f40",
+          "check": "file-size",
+          "title": "828 lines of tests",
+          "place": "frontend/src/app/core/finance/proformas-gateway.spec.ts"
+        },
+        {
+          "id": "file-size-product-tree.ts-a3690142",
+          "check": "file-size",
+          "title": "827 lines, 17 more than last time",
+          "place": "acceptance-tests/screenplay/bom-registration/product-tree.ts"
+        },
+        {
+          "id": "file-size-sales-returns.http.spec.-4b841bed",
+          "check": "file-size",
+          "title": "825 lines of tests",
+          "place": "backend/src/modules/finance/infrastructure/sales-returns.http.spec.ts"
+        },
+        {
+          "id": "file-size-finance-agreement-change-70106121",
+          "check": "file-size",
+          "title": "813 lines of tests, 2 more than last time",
+          "place": "backend/test/integration/finance-agreement-changes.int-spec.ts"
+        },
+        {
+          "id": "file-size-products-page.spec.ts-418f3388",
+          "check": "file-size",
+          "title": "813 lines of tests",
+          "place": "frontend/src/app/features/products/products-page.spec.ts"
+        },
+        {
+          "id": "file-size-bom-form-dialog.ts-026cdb05",
+          "check": "file-size",
+          "title": "810 lines",
+          "place": "frontend/src/app/features/boms/bom-form-dialog.ts"
+        },
+        {
+          "id": "file-size-qc-dashboard.spec.ts-ffcc5507",
+          "check": "file-size",
+          "title": "807 lines of tests",
+          "place": "backend/src/modules/maintenance/domain/qc-dashboard.spec.ts"
+        },
+        {
+          "id": "file-size-pm-plan.ts-335d60da",
+          "check": "file-size",
+          "title": "806 lines",
+          "place": "acceptance-tests/screenplay/maintenance-management/pm-plan.ts"
+        }
+      ],
+      "figures": {
+        "files": 64,
+        "limit": 800,
+        "lines": {
+          "acceptance-tests/screenplay/bom-analyzing/bom-dashboard-product-details.ts": 960,
+          "acceptance-tests/screenplay/bom-analyzing/daily-bom-approval.ts": 889,
+          "acceptance-tests/screenplay/bom-registration/manufacturing-instruction.ts": 1227,
+          "acceptance-tests/screenplay/bom-registration/product-classification.ts": 927,
+          "acceptance-tests/screenplay/bom-registration/product-tree.ts": 827,
+          "acceptance-tests/screenplay/finance/invoice-conversion.ts": 1146,
+          "acceptance-tests/screenplay/finance/invoices-without-proforma.ts": 1046,
+          "acceptance-tests/screenplay/finance/proforma-status.ts": 941,
+          "acceptance-tests/screenplay/finance/receipts-and-credit.ts": 2723,
+          "acceptance-tests/screenplay/finance/sales-documents.ts": 858,
+          "acceptance-tests/screenplay/finance/sales-returns.ts": 1021,
+          "acceptance-tests/screenplay/finance/settlement-terms.ts": 1398,
+          "acceptance-tests/screenplay/maintenance-management/pm-plan.ts": 806,
+          "acceptance-tests/screenplay/maintenance-management/pm-scan.ts": 913,
+          "acceptance-tests/step-definitions/bom-registration/product-classification.steps.ts": 831,
+          "acceptance-tests/step-definitions/bom-registration/registring-bom.steps.ts": 1168,
+          "acceptance-tests/step-definitions/bom-registration/registring-mi.steps.ts": 1773,
+          "acceptance-tests/step-definitions/bom-registration/registring-standard-bom.steps.ts": 1025,
+          "acceptance-tests/step-definitions/maintenance-management/planning-preventive-maintenance.steps.ts": 853,
+          "backend/src/modules/boms/domain/bom.aggregate.spec.ts": 1756,
+          "backend/src/modules/boms/domain/bom.aggregate.ts": 917,
+          "backend/src/modules/boms/infrastructure/http/controllers/bom/bom.controller.ts": 947,
+          "backend/src/modules/finance/application/queries/get-customer-account/get-customer-account.handler.spec.ts": 1288,
+          "backend/src/modules/finance/application/queries/get-sales-plan/get-sales-plan.handler.spec.ts": 833,
+          "backend/src/modules/finance/application/queries/sales-returns.spec.ts": 912,
+          "backend/src/modules/finance/domain/customer-account.aggregate.spec.ts": 2007,
+          "backend/src/modules/finance/domain/customer-account.aggregate.ts": 2107,
+          "backend/src/modules/finance/domain/customer-account.returns.spec.ts": 1265,
+          "backend/src/modules/finance/domain/proforma-status.aggregate.ts": 2037,
+          "backend/src/modules/finance/domain/proforma-status.conversion.spec.ts": 903,
+          "backend/src/modules/finance/domain/proforma-status.settlement.spec.ts": 842,
+          "backend/src/modules/finance/domain/value/sales-plan.spec.ts": 883,
+          "backend/src/modules/finance/infrastructure/agreement-changes.http.spec.ts": 893,
+          "backend/src/modules/finance/infrastructure/customer-account.http.spec.ts": 1511,
+          "backend/src/modules/finance/infrastructure/http/controllers/proforma/dto/proforma.view.ts": 1049,
+          "backend/src/modules/finance/infrastructure/sales-returns.http.spec.ts": 825,
+          "backend/src/modules/finance/infrastructure/testing/in-memory-sales-documents.spec.ts": 1069,
+          "backend/src/modules/maintenance/domain/pm-occurrences.spec.ts": 885,
+          "backend/src/modules/maintenance/domain/qc-dashboard.spec.ts": 807,
+          "backend/test/integration/finance-agreement-changes.int-spec.ts": 813,
+          "backend/test/integration/finance-receipts-credit.int-spec.ts": 980,
+          "backend/test/integration/finance-sales-returns.int-spec.ts": 950,
+          "backend/test/integration/product-tree.int-spec.ts": 1002,
+          "backend/test/integration/production-qc.int-spec.ts": 916,
+          "frontend/a11y/accessibility.spec.ts": 8156,
+          "frontend/src/app/core/finance/proformas-gateway.spec.ts": 828,
+          "frontend/src/app/core/finance/proformas-gateway.ts": 891,
+          "frontend/src/app/core/identity/navigation.spec.ts": 847,
+          "frontend/src/app/features/audit-log/audit-log-page.spec.ts": 866,
+          "frontend/src/app/features/bom-dashboard/bom-dashboard-page.spec.ts": 1331,
+          "frontend/src/app/features/boms/bom-form-dialog.spec.ts": 1857,
+          "frontend/src/app/features/boms/bom-form-dialog.ts": 810,
+          "frontend/src/app/features/boms/boms-page.spec.ts": 1687,
+          "frontend/src/app/features/boms/boms-page.ts": 1063,
+          "frontend/src/app/features/finance/customer-account-page.spec.ts": 1075,
+          "frontend/src/app/features/finance/customer-account-page.ts": 1045,
+          "frontend/src/app/features/finance/proforma-page.spec.ts": 1296,
+          "frontend/src/app/features/finance/proforma-page.ts": 1047,
+          "frontend/src/app/features/pm-dashboard/pm-dashboard-page.spec.ts": 894,
+          "frontend/src/app/features/pm-schedule/pm-overview-page.spec.ts": 901,
+          "frontend/src/app/features/products/product-form-dialog.spec.ts": 1238,
+          "frontend/src/app/features/products/products-page.spec.ts": 813,
+          "frontend/src/app/features/standard-boms/standard-boms-page.spec.ts": 906,
+          "frontend/src/app/features/standard-boms/standard-boms-page.ts": 866
+        }
+      }
+    },
+    "switched-off": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "switched-off-ci.yml-239fba3f",
+          "check": "switched-off",
+          "title": "job switched off: accessibility, line 102",
+          "place": ".github/workflows/ci.yml"
+        },
+        {
+          "id": "switched-off-domain-event.ts-93b5c624",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line @typescript-eslint/no-empty-object-type, line 1",
+          "place": "backend/src/framework/domain/domain-event.ts"
+        },
+        {
+          "id": "switched-off-invoice.view.ts-d9021dee",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line @darraghor/nestjs-typed/api-property-returning-array-should-set-array, line 314",
+          "place": "backend/src/modules/finance/infrastructure/http/controllers/invoice/dto/invoice.view.ts"
+        },
+        {
+          "id": "switched-off-pm-schedule-range-query.-f8f4a594",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line @darraghor/nestjs-typed/api-property-matches-property-optionality, line 33",
+          "place": "backend/src/modules/maintenance/infrastructure/http/controllers/pm-schedule/dto/pm-schedule-range-query.dto.ts"
+        },
+        {
+          "id": "switched-off-pm-schedule-range-query.-a8a532e4",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line @darraghor/nestjs-typed/api-property-matches-property-optionality, line 44",
+          "place": "backend/src/modules/maintenance/infrastructure/http/controllers/pm-schedule/dto/pm-schedule-range-query.dto.ts"
+        },
+        {
+          "id": "switched-off-finance-invoice-agreemen-edadaf36",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line unicorn/no-array-callback-reference, line 256",
+          "place": "backend/test/integration/finance-invoice-agreement.int-spec.ts"
+        },
+        {
+          "id": "switched-off-finance-receipts-credit.-34885742",
+          "check": "switched-off",
+          "title": "eslint-disable-next-line unicorn/no-array-callback-reference, line 330",
+          "place": "backend/test/integration/finance-receipts-credit.int-spec.ts"
+        },
+        {
+          "id": "switched-off-app-shell.scss-b780067a",
+          "check": "switched-off",
+          "title": "stylelint-disable-next-line property-disallowed-list, line 355",
+          "place": "frontend/src/app/ui/app-shell/app-shell.scss"
+        },
+        {
+          "id": "switched-off-a11y.scss-5cc24a1e",
+          "check": "switched-off",
+          "title": "stylelint-disable-line scale-unlimited/declaration-strict-value, line 73",
+          "place": "frontend/src/styles/_a11y.scss"
+        },
+        {
+          "id": "switched-off-reset.scss-f239667f",
+          "check": "switched-off",
+          "title": "stylelint-disable-line declaration-no-important, line 76",
+          "place": "frontend/src/styles/_reset.scss"
+        },
+        {
+          "id": "switched-off-reset.scss-4b57f59c",
+          "check": "switched-off",
+          "title": "stylelint-disable-line declaration-no-important, line 77",
+          "place": "frontend/src/styles/_reset.scss"
+        },
+        {
+          "id": "switched-off-reset.scss-3df6f69b",
+          "check": "switched-off",
+          "title": "stylelint-disable-line declaration-no-important, line 78",
+          "place": "frontend/src/styles/_reset.scss"
+        },
+        {
+          "id": "switched-off-reset.scss-10632494",
+          "check": "switched-off",
+          "title": "stylelint-disable-line declaration-no-important, line 79",
+          "place": "frontend/src/styles/_reset.scss"
+        },
+        {
+          "id": "switched-off-stacked-table.scss-f6041476",
+          "check": "switched-off",
+          "title": "stylelint-disable-line scale-unlimited/declaration-strict-value, line 64",
+          "place": "frontend/src/styles/_stacked-table.scss"
+        }
+      ],
+      "figures": {
+        "jobs": 1,
+        "tests": 0,
+        "suppressions": 13,
+        "plannedTags": 0
+      }
+    },
+    "claude-md": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "claude-md-claude.md-a747d4cc",
+          "check": "claude-md",
+          "title": "20252 bytes, 99% of its limit of 20480",
+          "place": "CLAUDE.md"
+        },
+        {
+          "id": "claude-md-claude.md-a71b7788",
+          "check": "claude-md",
+          "title": "14802 bytes, 96% of its limit of 15360",
+          "place": "backend/src/modules/finance/CLAUDE.md"
+        }
+      ],
+      "figures": {
+        "files": 38,
+        "sizes": {
+          "CLAUDE.md": 20252,
+          "acceptance-tests/CLAUDE.md": 21852,
+          "acceptance-tests/screenplay/audit-logging/CLAUDE.md": 2545,
+          "acceptance-tests/screenplay/bom-analyzing/CLAUDE.md": 4151,
+          "acceptance-tests/screenplay/bom-registration/CLAUDE.md": 7724,
+          "acceptance-tests/screenplay/bom-reporting/CLAUDE.md": 2274,
+          "acceptance-tests/screenplay/finance/CLAUDE.md": 6909,
+          "acceptance-tests/screenplay/maintenance-management/CLAUDE.md": 5970,
+          "acceptance-tests/screenplay/planning/CLAUDE.md": 1919,
+          "acceptance-tests/screenplay/quality-control/CLAUDE.md": 4442,
+          "acceptance-tests/screenplay/shift-scheduling/CLAUDE.md": 2014,
+          "backend/CLAUDE.md": 18256,
+          "backend/src/framework/CLAUDE.md": 7240,
+          "backend/src/framework/application/dependents/CLAUDE.md": 6321,
+          "backend/src/modules/audit-logging/CLAUDE.md": 6256,
+          "backend/src/modules/boms/CLAUDE.md": 11745,
+          "backend/src/modules/finance/CLAUDE.md": 14802,
+          "backend/src/modules/finance/infrastructure/nosa/CLAUDE.md": 5673,
+          "backend/src/modules/identity/CLAUDE.md": 8678,
+          "backend/src/modules/maintenance/CLAUDE.md": 11425,
+          "backend/src/modules/manufacturing-instructions/CLAUDE.md": 7103,
+          "backend/src/modules/products/CLAUDE.md": 10332,
+          "backend/src/modules/shift-scheduling/CLAUDE.md": 2717,
+          "frontend/CLAUDE.md": 20868,
+          "frontend/src/app/core/CLAUDE.md": 8954,
+          "frontend/src/app/features/bom-dashboard/CLAUDE.md": 3949,
+          "frontend/src/app/features/boms/CLAUDE.md": 5430,
+          "frontend/src/app/features/finance/CLAUDE.md": 13019,
+          "frontend/src/app/features/manufacturing-instructions/CLAUDE.md": 3813,
+          "frontend/src/app/features/orders/CLAUDE.md": 3191,
+          "frontend/src/app/features/pm-dashboard/CLAUDE.md": 2126,
+          "frontend/src/app/features/pm-plans/CLAUDE.md": 5762,
+          "frontend/src/app/features/pm-schedule/CLAUDE.md": 3096,
+          "frontend/src/app/features/product-classification/CLAUDE.md": 3044,
+          "frontend/src/app/features/products/CLAUDE.md": 6135,
+          "frontend/src/app/features/qc-executions/CLAUDE.md": 4666,
+          "frontend/src/app/features/qc-inspection/CLAUDE.md": 1156,
+          "frontend/src/app/ui/CLAUDE.md": 8011
+        },
+        "missingPathsNote": "candidates only: a name may be a package, a generated file or shortened"
+      }
+    },
+    "docs-due": {
+      "status": "ok",
+      "items": [],
+      "figures": {
+        "changedFolders": [
+          "CLAUDE.md",
+          "acceptance-tests/CLAUDE.md",
+          "acceptance-tests/screenplay/audit-logging/CLAUDE.md",
+          "acceptance-tests/screenplay/bom-analyzing/CLAUDE.md",
+          "acceptance-tests/screenplay/bom-registration/CLAUDE.md",
+          "acceptance-tests/screenplay/bom-reporting/CLAUDE.md",
+          "acceptance-tests/screenplay/finance/CLAUDE.md",
+          "acceptance-tests/screenplay/maintenance-management/CLAUDE.md",
+          "acceptance-tests/screenplay/quality-control/CLAUDE.md",
+          "acceptance-tests/screenplay/shift-scheduling/CLAUDE.md",
+          "backend/CLAUDE.md",
+          "backend/src/framework/CLAUDE.md",
+          "backend/src/modules/audit-logging/CLAUDE.md",
+          "backend/src/modules/boms/CLAUDE.md",
+          "backend/src/modules/maintenance/CLAUDE.md",
+          "backend/src/modules/products/CLAUDE.md",
+          "backend/src/modules/shift-scheduling/CLAUDE.md",
+          "frontend/CLAUDE.md",
+          "frontend/src/app/core/CLAUDE.md",
+          "frontend/src/app/features/bom-dashboard/CLAUDE.md",
+          "frontend/src/app/features/boms/CLAUDE.md",
+          "frontend/src/app/features/finance/CLAUDE.md",
+          "frontend/src/app/features/pm-dashboard/CLAUDE.md",
+          "frontend/src/app/features/pm-plans/CLAUDE.md",
+          "frontend/src/app/features/pm-schedule/CLAUDE.md",
+          "frontend/src/app/features/product-classification/CLAUDE.md",
+          "frontend/src/app/features/products/CLAUDE.md",
+          "frontend/src/app/features/qc-executions/CLAUDE.md",
+          "frontend/src/app/features/qc-inspection/CLAUDE.md",
+          "frontend/src/app/ui/CLAUDE.md"
+        ],
+        "others": [
+          "frontend/src/app/features/manufacturing-instructions/CLAUDE.md",
+          "frontend/src/app/features/orders/CLAUDE.md",
+          "acceptance-tests/screenplay/planning/CLAUDE.md",
+          "backend/src/framework/application/dependents/CLAUDE.md",
+          "backend/src/modules/finance/CLAUDE.md"
+        ],
+        "adrs": [
+          "docs/adrs/0011-manufacturing-information-owns-the-recipe.md",
+          "docs/adrs/0012-finance-module-sales-data-port-and-toggle.md",
+          "docs/adrs/0001-record-architecture-decisions.md"
+        ],
+        "changedFiles": 729,
+        "changedSources": [
+          "frontend/src/app/ui/time-filter-dialog/time-filter-dialog.ts",
+          "frontend/src/app/features/shift-programs/shift-programs-page.ts",
+          "frontend/src/app/features/shift-programs/shift-program-dialog.ts",
+          "backend/src/modules/shift-scheduling/domain/service/shift-calendar.ts",
+          "frontend/src/app/features/audit-log/audit-log-page.ts",
+          "backend/src/modules/shift-scheduling/domain/shift-program.aggregate.ts",
+          "backend/src/modules/shift-scheduling/domain/service/recent-shifts.ts",
+          "frontend/src/app/core/shift-scheduling/shift-scheduling-gateway.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/shift-scheduling-schemas.ts",
+          "backend/src/modules/maintenance/domain/qc-dashboard.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/controllers/shift-calendar/shift-calendar.controller.ts",
+          "frontend/src/app/features/boms/boms-page.ts",
+          "frontend/src/app/ui/time-filter-dialog/time-filter.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/controllers/shift-program/shift-program.controller.ts",
+          "frontend/src/app/features/qc-inspection/qc-equipment-checklist.ts",
+          "frontend/src/app/features/qc-executions/qc-executions-page.ts",
+          "frontend/src/app/features/pm-plans/pm-history-section.ts",
+          "backend/src/modules/shift-scheduling/domain/value/day-shifts.vo.ts",
+          "frontend/src/app/features/qc-inspection/qc-activity-choice.ts",
+          "frontend/src/app/features/bom-dashboard/bom-dashboard-page.ts",
+          "frontend/src/app/features/qc-executions/qc-issues-sheet.ts",
+          "frontend/src/app/features/shift-programs/shift-rows.ts",
+          "backend/src/modules/shift-scheduling/domain/shift-day-correction.aggregate.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/shift-scheduling.validators.ts",
+          "frontend/src/app/features/products/product-form-dialog.ts",
+          "frontend/src/app/features/qc-executions/qc-execution-history.ts",
+          "backend/src/modules/shift-scheduling/application/commands/correct-shift-day/correct-shift-day.handler.ts",
+          "frontend/src/app/features/shift-programs/shift-day-correction-dialog.ts",
+          "backend/src/modules/maintenance/application/queries/get-qc-dashboard/get-qc-dashboard.handler.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/exception.mapper.ts",
+          "backend/src/modules/maintenance/domain/value/qc-selection.vo.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/qc-execution/dto/qc-execution-search.dto.ts",
+          "frontend/src/app/core/qc/qc-executions-gateway.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/controllers/shift-calendar/dto/shift-calendar.dto.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/controllers/shift-program/dto/shift-program.dto.ts",
+          "frontend/src/app/features/shift-programs/shift-row.ts",
+          "frontend/src/app/features/qc-inspection/qc-checklist.ts",
+          "backend/src/modules/shift-scheduling/application/support/shift-program.fixtures.ts",
+          "frontend/src/app/core/identity/navigation.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/persistence/shift-day-correction.repository.ts",
+          "backend/src/modules/products/application/commands/classify-product/classify-product.handler.ts",
+          "backend/src/modules/shift-scheduling/domain/tehran-time.ts",
+          "frontend/src/app/features/shift-programs/confirm-cancel-shift-program-dialog.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/shift-calendar-reader.binding.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/persistence/shift-program.repository.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/qc-execution/dto/qc-dashboard.dto.ts",
+          "backend/src/modules/maintenance/application/queries/get-equipment-maintenance-history/get-equipment-maintenance-history.handler.ts",
+          "frontend/src/app/features/bom-dashboard/bom-dashboard-page.html",
+          "frontend/src/app/features/shift-programs/server-errors.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/shift-scheduling/shift-audit-lines.ts",
+          "backend/src/modules/maintenance/application/queries/get-equipment-maintenance-history/pm-history-selection.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/equipment/dto/maintenance-history-search.dto.ts",
+          "backend/src/modules/products/infrastructure/http/controllers/product/dto/classified-product.dto.ts",
+          "backend/src/modules/products/infrastructure/http/controllers/product/dto/register-product.dto.ts",
+          "frontend/src/app/features/qc-executions/qc-executions-page.html",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/qc-execution/qc-execution.controller.ts",
+          "backend/src/modules/products/infrastructure/http/controllers/product/product.controller.ts",
+          "backend/src/modules/maintenance/infrastructure/http/exception.mapper.ts",
+          "frontend/src/app/features/shift-programs/start-options.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/qc-equipment/dto/qc-equipment.dto.ts",
+          "backend/src/modules/audit-logging/application/support/in-memory-shift-calendar-reader.ts",
+          "backend/src/framework/application/shift-calendar-reader.ts",
+          "backend/src/framework/infrastructure/http/validation-problems.ts",
+          "backend/src/modules/shift-scheduling/domain/value/shift-name.vo.ts",
+          "backend/src/modules/shift-scheduling/domain/value/wall-clock-time.vo.ts",
+          "backend/src/modules/shift-scheduling/application/commands/edit-shift-program/edit-shift-program.handler.ts",
+          "frontend/src/app/features/qc-executions/qc-time-criteria.ts",
+          "backend/src/modules/shift-scheduling/application/queries/get-shift-days/get-shift-days.handler.ts",
+          "backend/src/modules/products/application/service/product-classifications.ts",
+          "backend/src/modules/shift-scheduling/application/support/in-memory-shift-day-correction-repository.ts",
+          "backend/src/modules/shift-scheduling/application/support/in-memory-shift-program-repository.ts",
+          "backend/src/modules/audit-logging/infrastructure/http/controllers/audit-log/dto/list-audit-log.dto.ts",
+          "backend/src/modules/shift-scheduling/application/commands/define-shift-program/define-shift-program.handler.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/shift-scheduling.module.ts",
+          "frontend/src/app/features/qc-executions/qc-history-filters.ts",
+          "frontend/src/app/features/pm-plans/history-filter.ts",
+          "backend/src/modules/boms/application/support/stub-shift-calendar-reader.ts",
+          "backend/src/modules/shift-scheduling/application/queries/get-current-shift/get-current-shift.handler.ts",
+          "frontend/src/app/features/audit-log/field-labels.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/products/product-classified.handler.ts",
+          "frontend/src/app/core/audit-log/audit-log-gateway.ts",
+          "backend/src/framework/domain/role.ts",
+          "backend/src/modules/products/domain/product.aggregate.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/http/controllers/shift.dto.ts",
+          "backend/src/modules/boms/infrastructure/http/controllers/bom/dto/report-boms.dto.ts",
+          "frontend/src/app/features/qc-executions/qc-dashboard-range.ts",
+          "backend/prisma/schema/shift-scheduling.prisma",
+          "backend/src/modules/audit-logging/application/event-handlers/shift-scheduling/shift-day-corrected.handler.ts",
+          "frontend/src/app/features/products/product-profile-page.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/qc-execution/dto/qc-dashboard-request.dto.ts",
+          "backend/src/modules/shift-scheduling/application/queries/list-shift-programs/list-shift-programs.handler.ts",
+          "frontend/src/app/features/shift-programs/shift-dates.ts",
+          "backend/src/modules/shift-scheduling/application/support/shift-scheduling-world.ts",
+          "backend/src/modules/maintenance/application/support/stub-shift-calendar-reader.ts",
+          "backend/src/modules/boms/application/service/shift-windows-resolver.ts",
+          "backend/src/modules/maintenance/infrastructure/http/is-maintenance-instant.validator.ts",
+          "backend/src/modules/products/application/commands/register-product/register-product.handler.ts",
+          "frontend/src/app/features/bom-dashboard/dashboard-scope.ts",
+          "frontend/src/app/features/qc-executions/qc-inspector-profile.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/shift-scheduling/shift-program-edited.handler.ts",
+          "frontend/src/app/core/maintenance/equipment-gateway.ts",
+          "frontend/src/app/features/products/server-errors.ts",
+          "frontend/src/app/features/qc-inspection/qc-submission-dialog.ts",
+          "backend/src/modules/maintenance/domain/qc-execution.aggregate.ts",
+          "backend/src/modules/maintenance/application/queries/get-qc-dashboard/qc-dashboard.read-model.ts",
+          "backend/src/modules/shift-scheduling/application/service/planned-shift-program.ts",
+          "backend/src/modules/shift-scheduling/domain/exceptions/shifts-overlap.exception.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/shift-scheduling/shift-program-cancelled.handler.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/shift-scheduling/shift-program-defined.handler.ts",
+          "backend/src/modules/maintenance/application/exceptions/invalid-pm-history-range.exception.ts",
+          "backend/src/modules/shift-scheduling/application/commands/cancel-shift-program/cancel-shift-program.handler.ts",
+          "backend/src/modules/shift-scheduling/domain/value/shift-spec.vo.ts",
+          "backend/prisma/migrations/20261229203701_shift_scheduling/migration.sql",
+          "backend/src/modules/maintenance/infrastructure/persistence/qc-execution.reader.ts",
+          "backend/src/modules/maintenance/domain/exceptions/invalid-qc-dashboard-range.exception.ts",
+          "backend/src/modules/audit-logging/application/queries/list-audit-log/list-audit-log.handler.ts",
+          "backend/src/modules/products/domain/events/product-classified.event.ts",
+          "frontend/src/app/core/http/problem-details.ts",
+          "frontend/src/app/ui/jalali-datetime-field/jalali-datetime-field.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/equipment/equipment.controller.ts",
+          "backend/src/modules/shift-scheduling/application/queries/list-recent-shifts/list-recent-shifts.handler.ts",
+          "backend/src/modules/shift-scheduling/infrastructure/persistence/stored-shifts.ts",
+          "backend/src/modules/shift-scheduling/application/service/shift-calendar-loader.ts",
+          "backend/src/modules/shift-scheduling/domain/events/shift-program-edited.event.ts",
+          "backend/src/modules/shift-scheduling/domain/exceptions/shift-outside-day.exception.ts",
+          "backend/src/modules/boms/application/support/shift-filter.fixtures.ts",
+          "backend/src/modules/products/infrastructure/http/controllers/product/dto/classify-product.dto.ts",
+          "backend/src/modules/shift-scheduling/application/queries/get-shift-days/shift-day.read-model.ts",
+          "frontend/src/app/ui/active-filters/active-filters.ts",
+          "backend/src/modules/boms/infrastructure/persistence/bom-report.repository.ts",
+          "backend/src/modules/maintenance/application/exceptions/invalid-qc-execution-range.exception.ts",
+          "backend/src/modules/shift-scheduling/application/queries/list-shift-programs/shift-program.read-model.ts",
+          "backend/src/modules/audit-logging/infrastructure/http/controllers/audit-log/audit-log.controller.ts",
+          "backend/src/modules/maintenance/infrastructure/http/shift-filter.dto.ts",
+          "backend/src/modules/products/application/commands/classify-product/classify-product.command.ts",
+          "backend/src/modules/shift-scheduling/domain/exceptions/shift-program-already-started.exception.ts",
+          "frontend/src/app/core/bom-dashboard/bom-dashboard-gateway.ts",
+          "backend/src/modules/audit-logging/application/support/in-memory-audit-log-repository.ts",
+          "backend/src/modules/maintenance/application/queries/get-qc-dashboard/get-qc-dashboard.query.ts",
+          "backend/src/modules/maintenance/application/queries/get-qc-execution-history/get-qc-execution-history.handler.ts",
+          "backend/src/modules/shift-scheduling/application/exceptions/shift-day-not-found.exception.ts",
+          "frontend/src/app/ui/navigation-icon/navigation-icon.ts",
+          "backend/src/modules/maintenance/application/queries/get-equipment-maintenance-history/get-equipment-maintenance-history.query.ts",
+          "frontend/src/app/core/date/tehran-wall-clock.ts",
+          "frontend/src/app/core/identity/permissions.ts",
+          "frontend/src/app/ui/icon/icon.ts",
+          "backend/src/modules/boms/infrastructure/http/controllers/bom-dashboard/bom-dashboard.controller.ts",
+          "backend/src/modules/maintenance/application/queries/get-qc-execution-history/get-qc-execution-history.query.ts",
+          "backend/src/modules/shift-scheduling/application/exceptions/current-shift-cannot-be-corrected.exception.ts",
+          "backend/src/modules/shift-scheduling/application/exceptions/shift-program-starts-too-early.exception.ts",
+          "backend/src/modules/shift-scheduling/domain/value/shift-reading.ts",
+          "backend/src/configure-app.ts",
+          "backend/src/modules/audit-logging/application/service/audit-log.repository.ts",
+          "backend/src/modules/products/infrastructure/http/controllers/product-tree.problems.ts",
+          "backend/src/modules/shift-scheduling/domain/events/shift-day-corrected.event.ts",
+          "backend/src/modules/shift-scheduling/domain/service/shift-program.repository.ts",
+          "backend/src/modules/products/application/exceptions/product-already-classified.exception.ts",
+          "backend/src/modules/shift-scheduling/domain/service/shift-day-correction.repository.ts",
+          "backend/src/modules/boms/application/service/bom-dashboard.repository.ts",
+          "backend/src/modules/maintenance/application/service/qc-execution-reader.ts",
+          "backend/src/modules/shift-scheduling/application/commands/correct-shift-day/correct-shift-day.command.ts",
+          "backend/src/modules/shift-scheduling/application/queries/get-shift-days/get-shift-days.query.ts",
+          "backend/src/modules/shift-scheduling/application/support/fixed-clock.ts",
+          "frontend/src/app/core/products/products-gateway.ts",
+          "frontend/src/app/core/qc/qc-inspections-gateway.ts",
+          "backend/src/framework/infrastructure/http/upload-limits.ts",
+          "backend/src/modules/audit-logging/application/event-handlers/index.ts",
+          "backend/src/modules/maintenance/infrastructure/http/controllers/pm-plan-import/pm-plan-import.controller.ts",
+          "backend/src/modules/shift-scheduling/application/commands/index.ts",
+          "backend/src/modules/shift-scheduling/application/queries/index.ts",
+          "backend/src/modules/shift-scheduling/domain/events/shift-program-cancelled.event.ts",
+          "backend/src/modules/shift-scheduling/domain/value/shift-day-reference.ts",
+          "frontend/src/app/core/date/date-range-form.ts",
+          "frontend/src/app/features/pm-schedule/pm-overview-page.ts",
+          "frontend/src/app/features/qc-equipment/qc-equipment-page.ts",
+          "frontend/src/app/features/qc-executions/qc-inspector-details-dialog.ts",
+          "backend/src/framework/application/index.ts",
+          "backend/src/modules/maintenance/application/service/qc-execution-filter.ts",
+          "backend/src/modules/shift-scheduling/application/commands/edit-shift-program/edit-shift-program.command.ts",
+          "backend/src/modules/shift-scheduling/domain/events/shift-program-defined.event.ts",
+          "backend/src/modules/shift-scheduling/domain/events/shift-program.snapshot.ts",
+          "frontend/src/app/app.config.ts",
+          "frontend/src/app/features/audit-log/action-labels.ts",
+          "frontend/src/app/features/audit-log/audit-log-changes-dialog.ts",
+          "frontend/src/app/features/pm-plans/pm-plans-page.ts",
+          "frontend/src/app/features/qc-executions/qc-equipment-details-dialog.ts",
+          "frontend/src/app/features/qc-executions/qc-equipment-sheet.ts",
+          "frontend/src/app/features/qc-executions/qc-execution-details-dialog.ts",
+          "backend/src/modules/maintenance/domain/exceptions/qc-issue-notes-required.exception.ts",
+          "backend/src/modules/maintenance/infrastructure/http/qc-schemas.ts",
+          "backend/src/modules/products/infrastructure/http/exception.mapper.ts",
+          "backend/src/modules/shift-scheduling/application/queries/get-current-shift/current-shift.read-model.ts",
+          "frontend/src/app/features/qc-executions/qc-dashboard-labels.ts",
+          "frontend/src/app/ui/app-shell/app-shell.ts",
+          "backend/src/modules/audit-logging/infrastructure/persistence/audit-log.repository.ts",
+          "backend/src/modules/boms/application/queries/report-boms/report-boms.handler.ts",
+          "backend/src/modules/boms/application/service/bom-report.repository.ts",
+          "backend/src/modules/boms/infrastructure/http/controllers/bom-dashboard/dto/product-daily-boms.dto.ts",
+          "backend/src/modules/maintenance/application/commands/record-qc-executions/record-qc-executions.command.ts",
+          "backend/src/modules/shift-scheduling/application/queries/list-recent-shifts/list-recent-shifts.query.ts"
+        ],
+        "changedSourcesTotal": 277
+      }
+    },
+    "disk": {
+      "status": "ok",
+      "items": [
+        {
+          "id": "disk-projects-27b96ebb",
+          "check": "disk",
+          "title": "1.6 GB, 0.3 GB more than last time",
+          "place": "folder ~/.claude/projects"
+        },
+        {
+          "id": "disk-docker-images-7afe973a",
+          "check": "disk",
+          "title": "12 that no container uses, 10.2 GB",
+          "place": "docker images"
+        },
+        {
+          "id": "disk-docker-build-cache-bdf3cd81",
+          "check": "disk",
+          "title": "11.3 GB, 11.3 GB more than last time",
+          "place": "docker build cache"
+        },
+        {
+          "id": "disk-docker-volumes-without-a-f5a19816",
+          "check": "disk",
+          "title": "20 that no container uses, 4.9 GB, 4.8 GB more than last time",
+          "place": "docker volumes without a name"
+        },
+        {
+          "id": "disk-158-a20b730f-80d791df",
+          "check": "disk",
+          "title": "no commit since 2026-12-19",
+          "place": "branch origin/director/158-a20b730f"
+        },
+        {
+          "id": "disk-worktree-auto-issue-136--30c940e7",
+          "check": "disk",
+          "title": "no commit since 2026-11-28",
+          "place": "branch origin/worktree-auto-issue-136-65632bf5"
+        },
+        {
+          "id": "disk-worktree-auto-issue-141--88304629",
+          "check": "disk",
+          "title": "no commit since 2026-11-30",
+          "place": "branch origin/worktree-auto-issue-141-6cd67d12"
+        },
+        {
+          "id": "disk-worktree-auto-issue-142--9c356d24",
+          "check": "disk",
+          "title": "no commit since 2026-11-30",
+          "place": "branch origin/worktree-auto-issue-142-98cc3743"
+        },
+        {
+          "id": "disk-worktree-auto-issue-143--fabcefcd",
+          "check": "disk",
+          "title": "no commit since 2026-12-01",
+          "place": "branch origin/worktree-auto-issue-143-1362c968"
+        },
+        {
+          "id": "disk-worktree-auto-issue-145--03e4cf30",
+          "check": "disk",
+          "title": "no commit since 2026-12-06",
+          "place": "branch origin/worktree-auto-issue-145-1bf6926d"
+        },
+        {
+          "id": "disk-worktree-auto-issue-146--a1dff4a7",
+          "check": "disk",
+          "title": "no commit since 2026-12-08",
+          "place": "branch origin/worktree-auto-issue-146-4c345c31"
+        },
+        {
+          "id": "disk-worktree-auto-issue-152--e57c39b5",
+          "check": "disk",
+          "title": "no commit since 2026-12-16",
+          "place": "branch origin/worktree-auto-issue-152-e6afa13c"
+        }
+      ],
+      "figures": {
+        "sizes": {
+          "folder ~/.cache": 842514432,
+          "folder ~/.claude/projects": 1619869696,
+          "folder ~/.npm": 922116096,
+          "worktree folders elsewhere": 917729280,
+          "folder .claude/worktrees": 42274816,
+          "docker images": 10177657160,
+          "docker build cache": 11330720802,
+          "docker volume cablan-backend_pgdata": 50022708,
+          "docker volume cablan-staging-db": 117770548,
+          "docker volumes without a name": 4892988977
+        },
+        "grew": {
+          "folder ~/.claude/projects": 294670336,
+          "folder ~/.npm": 602353664,
+          "worktree folders elsewhere": 260186112,
+          "docker build cache": 11330720802,
+          "docker volumes without a name": 4825711541
+        },
+        "notMeasured": [],
+        "totalBytes": 75063361536,
+        "freeBytes": 18126323712,
+        "images": {
+          "all": 16,
+          "unused": 12
+        },
+        "volumes": {
+          "cablan-backend_pgdata": {
+            "state": "held by a stopped container",
+            "bytes": 50022708
+          },
+          "cablan-staging-db": {
+            "state": "in use",
+            "bytes": 117770548
+          }
+        },
+        "worktrees": 24
+      }
+    }
+  },
+  "docsChecked": {
+    "acceptance-tests/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/audit-logging/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/bom-analyzing/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/bom-registration/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/bom-reporting/CLAUDE.md": "2027-01-02",
+    "docs/adrs/0001-record-architecture-decisions.md": "2027-01-02",
+    "docs/adrs/0002-architecture-characteristics.md": "2026-12-28",
+    "docs/adrs/0003-modular-monolith.md": "2026-12-28",
+    "CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/finance/CLAUDE.md": "2027-01-02",
+    "backend/CLAUDE.md": "2027-01-02",
+    "backend/src/framework/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/audit-logging/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/finance/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/identity/CLAUDE.md": "2026-12-29",
+    "frontend/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/core/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/finance/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/ui/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/maintenance-management/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/planning/CLAUDE.md": "2027-01-02",
+    "acceptance-tests/screenplay/quality-control/CLAUDE.md": "2027-01-02",
+    "backend/src/framework/application/dependents/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/boms/CLAUDE.md": "2027-01-02",
+    "docs/adrs/0004-module-owned-data-and-snapshot-copies.md": "2026-12-28-2",
+    "docs/adrs/0005-synchronous-in-process-communication.md": "2026-12-28-2",
+    "docs/adrs/0006-govern-architecture-with-fitness-functions.md": "2026-12-28-2",
+    "backend/src/modules/finance/infrastructure/nosa/CLAUDE.md": "2026-12-29",
+    "backend/src/modules/maintenance/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/manufacturing-instructions/CLAUDE.md": "2026-12-29",
+    "backend/src/modules/products/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/bom-dashboard/CLAUDE.md": "2027-01-02",
+    "docs/adrs/0007-transactional-audit-trail.md": "2026-12-29",
+    "docs/adrs/0009-module-structure.md": "2026-12-29",
+    "docs/adrs/0010-promote-through-environment-branches.md": "2026-12-29",
+    "acceptance-tests/screenplay/shift-scheduling/CLAUDE.md": "2027-01-02",
+    "backend/src/modules/shift-scheduling/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/boms/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/pm-dashboard/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/pm-plans/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/pm-schedule/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/product-classification/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/products/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/qc-executions/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/qc-inspection/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/manufacturing-instructions/CLAUDE.md": "2027-01-02",
+    "frontend/src/app/features/orders/CLAUDE.md": "2027-01-02",
+    "docs/adrs/0011-manufacturing-information-owns-the-recipe.md": "2027-01-02",
+    "docs/adrs/0012-finance-module-sales-data-port-and-toggle.md": "2027-01-02"
+  }
+}
